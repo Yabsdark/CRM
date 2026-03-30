@@ -14,8 +14,6 @@ export function CompaniesPage() {
   const rol = user?.rol as UserRole | undefined;
   const esResponsable = rol === 'RESPONSABLE';
   const puedeAltaCliente = rol === 'DIRECCION' || rol === 'SUPERADMIN';
-  const puedeRegistrarServicio =
-    rol === 'DIRECCION' || rol === 'SUPERADMIN' || rol === 'SUPERVISOR';
 
   const { data: companies = [], isLoading } = useQuery({
     queryKey: ['companies', uid],
@@ -33,20 +31,6 @@ export function CompaniesPage() {
     number | ''
   >('');
   const [servicioInicialMoneda, setServicioInicialMoneda] = useState('MXN');
-
-  const [servicioEmpresaId, setServicioEmpresaId] = useState('');
-  const [servNombre, setServNombre] = useState('');
-  const [servTipo, setServTipo] = useState('POR_HORA');
-  const [servInicio, setServInicio] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
-  const [servFin, setServFin] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
-  const [servPresupuesto, setServPresupuesto] = useState<number | ''>('');
-  const [servMoneda, setServMoneda] = useState('MXN');
-  const [servHoras, setServHoras] = useState<number | ''>('');
-  const [showServicioForm, setShowServicioForm] = useState(false);
 
   const createCompany = useMutation({
     mutationFn: () => {
@@ -85,39 +69,6 @@ export function CompaniesPage() {
     },
   });
 
-  const createServicio = useMutation({
-    mutationFn: () =>
-      apiFetch('/projects', {
-        method: 'POST',
-        body: JSON.stringify({
-          idEmpresa: servicioEmpresaId,
-          nombreProyecto: servNombre.trim(),
-          tipoFacturacion: servTipo,
-          presupuestoVenta:
-            servPresupuesto === '' || servPresupuesto === undefined
-              ? 0
-              : Number(servPresupuesto),
-          horasPlaneadasBase:
-            servHoras === '' || servHoras === undefined ? 0 : Number(servHoras),
-          fechaInicio: servInicio,
-          fechaFinPlan: servFin,
-        }),
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['projects'] });
-      qc.invalidateQueries({ queryKey: ['companies', uid] });
-      qc.invalidateQueries({ queryKey: ['activities', uid] });
-      setServNombre('');
-      setServTipo('POR_HORA');
-      setServInicio(new Date().toISOString().slice(0, 10));
-      setServFin(new Date().toISOString().slice(0, 10));
-      setServPresupuesto('');
-      setServMoneda('MXN');
-      setServHoras('');
-      setShowServicioForm(false);
-    },
-  });
-
   function onSubmitAlta(e: FormEvent) {
     e.preventDefault();
     const sn = servicioInicialNombre.trim();
@@ -127,14 +78,6 @@ export function CompaniesPage() {
       }
     }
     createCompany.mutate();
-  }
-
-  function onSubmitServicio(e: FormEvent) {
-    e.preventDefault();
-    if (!servicioEmpresaId || !servNombre.trim()) {
-      return;
-    }
-    createServicio.mutate();
   }
 
   return (
@@ -262,149 +205,6 @@ export function CompaniesPage() {
 
       {puedeAltaCliente && createCompany.isError && (
         <p className="error">{(createCompany.error as Error).message}</p>
-      )}
-
-      {puedeRegistrarServicio && companies.length > 0 && (
-        <div className="company-service-block">
-          <div className="service-block-head">
-            <h2 className="h2-inline">Registrar servicio para cliente existente</h2>
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => setShowServicioForm((v) => !v)}
-            >
-              {showServicioForm ? 'Ocultar formulario' : 'Mostrar formulario'}
-            </button>
-          </div>
-          <p className="muted small">
-            El servicio queda vinculado al cliente seleccionado (presupuesto,
-            fechas y horas planeadas).
-          </p>
-          {showServicioForm && (
-            <form className="project-inline-form" onSubmit={onSubmitServicio}>
-              <div className="form-row">
-                <label className="span-2">
-                  Cliente
-                  <select
-                    value={servicioEmpresaId}
-                    onChange={(e) => setServicioEmpresaId(e.target.value)}
-                    required
-                  >
-                    <option value="">Selecciona…</option>
-                    {companies.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.razonSocial}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <p className="muted small form-hint">
-                Este servicio queda asociado al cliente elegido.
-              </p>
-              <div className="form-row">
-                <label className="span-2">
-                  Nombre del servicio
-                  <input
-                    value={servNombre}
-                    onChange={(e) => setServNombre(e.target.value)}
-                    required
-                    placeholder="Ej. AUD EF 2025"
-                  />
-                </label>
-              </div>
-              <div className="form-row">
-                <label>
-                  Tipo de facturación
-                  <select
-                    value={servTipo}
-                    onChange={(e) => setServTipo(e.target.value)}
-                  >
-                    <option value="PRECIO_FIJO">Precio fijo</option>
-                    <option value="POR_HORA">Tiempo y materiales</option>
-                    <option value="IGUALA">Iguala / retainer</option>
-                    <option value="HONORARIOS">Honorarios</option>
-                  </select>
-                </label>
-                <label>
-                  Importe cotizado
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.01}
-                    value={servPresupuesto}
-                    onChange={(e) =>
-                      setServPresupuesto(
-                        e.target.value === '' ? '' : Number(e.target.value),
-                      )
-                    }
-                    placeholder="0"
-                  />
-                </label>
-                <label>
-                  Moneda
-                  <select
-                    value={servMoneda}
-                    onChange={(e) => setServMoneda(e.target.value)}
-                  >
-                    {MONEDAS_COTIZACION.map((m) => (
-                      <option key={m.code} value={m.code}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div className="form-row form-row-3">
-                <label>
-                  Inicio
-                  <input
-                    type="date"
-                    value={servInicio}
-                    onChange={(e) => setServInicio(e.target.value)}
-                    required
-                  />
-                </label>
-                <label>
-                  Entrega prevista
-                  <input
-                    type="date"
-                    value={servFin}
-                    onChange={(e) => setServFin(e.target.value)}
-                    required
-                  />
-                </label>
-                <label>
-                  Horas planeadas (opcional)
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.25}
-                    value={servHoras}
-                    onChange={(e) =>
-                      setServHoras(
-                        e.target.value === '' ? '' : Number(e.target.value),
-                      )
-                    }
-                    placeholder="0"
-                  />
-                </label>
-              </div>
-              <div className="form-actions">
-                <button
-                  type="submit"
-                  className="btn-primary"
-                  disabled={createServicio.isPending}
-                >
-                  {createServicio.isPending ? 'Guardando…' : 'Registrar servicio'}
-                </button>
-              </div>
-              {createServicio.isError && (
-                <p className="error">{(createServicio.error as Error).message}</p>
-              )}
-            </form>
-          )}
-        </div>
       )}
 
       {isLoading ? (

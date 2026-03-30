@@ -6,12 +6,17 @@ import { useAuth } from '../../context/AuthContext';
 import {
   apiFetch,
   type Actividad,
+  type ActividadPersona,
   type Company,
   type Project,
   type PublicUser,
 } from '../../lib/api';
 import { formatCurrencyAmount } from '../../lib/currency';
-import { canSeeCosts, isSuperadmin } from '../../lib/roles';
+import {
+  canSeeCosts,
+  isSuperadmin,
+  roleDisplayName,
+} from '../../lib/roles';
 import type { UserRole } from '../../lib/roles';
 
 const estadosBase: string[] = [
@@ -37,6 +42,36 @@ function personLabel(
     return '—';
   }
   return `${p.nombre} ${p.apellido}`.trim();
+}
+
+function RoleChip({ rol }: { rol: UserRole }) {
+  return (
+    <span className="pill tiny role-chip" title={roleDisplayName(rol)}>
+      {roleDisplayName(rol)}
+    </span>
+  );
+}
+
+function SupervisionLine({
+  label,
+  person,
+}: {
+  label: string;
+  person?: ActividadPersona | null;
+}) {
+  return (
+    <div className="sup-line">
+      <span className="sup-k">{label}</span>
+      {person ? (
+        <>
+          <span className="sup-name">{personLabel(person)}</span>
+          <RoleChip rol={person.rol} />
+        </>
+      ) : (
+        <span className="muted">—</span>
+      )}
+    </div>
+  );
 }
 
 function fmtH(n: string | number | undefined) {
@@ -175,12 +210,16 @@ export function ActividadesPage() {
       list = list.filter((a) => {
         const tit = a.titulo.toLowerCase();
         const emp = a.empresa?.razonSocial?.toLowerCase() ?? '';
+        const sector = (a.empresa?.sectorIndustrial ?? '').toLowerCase();
+        const socio = personLabel(a.empresa?.socioResponsable ?? null).toLowerCase();
         const r = personLabel(a.responsable).toLowerCase();
         const s1 = personLabel(a.supervisorVista ?? null).toLowerCase();
         const s2 = personLabel(a.supervisorBVista ?? null).toLowerCase();
         return (
           tit.includes(q) ||
           emp.includes(q) ||
+          sector.includes(q) ||
+          socio.includes(q) ||
           r.includes(q) ||
           s1.includes(q) ||
           s2.includes(q)
@@ -635,11 +674,9 @@ export function ActividadesPage() {
             <thead>
               <tr>
                 <th>Actividad</th>
-                <th>Empresa</th>
+                <th>Empresa / cliente</th>
                 <th>Servicio</th>
-                <th>Responsable</th>
-                <th>Supervisor</th>
-                <th>Supervisor B</th>
+                <th>Equipo y supervisión</th>
                 <th>Estado</th>
                 <th>Inicio plan.</th>
                 <th>Rev.</th>
@@ -661,7 +698,33 @@ export function ActividadesPage() {
                       <span className="pill tiny">auto</span>
                     )}
                   </td>
-                  <td>{a.empresa?.razonSocial ?? '—'}</td>
+                  <td className="empresa-cell">
+                    <div className="empresa-nombre">
+                      {a.empresa?.razonSocial ?? '—'}
+                    </div>
+                    {(a.empresa?.sectorIndustrial ||
+                      a.empresa?.socioResponsable) && (
+                      <div className="empresa-meta muted small">
+                        {a.empresa?.sectorIndustrial && (
+                          <span>
+                            Sector: {a.empresa.sectorIndustrial}
+                          </span>
+                        )}
+                        {a.empresa?.socioResponsable && (
+                          <span className="empresa-socio">
+                            {a.empresa.sectorIndustrial ? (
+                              <span className="meta-sep"> · </span>
+                            ) : null}
+                            Resp. cliente:{' '}
+                            <strong>
+                              {personLabel(a.empresa.socioResponsable)}
+                            </strong>{' '}
+                            <RoleChip rol={a.empresa.socioResponsable.rol} />
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </td>
                   <td className="project-cell">
                     {a.proyecto ? (
                       <>
@@ -685,12 +748,21 @@ export function ActividadesPage() {
                       '—'
                     )}
                   </td>
-                  <td className="person-cell">{personLabel(a.responsable)}</td>
-                  <td className="person-cell muted">
-                    {personLabel(a.supervisorVista ?? null)}
-                  </td>
-                  <td className="person-cell muted">
-                    {personLabel(a.supervisorBVista ?? null)}
+                  <td className="supervision-cell">
+                    <SupervisionLine
+                      label="Ejecuta"
+                      person={a.responsable ?? null}
+                    />
+                    <SupervisionLine
+                      label="Supervisor 1.º"
+                      person={a.supervisorVista ?? null}
+                    />
+                    {a.supervisorBVista ? (
+                      <SupervisionLine
+                        label="Supervisor 2.º"
+                        person={a.supervisorBVista}
+                      />
+                    ) : null}
                   </td>
                   <td>
                     <StatusBadge estado={a.estado} />

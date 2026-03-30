@@ -1,5 +1,13 @@
 import type { UserRole } from './roles';
 
+/** Usuario ligado a una actividad (responsable, supervisor, socio cliente, etc.) */
+export type ActividadPersona = {
+  id: string;
+  nombre: string;
+  apellido: string;
+  rol: UserRole;
+};
+
 const API_BASE = '/api/v1';
 
 function getToken(): string | null {
@@ -126,17 +134,19 @@ export type Actividad = {
     monedaPresupuesto?: string;
     horasPlaneadasBase?: string;
   } | null;
-  empresa?: { id: string; razonSocial: string };
-  responsable?: { id: string; nombre: string; apellido: string };
-  supervisorAsignador?: {
+  empresa?: {
     id: string;
-    nombre: string;
-    apellido: string;
+    razonSocial: string;
+    sectorIndustrial?: string | null;
+    /** Socio / responsable comercial del cliente en el despacho */
+    socioResponsable?: ActividadPersona | null;
   };
+  responsable?: ActividadPersona;
+  supervisorAsignador?: ActividadPersona;
   /** Supervisor operativo (asignador o 1.º del equipo). */
-  supervisorVista?: { id: string; nombre: string; apellido: string } | null;
+  supervisorVista?: ActividadPersona | null;
   /** Segundo supervisor del equipo si aplica. */
-  supervisorBVista?: { id: string; nombre: string; apellido: string } | null;
+  supervisorBVista?: ActividadPersona | null;
 };
 
 export type PublicUser = {

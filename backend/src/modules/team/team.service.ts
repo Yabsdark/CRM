@@ -101,11 +101,14 @@ export class TeamService {
   async getSupervisorsMapForResponsables(
     responsableIds: string[],
   ): Promise<
-    Map<string, { id: string; nombre: string; apellido: string }[]>
+    Map<
+      string,
+      { id: string; nombre: string; apellido: string; rol: UserRole }[]
+    >
   > {
     const map = new Map<
       string,
-      { id: string; nombre: string; apellido: string }[]
+      { id: string; nombre: string; apellido: string; rol: UserRole }[]
     >();
     if (responsableIds.length === 0) {
       return map;
@@ -121,6 +124,7 @@ export class TeamService {
         id: row.supervisor.id,
         nombre: row.supervisor.nombre,
         apellido: row.supervisor.apellido,
+        rol: row.supervisor.rol,
       });
       map.set(row.idResponsable, list);
     }

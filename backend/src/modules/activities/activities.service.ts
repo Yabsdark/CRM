@@ -85,7 +85,12 @@ export class ActivitiesService {
     a: Actividad,
     viewer: User,
     horasRegistradas?: number,
-    equipoSupervisores?: { id: string; nombre: string; apellido: string }[],
+    equipoSupervisores?: {
+      id: string;
+      nombre: string;
+      apellido: string;
+      rol: UserRole;
+    }[],
   ) {
     const equipo = equipoSupervisores ?? [];
     const asign = a.supervisorAsignador;
@@ -93,30 +98,68 @@ export class ActivitiesService {
       id: string;
       nombre: string;
       apellido: string;
+      rol: UserRole;
     } | null = null;
     let supervisorBVista: {
       id: string;
       nombre: string;
       apellido: string;
+      rol: UserRole;
     } | null = null;
     if (asign) {
       supervisorVista = {
         id: asign.id,
         nombre: asign.nombre,
         apellido: asign.apellido,
+        rol: asign.rol,
       };
       const otro = equipo.find((s) => s.id !== asign.id);
-      supervisorBVista = otro ?? null;
+      supervisorBVista = otro
+        ? {
+            id: otro.id,
+            nombre: otro.nombre,
+            apellido: otro.apellido,
+            rol: otro.rol,
+          }
+        : null;
     } else {
-      supervisorVista = equipo[0] ?? null;
-      supervisorBVista = equipo[1] ?? null;
+      const e0 = equipo[0];
+      const e1 = equipo[1];
+      supervisorVista = e0
+        ? {
+            id: e0.id,
+            nombre: e0.nombre,
+            apellido: e0.apellido,
+            rol: e0.rol,
+          }
+        : null;
+      supervisorBVista = e1
+        ? {
+            id: e1.id,
+            nombre: e1.nombre,
+            apellido: e1.apellido,
+            rol: e1.rol,
+          }
+        : null;
     }
 
     const base = {
       id: a.id,
       idEmpresa: a.idEmpresa,
       empresa: a.empresa
-        ? { id: a.empresa.id, razonSocial: a.empresa.razonSocial }
+        ? {
+            id: a.empresa.id,
+            razonSocial: a.empresa.razonSocial,
+            sectorIndustrial: a.empresa.sectorIndustrial,
+            socioResponsable: a.empresa.socioResponsable
+              ? {
+                  id: a.empresa.socioResponsable.id,
+                  nombre: a.empresa.socioResponsable.nombre,
+                  apellido: a.empresa.socioResponsable.apellido,
+                  rol: a.empresa.socioResponsable.rol,
+                }
+              : null,
+          }
         : undefined,
       idProyecto: a.idProyecto,
       proyecto: this.proyectoPayload(a, viewer),
@@ -128,6 +171,7 @@ export class ActivitiesService {
             id: a.responsable.id,
             nombre: a.responsable.nombre,
             apellido: a.responsable.apellido,
+            rol: a.responsable.rol,
           }
         : undefined,
       idSupervisorAsignador: a.idSupervisorAsignador,
@@ -136,6 +180,7 @@ export class ActivitiesService {
             id: a.supervisorAsignador.id,
             nombre: a.supervisorAsignador.nombre,
             apellido: a.supervisorAsignador.apellido,
+            rol: a.supervisorAsignador.rol,
           }
         : undefined,
       supervisorVista,
@@ -168,6 +213,7 @@ export class ActivitiesService {
     const qb = this.actividades
       .createQueryBuilder('a')
       .leftJoinAndSelect('a.empresa', 'e')
+      .leftJoinAndSelect('e.socioResponsable', 'soc')
       .leftJoinAndSelect('a.proyecto', 'p')
       .leftJoinAndSelect('a.responsable', 'r')
       .leftJoinAndSelect('a.supervisorAsignador', 's')
@@ -217,7 +263,13 @@ export class ActivitiesService {
   async findOne(id: string, user: User) {
     const a = await this.actividades.findOne({
       where: { id },
-      relations: ['empresa', 'proyecto', 'responsable', 'supervisorAsignador'],
+      relations: [
+        'empresa',
+        'empresa.socioResponsable',
+        'proyecto',
+        'responsable',
+        'supervisorAsignador',
+      ],
     });
     if (!a) {
       throw new NotFoundException('Actividad no encontrada');
@@ -243,7 +295,7 @@ export class ActivitiesService {
         idResponsable: Not(user.id),
         activo: true,
       },
-      relations: ['responsable'],
+      relations: ['responsable', 'empresa', 'empresa.socioResponsable'],
       order: { titulo: 'ASC' },
     });
     const respIds = [...new Set(rows.map((r) => r.idResponsable))];
@@ -328,7 +380,13 @@ export class ActivitiesService {
     const saved = await this.actividades.save(row);
     const full = await this.actividades.findOne({
       where: { id: saved.id },
-      relations: ['empresa', 'proyecto', 'responsable', 'supervisorAsignador'],
+      relations: [
+        'empresa',
+        'empresa.socioResponsable',
+        'proyecto',
+        'responsable',
+        'supervisorAsignador',
+      ],
     });
     if (!full) {
       return saved;
@@ -382,7 +440,13 @@ export class ActivitiesService {
     await this.actividades.save(a);
     const full = await this.actividades.findOne({
       where: { id },
-      relations: ['empresa', 'proyecto', 'responsable', 'supervisorAsignador'],
+      relations: [
+        'empresa',
+        'empresa.socioResponsable',
+        'proyecto',
+        'responsable',
+        'supervisorAsignador',
+      ],
     });
     const sec = await this.totalSecondsForActivity(id);
     if (!full) {
@@ -452,7 +516,12 @@ export class ActivitiesService {
     const saved = await this.actividades.save(row);
     const full = await this.actividades.findOne({
       where: { id: saved.id },
-      relations: ['empresa', 'responsable', 'supervisorAsignador'],
+      relations: [
+        'empresa',
+        'empresa.socioResponsable',
+        'responsable',
+        'supervisorAsignador',
+      ],
     });
     if (!full) {
       return saved;
