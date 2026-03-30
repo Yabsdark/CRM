@@ -44,4 +44,10 @@ export class TeamController {
     const ids = await this.team.getResponsableIdsForSupervisor(user.id);
     return { ids };
   }
+
+  @Get('mis-supervisores')
+  @Roles(UserRole.RESPONSABLE)
+  mySupervisors(@CurrentUser() user: User) {
+    return this.team.getSupervisorsForResponsable(user.id);
+  }
 }

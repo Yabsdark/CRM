@@ -92,6 +92,8 @@ export type Project = {
   estado: string;
   tipoFacturacion: string;
   presupuestoVenta: string;
+  /** ISO 4217, p. ej. MXN, USD */
+  monedaPresupuesto?: string;
   horasPlaneadasBase: string;
   fechaInicio: string;
   fechaFinPlan: string;
@@ -101,6 +103,7 @@ export type Project = {
 export type Actividad = {
   id: string;
   idEmpresa: string;
+  idProyecto?: string | null;
   titulo: string;
   descripcion: string | null;
   idResponsable: string;
@@ -116,6 +119,13 @@ export type Actividad = {
   activo: boolean;
   costoEstimado?: string | null;
   horasRegistradas?: number;
+  proyecto?: {
+    id: string;
+    nombreProyecto: string;
+    presupuestoVenta?: string;
+    monedaPresupuesto?: string;
+    horasPlaneadasBase?: string;
+  } | null;
   empresa?: { id: string; razonSocial: string };
   responsable?: { id: string; nombre: string; apellido: string };
   supervisorAsignador?: {
@@ -136,4 +146,6 @@ export type PublicUser = {
   apellido: string;
   rol: UserRole;
   activo: boolean;
+  /** Solo en respuestas para Dirección / administración global */
+  tarifaHonorariosHora?: string | null;
 };

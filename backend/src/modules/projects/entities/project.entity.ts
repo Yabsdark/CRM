@@ -42,6 +42,15 @@ export class Project {
   })
   presupuestoVenta: string;
 
+  /** ISO 4217 (ej. MXN, USD). */
+  @Column({
+    name: 'moneda_presupuesto',
+    type: 'varchar',
+    length: 10,
+    default: 'MXN',
+  })
+  monedaPresupuesto: string;
+
   @Column({
     name: 'horas_planeadas_base',
     type: 'decimal',

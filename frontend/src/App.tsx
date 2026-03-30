@@ -10,7 +10,6 @@ import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { CompaniesPage } from './pages/crm/CompaniesPage';
 import { CompanyDetailPage } from './pages/crm/CompanyDetailPage';
-import { ProjectsPage } from './pages/erp/ProjectsPage';
 import { ActividadesPage } from './pages/actividades/ActividadesPage';
 import { UsersPage } from './pages/admin/UsersPage';
 import { TeamPage } from './pages/admin/TeamPage';
@@ -54,11 +53,10 @@ function AppRoutes() {
         <Route path="actividades" element={<ActividadesPage />} />
         <Route path="crm/empresas" element={<CompaniesPage />} />
         <Route path="crm/empresas/:id" element={<CompanyDetailPage />} />
-        <Route path="erp/proyectos" element={<ProjectsPage />} />
         <Route
           path="admin/usuarios"
           element={
-            <RoleRoute roles={['SUPERADMIN']}>
+            <RoleRoute roles={['SUPERADMIN', 'DIRECCION']}>
               <UsersPage />
             </RoleRoute>
           }

@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Min,
 } from 'class-validator';
 
@@ -33,6 +34,13 @@ export class CreateProjectDto {
   @IsNumber()
   @Min(0)
   horasPlaneadasBase?: number;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z]{3}$/, {
+    message: 'monedaPresupuesto debe ser un código ISO 4217 de 3 letras',
+  })
+  monedaPresupuesto?: string;
 
   @IsDateString()
   fechaInicio: string;

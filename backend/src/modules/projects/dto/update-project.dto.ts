@@ -1,5 +1,12 @@
 import { Type } from 'class-transformer';
-import { IsDateString, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  Min,
+} from 'class-validator';
 
 export class UpdateProjectDto {
   @IsOptional()
@@ -33,4 +40,11 @@ export class UpdateProjectDto {
   @IsOptional()
   @IsDateString()
   fechaFinPlan?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z]{3}$/, {
+    message: 'monedaPresupuesto debe ser un código ISO 4217 de 3 letras',
+  })
+  monedaPresupuesto?: string;
 }

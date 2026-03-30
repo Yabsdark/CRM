@@ -1,10 +1,17 @@
 import { motion } from 'motion/react';
-import { type FormEvent, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
-import { apiFetch, type Actividad, type Company } from '../../lib/api';
-import { isSuperadmin } from '../../lib/roles';
+import {
+  apiFetch,
+  type Actividad,
+  type Company,
+  type Project,
+  type PublicUser,
+} from '../../lib/api';
+import { formatCurrencyAmount } from '../../lib/currency';
+import { canSeeCosts, isSuperadmin } from '../../lib/roles';
 import type { UserRole } from '../../lib/roles';
 
 const estadosBase: string[] = [
@@ -30,6 +37,17 @@ function personLabel(
     return '—';
   }
   return `${p.nombre} ${p.apellido}`.trim();
+}
+
+function fmtH(n: string | number | undefined) {
+  if (n === undefined || n === null || n === '') {
+    return '0';
+  }
+  const x = typeof n === 'string' ? parseFloat(n) : Number(n);
+  if (!Number.isFinite(x)) {
+    return '0';
+  }
+  return x.toLocaleString('es-MX', { maximumFractionDigits: 2 });
 }
 
 export function ActividadesPage() {
@@ -63,32 +81,96 @@ export function ActividadesPage() {
   const [revDesde, setRevDesde] = useState('');
   const [revHasta, setRevHasta] = useState('');
   const [idResponsable, setIdResponsable] = useState('');
+  const [idSupervisorAsignador, setIdSupervisorAsignador] = useState('');
   const [costo, setCosto] = useState<number | ''>('');
   const [empresaOtras, setEmpresaOtras] = useState('');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [empresaFilter, setEmpresaFilter] = useState('');
   const [venceFilter, setVenceFilter] = useState<'' | 'pronto'>('');
+  const [scopeFilter, setScopeFilter] = useState<'todas' | 'mias' | 'equipo'>(
+    'todas',
+  );
+  const [idProyecto, setIdProyecto] = useState('');
   const [timeModal, setTimeModal] = useState<string | null>(null);
   const [diaTrabajo, setDiaTrabajo] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
   const [horasManual, setHorasManual] = useState(1);
 
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search), 2000);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    setIdProyecto('');
+  }, [companyId]);
+
   const { data: publicUsers = [] } = useQuery({
     queryKey: ['users', uid],
-    queryFn: () =>
-      apiFetch<
-        { id: string; emailLogin: string; nombre: string; apellido: string }[]
-      >('/users'),
+    queryFn: () => apiFetch<PublicUser[]>('/users'),
     enabled:
       !!uid &&
       (rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN'),
     staleTime: 120_000,
   });
 
+  const { data: teamIds } = useQuery({
+    queryKey: ['team-mis-responsables', uid],
+    queryFn: () => apiFetch<{ ids: string[] }>('/team/mis-responsables'),
+    enabled: !!uid && rol === 'SUPERVISOR' && modal,
+    staleTime: 60_000,
+  });
+
+  const { data: projectsForCompany = [] } = useQuery({
+    queryKey: ['projects', companyId],
+    queryFn: () =>
+      apiFetch<Project[]>(
+        `/projects?companyId=${encodeURIComponent(companyId)}`,
+      ),
+    enabled: !!companyId && modal,
+    staleTime: 60_000,
+  });
+
+  const { data: misSupervisores = [] } = useQuery({
+    queryKey: ['team-mis-supervisores', uid],
+    queryFn: () =>
+      apiFetch<{ id: string; nombre: string; apellido: string }[]>(
+        '/team/mis-supervisores',
+      ),
+    enabled: !!uid && rol === 'RESPONSABLE' && modal,
+    staleTime: 60_000,
+  });
+
+  const responsableSelectOptions = useMemo(() => {
+    if (!user?.id) {
+      return [] as PublicUser[];
+    }
+    const responsables = publicUsers.filter((u) => u.rol === 'RESPONSABLE');
+    const selfRow: PublicUser = {
+      id: user.id,
+      emailLogin: '',
+      nombre: 'Yo',
+      apellido: '(ejecuto la actividad)',
+      rol: user.rol as PublicUser['rol'],
+      activo: true,
+    };
+    if (rol === 'SUPERVISOR') {
+      const ids = new Set(teamIds?.ids ?? []);
+      const team = responsables.filter((u) => ids.has(u.id));
+      return [selfRow, ...team];
+    }
+    if (rol === 'DIRECCION' || rol === 'SUPERADMIN') {
+      const others = responsables.filter((u) => u.id !== user.id);
+      return [selfRow, ...others];
+    }
+    return [];
+  }, [user, publicUsers, rol, teamIds]);
+
   const filteredActs = useMemo(() => {
     let list = acts;
-    const q = search.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     if (q) {
       list = list.filter((a) => {
         const tit = a.titulo.toLowerCase();
@@ -129,8 +211,22 @@ export function ActividadesPage() {
         return da - db;
       });
     }
+    if (
+      scopeFilter === 'mias' &&
+      uid &&
+      (rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN')
+    ) {
+      list = list.filter((a) => a.idResponsable === uid);
+    }
+    if (
+      scopeFilter === 'equipo' &&
+      uid &&
+      (rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN')
+    ) {
+      list = list.filter((a) => a.idResponsable !== uid);
+    }
     return list;
-  }, [acts, search, empresaFilter, venceFilter]);
+  }, [acts, debouncedSearch, empresaFilter, venceFilter, scopeFilter, uid, rol]);
 
   const create = useMutation({
     mutationFn: () => {
@@ -144,6 +240,9 @@ export function ActividadesPage() {
       };
       if (rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN') {
         body.idResponsable = idResponsable;
+      }
+      if (rol === 'RESPONSABLE' && idSupervisorAsignador) {
+        body.idSupervisorAsignador = idSupervisorAsignador;
       }
       if (
         (rol === 'DIRECCION' || rol === 'SUPERADMIN') &&
@@ -161,6 +260,7 @@ export function ActividadesPage() {
       qc.invalidateQueries({ queryKey: qkActivities });
       setModal(false);
       setTitulo('');
+      setIdSupervisorAsignador('');
     },
   });
 
@@ -235,10 +335,52 @@ export function ActividadesPage() {
             Estados, revisiones A/B, temporizador y bajas lógicas.
           </p>
         </div>
-        <button type="button" className="btn-primary" onClick={() => setModal(true)}>
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={() => {
+            setModal(true);
+            setIdSupervisorAsignador('');
+            setIdProyecto('');
+          }}
+        >
           + Registrar actividad
         </button>
       </header>
+
+      {(rol === 'SUPERVISOR' ||
+        rol === 'DIRECCION' ||
+        rol === 'SUPERADMIN') && (
+        <div className="scope-tabs" role="tablist" aria-label="Ámbito">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scopeFilter === 'todas'}
+            className={scopeFilter === 'todas' ? 'active' : ''}
+            onClick={() => setScopeFilter('todas')}
+          >
+            Todas
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scopeFilter === 'mias'}
+            className={scopeFilter === 'mias' ? 'active' : ''}
+            onClick={() => setScopeFilter('mias')}
+          >
+            Mis actividades
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scopeFilter === 'equipo'}
+            className={scopeFilter === 'equipo' ? 'active' : ''}
+            onClick={() => setScopeFilter('equipo')}
+          >
+            Equipo
+          </button>
+        </div>
+      )}
 
       <div className="filters-row" role="search">
         <input
@@ -363,20 +505,52 @@ export function ActividadesPage() {
                   ))}
                 </select>
               </label>
+              <label>
+                Servicio (opcional)
+                <select
+                  value={idProyecto}
+                  onChange={(e) => setIdProyecto(e.target.value)}
+                  disabled={!companyId}
+                >
+                  <option value="">Sin servicio</option>
+                  {projectsForCompany.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nombreProyecto}
+                    </option>
+                  ))}
+                </select>
+              </label>
               {(rol === 'SUPERVISOR' ||
                 rol === 'DIRECCION' ||
                 rol === 'SUPERADMIN') && (
                 <label>
-                  Responsable
+                  Responsable (puedes elegirte a ti si ejecutas la tarea)
                   <select
                     value={idResponsable}
                     onChange={(e) => setIdResponsable(e.target.value)}
                     required
                   >
                     <option value="">Selecciona…</option>
-                    {publicUsers.map((u) => (
+                    {responsableSelectOptions.map((u) => (
                       <option key={u.id} value={u.id}>
-                        {u.nombre} {u.apellido} ({u.emailLogin})
+                        {u.nombre} {u.apellido}
+                        {u.emailLogin ? ` (${u.emailLogin})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {rol === 'RESPONSABLE' && (
+                <label>
+                  Supervisor que revisará (opcional)
+                  <select
+                    value={idSupervisorAsignador}
+                    onChange={(e) => setIdSupervisorAsignador(e.target.value)}
+                  >
+                    <option value="">Sin asignar</option>
+                    {misSupervisores.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nombre} {s.apellido}
                       </option>
                     ))}
                   </select>
@@ -462,13 +636,19 @@ export function ActividadesPage() {
               <tr>
                 <th>Actividad</th>
                 <th>Empresa</th>
+                <th>Servicio</th>
                 <th>Responsable</th>
                 <th>Supervisor</th>
                 <th>Supervisor B</th>
                 <th>Estado</th>
                 <th>Inicio plan.</th>
                 <th>Rev.</th>
-                <th>Horas est. / reg.</th>
+                <th>
+                  <span className="th-stack">
+                    Horas
+                    <span className="muted small th-sub">plan / reg.</span>
+                  </span>
+                </th>
                 <th>Acciones</th>
               </tr>
             </thead>
@@ -482,6 +662,29 @@ export function ActividadesPage() {
                     )}
                   </td>
                   <td>{a.empresa?.razonSocial ?? '—'}</td>
+                  <td className="project-cell">
+                    {a.proyecto ? (
+                      <>
+                        <span className="cell-block">
+                          {a.proyecto.nombreProyecto}
+                        </span>
+                        {canSeeCosts(rol) &&
+                          a.proyecto.presupuestoVenta != null && (
+                            <span className="muted small cell-block">
+                              Presup.{' '}
+                              {formatCurrencyAmount(
+                                a.proyecto.presupuestoVenta,
+                                a.proyecto.monedaPresupuesto,
+                              )}{' '}
+                              ·
+                              base {fmtH(a.proyecto.horasPlaneadasBase)}h
+                            </span>
+                          )}
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                   <td className="person-cell">{personLabel(a.responsable)}</td>
                   <td className="person-cell muted">
                     {personLabel(a.supervisorVista ?? null)}
@@ -496,8 +699,10 @@ export function ActividadesPage() {
                   <td className="muted small">
                     {a.revisionDesde ?? '—'} → {a.revisionHasta ?? '—'}
                   </td>
-                  <td>
-                    {a.duracionEstimadaHoras}h / {a.horasRegistradas ?? 0}h
+                  <td className="hours-cell">
+                    <span className="hours-plan">{fmtH(a.duracionEstimadaHoras)}h</span>
+                    <span className="hours-sep"> / </span>
+                    <span className="hours-reg">{fmtH(a.horasRegistradas)}h</span>
                   </td>
                   <td className="actions-cell">
                     {rol === 'RESPONSABLE' && a.idResponsable === user?.id && (

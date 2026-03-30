@@ -75,6 +75,20 @@ export class TeamService {
     }
   }
 
+  async assertResponsableHasSupervisor(
+    responsableId: string,
+    supervisorId: string,
+  ) {
+    const row = await this.links.findOne({
+      where: { idSupervisor: supervisorId, idResponsable: responsableId },
+    });
+    if (!row) {
+      throw new BadRequestException(
+        'Ese supervisor no está vinculado a tu cuenta como responsable',
+      );
+    }
+  }
+
   async findUser(id: string) {
     const u = await this.users.findOne({ where: { id } });
     if (!u) {

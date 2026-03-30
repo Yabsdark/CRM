@@ -9,5 +9,6 @@ import { ProjectsService } from './projects.service';
   imports: [TypeOrmModule.forFeature([Project, Company])],
   controllers: [ProjectsController],
   providers: [ProjectsService],
+  exports: [ProjectsService],
 })
 export class ProjectsModule {}

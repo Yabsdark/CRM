@@ -28,12 +28,14 @@ export function navForRole(rol: UserRole | undefined) {
     { to: '/', label: 'Inicio' },
     { to: '/actividades', label: 'Actividades' },
     { to: '/crm/empresas', label: 'Empresas' },
-    { to: '/erp/proyectos', label: 'Proyectos' },
   ];
   const admin =
     rol === 'SUPERADMIN' || rol === 'DIRECCION'
       ? [{ to: '/admin/equipo', label: 'Equipo supervisor' }]
       : [];
-  const users = rol === 'SUPERADMIN' ? [{ to: '/admin/usuarios', label: 'Usuarios' }] : [];
+  const users =
+    rol === 'SUPERADMIN' || rol === 'DIRECCION'
+      ? [{ to: '/admin/usuarios', label: 'Usuarios y tarifas' }]
+      : [];
   return [...base, ...admin, ...users];
 }

@@ -44,12 +44,14 @@ export class ProjectsService {
     if (!company) {
       throw new NotFoundException('Empresa no encontrada');
     }
+    const moneda = (dto.monedaPresupuesto ?? 'MXN').toUpperCase();
     const row = this.repo.create({
       idEmpresa: dto.idEmpresa,
       nombreProyecto: dto.nombreProyecto,
       tipoFacturacion: dto.tipoFacturacion,
       folioProyecto: dto.folioProyecto ?? null,
       presupuestoVenta: String(dto.presupuestoVenta ?? 0),
+      monedaPresupuesto: moneda,
       horasPlaneadasBase: String(dto.horasPlaneadasBase ?? 0),
       fechaInicio: dto.fechaInicio,
       fechaFinPlan: dto.fechaFinPlan,
@@ -83,6 +85,9 @@ export class ProjectsService {
     }
     if (dto.fechaFinPlan !== undefined) {
       p.fechaFinPlan = dto.fechaFinPlan;
+    }
+    if (dto.monedaPresupuesto !== undefined) {
+      p.monedaPresupuesto = dto.monedaPresupuesto.toUpperCase();
     }
     return this.repo.save(p);
   }

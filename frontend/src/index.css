@@ -542,6 +542,362 @@ p {
   margin-top: 2rem;
 }
 
+.company-create-form {
+  margin: 1.25rem 0 2rem;
+  max-width: 720px;
+}
+
+.form-fieldset {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.15rem;
+  margin: 0 0 1rem;
+  background: var(--surface);
+}
+
+.form-fieldset legend {
+  padding: 0 0.35rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.form-hint {
+  margin: 0 0 0.75rem;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem 1rem;
+  align-items: end;
+}
+
+.form-row .span-2 {
+  grid-column: 1 / -1;
+}
+
+.form-row-3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+@media (max-width: 640px) {
+  .form-row,
+  .form-row-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.form-actions {
+  margin-top: 0.5rem;
+}
+
+.form-fieldset label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.team-links-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  max-width: 560px;
+}
+
+.team-link-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.65rem 0.85rem;
+  margin-bottom: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  flex-wrap: wrap;
+}
+
+.team-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.scope-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+}
+
+.scope-tabs button {
+  padding: 0.4rem 0.85rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.88rem;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.scope-tabs button:hover {
+  border-color: var(--accent-muted);
+  color: var(--text);
+}
+
+.scope-tabs button.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--text);
+  font-weight: 600;
+}
+
+.th-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+}
+
+.th-sub {
+  font-weight: 400;
+}
+
+.project-cell .cell-block {
+  display: block;
+  line-height: 1.25;
+}
+
+.hours-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.hours-plan {
+  color: var(--muted);
+}
+
+.hours-reg {
+  font-weight: 600;
+}
+
+.team-form {
+  max-width: 420px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.company-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin: 1.25rem 0 0;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.company-tabs .tab {
+  background: none;
+  border: none;
+  padding: 0.65rem 1rem;
+  font: inherit;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.company-tabs .tab:hover {
+  color: var(--text);
+}
+
+.company-tabs .tab.active {
+  color: #0f766e;
+  border-bottom-color: #0d9488;
+}
+
+.company-service-block {
+  margin: 1.75rem 0 1.25rem;
+  padding: 1rem 1.15rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.service-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.h2-inline {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.project-subheading {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin: 1.25rem 0 0.65rem;
+  color: var(--text);
+}
+
+.charts-section .charts-detail-heading {
+  margin-top: 2rem;
+}
+
+.project-add-bar {
+  margin-bottom: 1rem;
+}
+
+.project-summary-wrap {
+  margin-top: 0.25rem;
+}
+
+.project-summary-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.project-summary-table .row-muted-summary td {
+  background: color-mix(in srgb, var(--border) 40%, transparent);
+}
+
+.summary-exec {
+  min-width: 128px;
+}
+
+.progress-bar-wrap.slim {
+  height: 6px;
+}
+
+.project-inline-form {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.15rem 1.25rem;
+  margin-bottom: 1.25rem;
+  background: #fafafa;
+}
+
+.project-inline-form .form-row {
+  margin-top: 0.5rem;
+}
+
+.project-inline-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.project-cards {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.project-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.15rem;
+  background: var(--surface);
+}
+
+.project-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.project-card .pill.estado {
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 0.7rem;
+}
+
+.progress-block {
+  margin-top: 0.65rem;
+}
+
+.progress-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.progress-bar-wrap {
+  height: 8px;
+  background: #f3f4f6;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-bar {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.progress-bar.fill-time {
+  background: linear-gradient(90deg, #94a3b8, #64748b);
+}
+
+.progress-bar.fill-hours {
+  background: linear-gradient(90deg, #5eead4, #0d9488);
+}
+
+.charts-section .charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.25rem;
+  margin-top: 0.5rem;
+}
+
+.chart-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.15rem 1.25rem;
+}
+
+.chart-card h3 {
+  font-size: 0.95rem;
+  margin: 0 0 0.75rem;
+  font-weight: 600;
+}
+
+.chart-wrap {
+  width: 100%;
+  min-height: 260px;
+}
+
 .select-sm {
   font: inherit;
   font-size: 0.78rem;

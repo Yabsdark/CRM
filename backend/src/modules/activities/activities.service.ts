@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Not, Repository } from 'typeorm';
+import { Project } from '../projects/entities/project.entity';
 import { ActivityEstado } from '../../common/enums/activity-estado.enum';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { User } from '../auth/entities/user.entity';
@@ -27,8 +28,48 @@ export class ActivitiesService {
     private readonly tiempos: Repository<TimeEntry>,
     @InjectRepository(Company)
     private readonly empresas: Repository<Company>,
+    @InjectRepository(Project)
+    private readonly proyectos: Repository<Project>,
     private readonly team: TeamService,
   ) {}
+
+  private async assertProyectoEnEmpresa(
+    idProyecto: string | null | undefined,
+    idEmpresa: string,
+  ) {
+    if (!idProyecto) {
+      return;
+    }
+    const p = await this.proyectos.findOne({ where: { id: idProyecto } });
+    if (!p || p.idEmpresa !== idEmpresa) {
+      throw new BadRequestException(
+        'El proyecto no pertenece a la empresa indicada',
+      );
+    }
+  }
+
+  private proyectoPayload(a: Actividad, viewer: User) {
+    if (!a.proyecto) {
+      return null;
+    }
+    const p = a.proyecto;
+    const base = {
+      id: p.id,
+      nombreProyecto: p.nombreProyecto,
+    };
+    if (
+      viewer.rol === UserRole.DIRECCION ||
+      viewer.rol === UserRole.SUPERADMIN
+    ) {
+      return {
+        ...base,
+        presupuestoVenta: p.presupuestoVenta,
+        monedaPresupuesto: p.monedaPresupuesto,
+        horasPlaneadasBase: p.horasPlaneadasBase,
+      };
+    }
+    return base;
+  }
 
   private async totalSecondsForActivity(idActividad: string): Promise<number> {
     const rows = await this.tiempos
@@ -78,6 +119,7 @@ export class ActivitiesService {
         ? { id: a.empresa.id, razonSocial: a.empresa.razonSocial }
         : undefined,
       idProyecto: a.idProyecto,
+      proyecto: this.proyectoPayload(a, viewer),
       titulo: a.titulo,
       descripcion: a.descripcion,
       idResponsable: a.idResponsable,
@@ -126,6 +168,7 @@ export class ActivitiesService {
     const qb = this.actividades
       .createQueryBuilder('a')
       .leftJoinAndSelect('a.empresa', 'e')
+      .leftJoinAndSelect('a.proyecto', 'p')
       .leftJoinAndSelect('a.responsable', 'r')
       .leftJoinAndSelect('a.supervisorAsignador', 's')
       .orderBy('a.inicio_planeado', 'DESC');
@@ -174,17 +217,19 @@ export class ActivitiesService {
   async findOne(id: string, user: User) {
     const a = await this.actividades.findOne({
       where: { id },
-      relations: ['empresa', 'responsable', 'supervisorAsignador'],
+      relations: ['empresa', 'proyecto', 'responsable', 'supervisorAsignador'],
     });
     if (!a) {
       throw new NotFoundException('Actividad no encontrada');
     }
     await this.assertCanView(user, a);
     const sec = await this.totalSecondsForActivity(id);
+    const equipo = await this.team.getSupervisorsForResponsable(a.idResponsable);
     return this.serialize(
       a,
       user,
       Math.round((sec / 3600) * 100) / 100,
+      equipo,
     );
   }
 
@@ -210,6 +255,7 @@ export class ActivitiesService {
 
   async create(dto: CreateActividadDto, user: User) {
     await this.ensureCompany(dto.idEmpresa);
+    await this.assertProyectoEnEmpresa(dto.idProyecto, dto.idEmpresa);
     let idResponsable = dto.idResponsable;
     let idSupervisorAsignador: string | null = null;
     let autoAsignada = dto.autoAsignada ?? false;
@@ -217,14 +263,30 @@ export class ActivitiesService {
     if (user.rol === UserRole.RESPONSABLE) {
       idResponsable = user.id;
       autoAsignada = true;
-      idSupervisorAsignador = null;
+      if (dto.idSupervisorAsignador) {
+        await this.team.assertResponsableHasSupervisor(
+          user.id,
+          dto.idSupervisorAsignador,
+        );
+        idSupervisorAsignador = dto.idSupervisorAsignador;
+      } else {
+        idSupervisorAsignador = null;
+      }
     } else if (user.rol === UserRole.SUPERVISOR) {
       if (!dto.idResponsable) {
         throw new BadRequestException('Debes indicar el responsable');
       }
-      await this.team.assertSupervisorHasResponsable(user.id, dto.idResponsable);
-      idResponsable = dto.idResponsable;
-      idSupervisorAsignador = user.id;
+      if (dto.idResponsable === user.id) {
+        idResponsable = user.id;
+        idSupervisorAsignador = null;
+      } else {
+        await this.team.assertSupervisorHasResponsable(
+          user.id,
+          dto.idResponsable,
+        );
+        idResponsable = dto.idResponsable;
+        idSupervisorAsignador = user.id;
+      }
     } else if (
       user.rol === UserRole.DIRECCION ||
       user.rol === UserRole.SUPERADMIN
@@ -266,7 +328,7 @@ export class ActivitiesService {
     const saved = await this.actividades.save(row);
     const full = await this.actividades.findOne({
       where: { id: saved.id },
-      relations: ['empresa', 'responsable', 'supervisorAsignador'],
+      relations: ['empresa', 'proyecto', 'responsable', 'supervisorAsignador'],
     });
     if (!full) {
       return saved;
@@ -320,7 +382,7 @@ export class ActivitiesService {
     await this.actividades.save(a);
     const full = await this.actividades.findOne({
       where: { id },
-      relations: ['empresa', 'responsable', 'supervisorAsignador'],
+      relations: ['empresa', 'proyecto', 'responsable', 'supervisorAsignador'],
     });
     const sec = await this.totalSecondsForActivity(id);
     if (!full) {

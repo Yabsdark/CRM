@@ -36,6 +36,16 @@ export class User {
   })
   rol: UserRole;
 
+  /** Cotización honorarios por hora (MXN); solo Dirección / administración global editan. */
+  @Column({
+    name: 'tarifa_honorarios_hora',
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    nullable: true,
+  })
+  tarifaHonorariosHora: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

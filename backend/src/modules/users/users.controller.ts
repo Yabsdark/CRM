@@ -14,6 +14,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { User } from '../auth/entities/user.entity';
 import { PatchRoleDto } from './dto/patch-role.dto';
+import { PatchTarifaDto } from './dto/patch-tarifa.dto';
 import { UsersService } from './users.service';
 
 @Controller('users')
@@ -25,6 +26,15 @@ export class UsersController {
   @Roles(UserRole.SUPERADMIN, UserRole.DIRECCION, UserRole.SUPERVISOR)
   list(@CurrentUser() viewer: User) {
     return this.users.listPublic(viewer);
+  }
+
+  @Patch(':id/tarifa')
+  @Roles(UserRole.SUPERADMIN, UserRole.DIRECCION)
+  patchTarifa(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PatchTarifaDto,
+  ) {
+    return this.users.setTarifa(id, dto.tarifaHonorariosHora);
   }
 
   @Patch(':id/role')

@@ -29,6 +29,11 @@ export class CreateActividadDto {
   @IsUUID()
   idResponsable?: string;
 
+  /** Solo aplica si quien crea es RESPONSABLE: supervisor de equipo que revisará la actividad */
+  @IsOptional()
+  @IsUUID()
+  idSupervisorAsignador?: string | null;
+
   @IsOptional()
   @IsBoolean()
   autoAsignada?: boolean;
