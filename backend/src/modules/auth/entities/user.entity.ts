@@ -1,0 +1,44 @@
+import { Exclude } from 'class-transformer';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+import { UserRole } from '../../../common/enums/user-role.enum';
+
+@Entity('usuarios_sistema')
+export class User {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ name: 'email_login', type: 'varchar', length: 150, unique: true })
+  emailLogin: string;
+
+  @Exclude()
+  @Column({ name: 'password_hash', type: 'varchar', length: 255 })
+  passwordHash: string;
+
+  @Column({ type: 'varchar', length: 80 })
+  nombre: string;
+
+  @Column({ type: 'varchar', length: 80 })
+  apellido: string;
+
+  @Column({ name: 'activo', type: 'boolean', default: true })
+  activo: boolean;
+
+  @Column({
+    type: 'varchar',
+    length: 20,
+    default: UserRole.RESPONSABLE,
+  })
+  rol: UserRole;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt: Date;
+}

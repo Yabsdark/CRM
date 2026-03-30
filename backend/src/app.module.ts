@@ -1,0 +1,54 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from './modules/auth/auth.module';
+import { CrmModule } from './modules/crm/crm.module';
+import { ProjectsModule } from './modules/projects/projects.module';
+import { HealthController } from './health.controller';
+import { User } from './modules/auth/entities/user.entity';
+import { Company } from './modules/crm/entities/company.entity';
+import { Contact } from './modules/crm/entities/contact.entity';
+import { Project } from './modules/projects/entities/project.entity';
+import { Actividad } from './modules/activities/entities/actividad.entity';
+import { TimeEntry } from './modules/activities/entities/time-entry.entity';
+import { SupervisorResponsable } from './modules/team/entities/supervisor-responsable.entity';
+import { ActivitiesModule } from './modules/activities/activities.module';
+import { TeamModule } from './modules/team/team.module';
+import { UsersModule } from './modules/users/users.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    TypeOrmModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        type: 'postgres',
+        host: config.get('DATABASE_HOST', 'localhost'),
+        port: parseInt(config.get('DATABASE_PORT', '5433'), 10),
+        username: config.get('DATABASE_USER', 'postgres'),
+        password: config.get('DATABASE_PASSWORD', 'postgres'),
+        database: config.get('DATABASE_NAME', 'erp_crm'),
+        entities: [
+          User,
+          Company,
+          Contact,
+          Project,
+          Actividad,
+          TimeEntry,
+          SupervisorResponsable,
+        ],
+        synchronize: config.get('TYPEORM_SYNC', 'true') === 'true',
+        logging: config.get('TYPEORM_LOG', 'false') === 'true',
+      }),
+    }),
+    AuthModule,
+    CrmModule,
+    ProjectsModule,
+    TeamModule,
+    ActivitiesModule,
+    UsersModule,
+  ],
+  controllers: [HealthController],
+})
+export class AppModule {}

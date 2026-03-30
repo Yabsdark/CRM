@@ -1,0 +1,125 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+import { User } from '../../auth/entities/user.entity';
+import { Company } from '../../crm/entities/company.entity';
+import { Project } from '../../projects/entities/project.entity';
+import { ActivityEstado } from '../../../common/enums/activity-estado.enum';
+import { TimeEntry } from './time-entry.entity';
+
+@Entity('actividades')
+export class Actividad {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ name: 'id_empresa', type: 'uuid' })
+  idEmpresa: string;
+
+  @ManyToOne(() => Company, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'id_empresa' })
+  empresa: Company;
+
+  @Column({ name: 'id_proyecto', type: 'uuid', nullable: true })
+  idProyecto: string | null;
+
+  @ManyToOne(() => Project, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'id_proyecto' })
+  proyecto: Project | null;
+
+  @Column({ type: 'varchar', length: 220 })
+  titulo: string;
+
+  @Column({ type: 'text', nullable: true })
+  descripcion: string | null;
+
+  @Column({ name: 'id_responsable', type: 'uuid' })
+  idResponsable: string;
+
+  @ManyToOne(() => User, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'id_responsable' })
+  responsable: User;
+
+  @Column({ name: 'id_supervisor_asignador', type: 'uuid', nullable: true })
+  idSupervisorAsignador: string | null;
+
+  @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'id_supervisor_asignador' })
+  supervisorAsignador: User | null;
+
+  @Column({ name: 'auto_asignada', type: 'boolean', default: false })
+  autoAsignada: boolean;
+
+  @Column({
+    name: 'duracion_estimada_horas',
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    default: 0,
+  })
+  duracionEstimadaHoras: string;
+
+  @Column({
+    name: 'horas_capacitadas_empresa',
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    default: 0,
+  })
+  horasCapacitadasEmpresa: string;
+
+  @Column({
+    name: 'horas_capacitadas_actividad',
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    default: 0,
+  })
+  horasCapacitadasActividad: string;
+
+  @Column({ name: 'inicio_planeado', type: 'date' })
+  inicioPlaneado: string;
+
+  @Column({ name: 'revision_desde', type: 'date', nullable: true })
+  revisionDesde: string | null;
+
+  @Column({ name: 'revision_hasta', type: 'date', nullable: true })
+  revisionHasta: string | null;
+
+  @Column({ name: 'fecha_inicio_real', type: 'timestamptz', nullable: true })
+  fechaInicioReal: Date | null;
+
+  @Column({
+    type: 'varchar',
+    length: 40,
+    default: ActivityEstado.PENDIENTE,
+  })
+  estado: string;
+
+  @Column({
+    name: 'costo_estimado',
+    type: 'decimal',
+    precision: 14,
+    scale: 2,
+    nullable: true,
+  })
+  costoEstimado: string | null;
+
+  @Column({ name: 'activo', type: 'boolean', default: true })
+  activo: boolean;
+
+  @OneToMany(() => TimeEntry, (t) => t.actividad)
+  registrosTiempo: TimeEntry[];
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt: Date;
+}

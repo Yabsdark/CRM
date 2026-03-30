@@ -1,0 +1,657 @@
+import { motion } from 'motion/react';
+import { type FormEvent, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { StatusBadge } from '../../components/StatusBadge';
+import { useAuth } from '../../context/AuthContext';
+import { apiFetch, type Actividad, type Company } from '../../lib/api';
+import { isSuperadmin } from '../../lib/roles';
+import type { UserRole } from '../../lib/roles';
+
+const estadosBase: string[] = [
+  'PENDIENTE',
+  'EN_PROGRESO',
+  'LISTO_REVISAR_A',
+  'LISTO_REVISAR_B',
+  'COMPLETADA',
+  'DADA_BAJA',
+];
+
+function opcionesEstado(rol: UserRole | undefined) {
+  if (rol === 'RESPONSABLE') {
+    return estadosBase.filter((e) => e !== 'DADA_BAJA');
+  }
+  return estadosBase;
+}
+
+function personLabel(
+  p?: { nombre: string; apellido: string } | null,
+): string {
+  if (!p) {
+    return '—';
+  }
+  return `${p.nombre} ${p.apellido}`.trim();
+}
+
+export function ActividadesPage() {
+  const { user } = useAuth();
+  const rol = user?.rol as UserRole | undefined;
+  const qc = useQueryClient();
+  const uid = user?.id;
+  const qkActivities = ['activities', uid] as const;
+
+  const { data: acts = [], isLoading } = useQuery({
+    queryKey: qkActivities,
+    queryFn: () => apiFetch<Actividad[]>('/activities'),
+    enabled: !!uid,
+    staleTime: 60_000,
+  });
+
+  const { data: companies = [] } = useQuery({
+    queryKey: ['companies', uid],
+    queryFn: () => apiFetch<Company[]>('/companies'),
+    enabled: !!uid,
+    staleTime: 120_000,
+  });
+
+  const [modal, setModal] = useState(false);
+  const [companyId, setCompanyId] = useState('');
+  const [titulo, setTitulo] = useState('');
+  const [durEst, setDurEst] = useState(8);
+  const [inicio, setInicio] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [revDesde, setRevDesde] = useState('');
+  const [revHasta, setRevHasta] = useState('');
+  const [idResponsable, setIdResponsable] = useState('');
+  const [costo, setCosto] = useState<number | ''>('');
+  const [empresaOtras, setEmpresaOtras] = useState('');
+  const [search, setSearch] = useState('');
+  const [empresaFilter, setEmpresaFilter] = useState('');
+  const [venceFilter, setVenceFilter] = useState<'' | 'pronto'>('');
+  const [timeModal, setTimeModal] = useState<string | null>(null);
+  const [diaTrabajo, setDiaTrabajo] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [horasManual, setHorasManual] = useState(1);
+
+  const { data: publicUsers = [] } = useQuery({
+    queryKey: ['users', uid],
+    queryFn: () =>
+      apiFetch<
+        { id: string; emailLogin: string; nombre: string; apellido: string }[]
+      >('/users'),
+    enabled:
+      !!uid &&
+      (rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN'),
+    staleTime: 120_000,
+  });
+
+  const filteredActs = useMemo(() => {
+    let list = acts;
+    const q = search.trim().toLowerCase();
+    if (q) {
+      list = list.filter((a) => {
+        const tit = a.titulo.toLowerCase();
+        const emp = a.empresa?.razonSocial?.toLowerCase() ?? '';
+        const r = personLabel(a.responsable).toLowerCase();
+        const s1 = personLabel(a.supervisorVista ?? null).toLowerCase();
+        const s2 = personLabel(a.supervisorBVista ?? null).toLowerCase();
+        return (
+          tit.includes(q) ||
+          emp.includes(q) ||
+          r.includes(q) ||
+          s1.includes(q) ||
+          s2.includes(q)
+        );
+      });
+    }
+    if (empresaFilter) {
+      list = list.filter((a) => a.idEmpresa === empresaFilter);
+    }
+    if (venceFilter === 'pronto') {
+      const limit = new Date();
+      limit.setDate(limit.getDate() + 14);
+      const limitT = limit.getTime();
+      list = list.filter((a) => {
+        if (!a.revisionHasta) {
+          return false;
+        }
+        const d = new Date(`${a.revisionHasta}T12:00:00`).getTime();
+        return d <= limitT;
+      });
+      list = [...list].sort((a, b) => {
+        const da = a.revisionHasta
+          ? new Date(`${a.revisionHasta}T12:00:00`).getTime()
+          : Number.POSITIVE_INFINITY;
+        const db = b.revisionHasta
+          ? new Date(`${b.revisionHasta}T12:00:00`).getTime()
+          : Number.POSITIVE_INFINITY;
+        return da - db;
+      });
+    }
+    return list;
+  }, [acts, search, empresaFilter, venceFilter]);
+
+  const create = useMutation({
+    mutationFn: () => {
+      const body: Record<string, unknown> = {
+        idEmpresa: companyId,
+        titulo,
+        duracionEstimadaHoras: durEst,
+        inicioPlaneado: inicio,
+        revisionDesde: revDesde || undefined,
+        revisionHasta: revHasta || undefined,
+      };
+      if (rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN') {
+        body.idResponsable = idResponsable;
+      }
+      if (
+        (rol === 'DIRECCION' || rol === 'SUPERADMIN') &&
+        costo !== '' &&
+        costo !== undefined
+      ) {
+        body.costoEstimado = costo;
+      }
+      return apiFetch<Actividad>('/activities', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qkActivities });
+      setModal(false);
+      setTitulo('');
+    },
+  });
+
+  const baja = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/activities/${id}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qkActivities }),
+  });
+
+  const hardDelete = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/activities/${id}?hard=1`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qkActivities }),
+  });
+
+  const startT = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/activities/${id}/timer/start`, { method: 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qkActivities }),
+  });
+
+  const stopT = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/activities/${id}/timer/stop`, { method: 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qkActivities }),
+  });
+
+  const addManualTime = useMutation({
+    mutationFn: () =>
+      apiFetch(`/activities/${timeModal}/tiempo-manual`, {
+        method: 'POST',
+        body: JSON.stringify({
+          fecha: diaTrabajo,
+          horas: horasManual,
+        }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qkActivities });
+      setTimeModal(null);
+    },
+  });
+
+  const patchEstado = useMutation({
+    mutationFn: ({ id, estado }: { id: string; estado: string }) =>
+      apiFetch(`/activities/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ estado }),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qkActivities }),
+  });
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!companyId) {
+      return;
+    }
+    if (
+      (rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN') &&
+      !idResponsable
+    ) {
+      return;
+    }
+    create.mutate();
+  }
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <h1>Actividades</h1>
+          <p className="muted">
+            Estados, revisiones A/B, temporizador y bajas lógicas.
+          </p>
+        </div>
+        <button type="button" className="btn-primary" onClick={() => setModal(true)}>
+          + Registrar actividad
+        </button>
+      </header>
+
+      <div className="filters-row" role="search">
+        <input
+          type="search"
+          className="input-inline input-grow"
+          placeholder="Buscar por título o empresa…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Buscar actividades"
+        />
+        <select
+          className="input-inline"
+          value={empresaFilter}
+          onChange={(e) => setEmpresaFilter(e.target.value)}
+          aria-label="Filtrar por empresa"
+        >
+          <option value="">Todas las empresas</option>
+          {companies.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.razonSocial}
+            </option>
+          ))}
+        </select>
+        <label className="filter-check">
+          <input
+            type="checkbox"
+            checked={venceFilter === 'pronto'}
+            onChange={(e) =>
+              setVenceFilter(e.target.checked ? 'pronto' : '')
+            }
+          />
+          Vence en 14 días
+        </label>
+        <span className="muted small filters-count">
+          {filteredActs.length === acts.length
+            ? `${acts.length}`
+            : `${filteredActs.length}/${acts.length}`}
+        </span>
+      </div>
+
+      {timeModal && (
+        <div className="modal-backdrop" role="dialog">
+          <motion.div
+            className="modal modal-sm"
+            initial={{ opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+          >
+            <h2>Registrar horas</h2>
+            <p className="muted small">
+              Indica el día y las horas dedicadas a esta actividad.
+            </p>
+            <form
+              className="stack-tight"
+              onSubmit={(e) => {
+                e.preventDefault();
+                addManualTime.mutate();
+              }}
+            >
+              <label>
+                Día
+                <input
+                  type="date"
+                  value={diaTrabajo}
+                  onChange={(e) => setDiaTrabajo(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Horas
+                <input
+                  type="number"
+                  min={0.05}
+                  max={24}
+                  step={0.25}
+                  value={horasManual}
+                  onChange={(e) => setHorasManual(Number(e.target.value))}
+                  required
+                />
+              </label>
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => setTimeModal(null)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={addManualTime.isPending}
+                >
+                  Guardar
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </div>
+      )}
+
+      {modal && (
+        <div className="modal-backdrop" role="dialog">
+          <motion.div
+            className="modal"
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+          >
+            <h2>Nueva actividad</h2>
+            <form onSubmit={onSubmit}>
+              <label>
+                Empresa
+                <select
+                  value={companyId}
+                  onChange={(e) => setCompanyId(e.target.value)}
+                  required
+                >
+                  <option value="">Selecciona…</option>
+                  {companies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.razonSocial}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {(rol === 'SUPERVISOR' ||
+                rol === 'DIRECCION' ||
+                rol === 'SUPERADMIN') && (
+                <label>
+                  Responsable
+                  <select
+                    value={idResponsable}
+                    onChange={(e) => setIdResponsable(e.target.value)}
+                    required
+                  >
+                    <option value="">Selecciona…</option>
+                    {publicUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.nombre} {u.apellido} ({u.emailLogin})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label>
+                Título
+                <input
+                  value={titulo}
+                  onChange={(e) => setTitulo(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Duración estimada (h)
+                <input
+                  type="number"
+                  min={0}
+                  step={0.25}
+                  value={durEst}
+                  onChange={(e) => setDurEst(Number(e.target.value))}
+                />
+              </label>
+              <label>
+                Inicio planeado
+                <input
+                  type="date"
+                  value={inicio}
+                  onChange={(e) => setInicio(e.target.value)}
+                />
+              </label>
+              <div className="row">
+                <label>
+                  Revisión desde
+                  <input
+                    type="date"
+                    value={revDesde}
+                    onChange={(e) => setRevDesde(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Revisión hasta
+                  <input
+                    type="date"
+                    value={revHasta}
+                    onChange={(e) => setRevHasta(e.target.value)}
+                  />
+                </label>
+              </div>
+              {(rol === 'DIRECCION' || rol === 'SUPERADMIN') && (
+                <label>
+                  Costo estimado (opcional)
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.01}
+                    value={costo}
+                    onChange={(e) =>
+                      setCosto(e.target.value === '' ? '' : Number(e.target.value))
+                    }
+                  />
+                </label>
+              )}
+              <div className="modal-actions">
+                <button type="button" className="btn-ghost" onClick={() => setModal(false)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn-primary" disabled={create.isPending}>
+                  Guardar
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </div>
+      )}
+
+      {isLoading ? (
+        <p className="muted">Cargando…</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Actividad</th>
+                <th>Empresa</th>
+                <th>Responsable</th>
+                <th>Supervisor</th>
+                <th>Supervisor B</th>
+                <th>Estado</th>
+                <th>Inicio plan.</th>
+                <th>Rev.</th>
+                <th>Horas est. / reg.</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredActs.map((a) => (
+                <tr key={a.id}>
+                  <td>
+                    <strong>{a.titulo}</strong>
+                    {a.autoAsignada && (
+                      <span className="pill tiny">auto</span>
+                    )}
+                  </td>
+                  <td>{a.empresa?.razonSocial ?? '—'}</td>
+                  <td className="person-cell">{personLabel(a.responsable)}</td>
+                  <td className="person-cell muted">
+                    {personLabel(a.supervisorVista ?? null)}
+                  </td>
+                  <td className="person-cell muted">
+                    {personLabel(a.supervisorBVista ?? null)}
+                  </td>
+                  <td>
+                    <StatusBadge estado={a.estado} />
+                  </td>
+                  <td>{a.inicioPlaneado}</td>
+                  <td className="muted small">
+                    {a.revisionDesde ?? '—'} → {a.revisionHasta ?? '—'}
+                  </td>
+                  <td>
+                    {a.duracionEstimadaHoras}h / {a.horasRegistradas ?? 0}h
+                  </td>
+                  <td className="actions-cell">
+                    {rol === 'RESPONSABLE' && a.idResponsable === user?.id && (
+                      <div className="actions-inline">
+                        <button
+                          type="button"
+                          className="btn-compact"
+                          title="Iniciar temporizador"
+                          onClick={() => startT.mutate(a.id)}
+                        >
+                          ▶
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-compact"
+                          title="Detener temporizador"
+                          onClick={() => stopT.mutate(a.id)}
+                        >
+                          ■
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-compact accent"
+                          title="Registrar horas manualmente"
+                          onClick={() => {
+                            setTimeModal(a.id);
+                            setDiaTrabajo(new Date().toISOString().slice(0, 10));
+                            setHorasManual(1);
+                          }}
+                        >
+                          Horas
+                        </button>
+                      </div>
+                    )}
+                    {((rol === 'RESPONSABLE' && a.idResponsable === user?.id) ||
+                      rol === 'SUPERVISOR' ||
+                      rol === 'DIRECCION' ||
+                      rol === 'SUPERADMIN') && (
+                      <select
+                        className="select-inline"
+                        value={a.estado}
+                        onChange={(e) =>
+                          patchEstado.mutate({ id: a.id, estado: e.target.value })
+                        }
+                      >
+                        {opcionesEstado(rol).map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <div className="actions-inline danger-row">
+                      <button
+                        type="button"
+                        className="btn-text-danger"
+                        onClick={() => {
+                          if (
+                            confirm(
+                              '¿Dar de baja esta actividad? (no se elimina del sistema)',
+                            )
+                          ) {
+                            baja.mutate(a.id);
+                          }
+                        }}
+                      >
+                        Baja
+                      </button>
+                      {isSuperadmin(rol) && (
+                        <button
+                          type="button"
+                          className="btn-text-danger strong"
+                          onClick={() => {
+                            if (
+                              confirm(
+                                '¿Eliminar permanentemente? Solo la cuenta de administración global puede hacerlo.',
+                              )
+                            ) {
+                              hardDelete.mutate(a.id);
+                            }
+                          }}
+                        >
+                          Eliminar
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {rol === 'RESPONSABLE' && (
+        <section className="sub-block">
+          <h3>Plantillas / actividades de otros (copiar a tu lista)</h3>
+          <label className="inline">
+            Empresa
+            <select
+              value={empresaOtras}
+              onChange={(e) => setEmpresaOtras(e.target.value)}
+            >
+              <option value="">Selecciona empresa…</option>
+              {companies.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.razonSocial}
+                </option>
+              ))}
+            </select>
+          </label>
+          {empresaOtras && uid && (
+            <OtrasActividades companyId={empresaOtras} userId={uid} />
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function OtrasActividades({
+  companyId,
+  userId,
+}: {
+  companyId: string;
+  userId: string;
+}) {
+  const { data = [] } = useQuery({
+    queryKey: ['activities-otras', companyId, userId],
+    queryFn: () =>
+      apiFetch<Actividad[]>(`/activities/empresa/${companyId}/otras`),
+    enabled: !!companyId,
+    staleTime: 60_000,
+  });
+  const qc = useQueryClient();
+  const clone = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/activities/${id}/clonar`, { method: 'POST' }),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: ['activities', userId] }),
+  });
+  if (!data.length) {
+    return <p className="muted">No hay otras actividades o elige empresa arriba.</p>;
+  }
+  return (
+    <ul className="mini-list">
+      {data.map((a) => (
+        <li key={a.id}>
+          {a.titulo}{' '}
+          <button type="button" className="btn-link" onClick={() => clone.mutate(a.id)}>
+            Copiar
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}

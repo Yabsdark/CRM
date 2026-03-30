@@ -1,0 +1,69 @@
+import { Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsDateString,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Min,
+} from 'class-validator';
+
+export class CreateActividadDto {
+  @IsUUID()
+  idEmpresa: string;
+
+  @IsOptional()
+  @IsUUID()
+  idProyecto?: string | null;
+
+  @IsString()
+  titulo: string;
+
+  @IsOptional()
+  @IsString()
+  descripcion?: string;
+
+  /** Obligatorio si supervisor/dirección crean para otro; si responsable se omite → él mismo */
+  @IsOptional()
+  @IsUUID()
+  idResponsable?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  autoAsignada?: boolean;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  duracionEstimadaHoras: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  horasCapacitadasEmpresa?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  horasCapacitadasActividad?: number;
+
+  @IsDateString()
+  inicioPlaneado: string;
+
+  @IsOptional()
+  @IsDateString()
+  revisionDesde?: string | null;
+
+  @IsOptional()
+  @IsDateString()
+  revisionHasta?: string | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  costoEstimado?: number;
+}
