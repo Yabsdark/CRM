@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  Param,
+  ParseUUIDPipe,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -48,6 +50,21 @@ export class TeamController {
   @Get('mis-supervisores')
   @Roles(UserRole.RESPONSABLE)
   mySupervisors(@CurrentUser() user: User) {
-    return this.team.getSupervisorsForResponsable(user.id);
+    return this.team.getSupervisionCandidatesForResponsable(user.id);
+  }
+
+  /** Supervisores vinculados al responsable (mismo criterio que en actividades). */
+  @Get('supervisores-de/:responsableId')
+  @Roles(
+    UserRole.RESPONSABLE,
+    UserRole.SUPERVISOR,
+    UserRole.DIRECCION,
+    UserRole.SUPERADMIN,
+  )
+  supervisoresDe(
+    @Param('responsableId', ParseUUIDPipe) responsableId: string,
+    @CurrentUser() user: User,
+  ) {
+    return this.team.listSupervisoresForViewer(user, responsableId);
   }
 }

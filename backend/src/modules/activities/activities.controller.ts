@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -17,14 +18,21 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { User } from '../auth/entities/user.entity';
 import { ActivitiesService } from './activities.service';
+import { ActivityEstadoCatalogService } from './activity-estado-catalog.service';
 import { CreateActividadDto } from './dto/create-actividad.dto';
+import { CreateActivityEstadoDefDto } from './dto/create-activity-estado-def.dto';
 import { CreateManualTimeDto } from './dto/create-manual-time.dto';
+import { ActivitiesQueryDto } from './dto/activities-query.dto';
 import { UpdateActividadDto } from './dto/update-actividad.dto';
+import { UpdateActivityEstadoDefDto } from './dto/update-activity-estado-def.dto';
 
 @Controller('activities')
 @UseGuards(AuthGuard('jwt'))
 export class ActivitiesController {
-  constructor(private readonly activities: ActivitiesService) {}
+  constructor(
+    private readonly activities: ActivitiesService,
+    private readonly estadoCatalog: ActivityEstadoCatalogService,
+  ) {}
 
   @Get()
   findAll(
@@ -32,6 +40,57 @@ export class ActivitiesController {
     @Query('incluirBajas') incluirBajas?: string,
   ) {
     return this.activities.findAll(user, incluirBajas !== '1');
+  }
+
+  /** Listado paginado con filtros y orden (misma lógica que WebSocket `query`). */
+  @Post('query')
+  @HttpCode(200)
+  activitiesQuery(@CurrentUser() user: User, @Body() dto: ActivitiesQueryDto) {
+    return this.activities.findQuery(user, dto);
+  }
+
+  @Get('estados-catalogo')
+  listEstadosCatalogo() {
+    return this.estadoCatalog.findAll();
+  }
+
+  @Post('estados-catalogo')
+  @UseGuards(RolesGuard)
+  @Roles(
+    UserRole.RESPONSABLE,
+    UserRole.SUPERVISOR,
+    UserRole.DIRECCION,
+    UserRole.SUPERADMIN,
+  )
+  createEstadoCatalogo(@Body() dto: CreateActivityEstadoDefDto) {
+    return this.estadoCatalog.create(dto);
+  }
+
+  @Patch('estados-catalogo/:codigo')
+  @UseGuards(RolesGuard)
+  @Roles(
+    UserRole.RESPONSABLE,
+    UserRole.SUPERVISOR,
+    UserRole.DIRECCION,
+    UserRole.SUPERADMIN,
+  )
+  updateEstadoCatalogo(
+    @Param('codigo') codigo: string,
+    @Body() dto: UpdateActivityEstadoDefDto,
+  ) {
+    return this.estadoCatalog.update(decodeURIComponent(codigo), dto);
+  }
+
+  @Delete('estados-catalogo/:codigo')
+  @UseGuards(RolesGuard)
+  @Roles(
+    UserRole.RESPONSABLE,
+    UserRole.SUPERVISOR,
+    UserRole.DIRECCION,
+    UserRole.SUPERADMIN,
+  )
+  removeEstadoCatalogo(@Param('codigo') codigo: string) {
+    return this.estadoCatalog.remove(decodeURIComponent(codigo));
   }
 
   @Get('stats/mios')

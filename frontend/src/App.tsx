@@ -2,6 +2,7 @@ import { type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { NotificationsProvider } from './context/NotificationsContext';
 import type { UserRole } from './lib/roles';
 import { queryClient } from './queryClient';
 import { Layout } from './pages/Layout';
@@ -13,6 +14,10 @@ import { CompanyDetailPage } from './pages/crm/CompanyDetailPage';
 import { ActividadesPage } from './pages/actividades/ActividadesPage';
 import { UsersPage } from './pages/admin/UsersPage';
 import { TeamPage } from './pages/admin/TeamPage';
+import { PasswordSetupPage } from './pages/PasswordSetupPage';
+import { UserProfilePage } from './pages/admin/UserProfilePage';
+import { AnalyticsHubPage } from './pages/analytics/AnalyticsHubPage';
+import { ApprovalsPage } from './pages/operacion/ApprovalsPage';
 
 function PrivateRoute({ children }: { children: ReactNode }) {
   const { token } = useAuth();
@@ -41,6 +46,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/password-setup" element={<PasswordSetupPage />} />
       <Route
         path="/"
         element={
@@ -51,8 +57,25 @@ function AppRoutes() {
       >
         <Route index element={<DashboardPage />} />
         <Route path="actividades" element={<ActividadesPage />} />
+        <Route path="analitica" element={<AnalyticsHubPage />} />
+        <Route
+          path="operacion/aprobaciones"
+          element={
+            <RoleRoute roles={['SUPERVISOR', 'DIRECCION', 'SUPERADMIN']}>
+              <ApprovalsPage />
+            </RoleRoute>
+          }
+        />
         <Route path="crm/empresas" element={<CompaniesPage />} />
         <Route path="crm/empresas/:id" element={<CompanyDetailPage />} />
+        <Route
+          path="admin/usuarios/:userId"
+          element={
+            <RoleRoute roles={['SUPERADMIN', 'DIRECCION']}>
+              <UserProfilePage />
+            </RoleRoute>
+          }
+        />
         <Route
           path="admin/usuarios"
           element={
@@ -79,9 +102,11 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
+        <NotificationsProvider>
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
+        </NotificationsProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

@@ -1,4 +1,4 @@
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { type FormEvent, useMemo, useState } from 'react';
 import {
   Link,
@@ -27,11 +27,14 @@ import {
   type Contact,
   type Project,
 } from '../../lib/api';
+import { ProjectCollaborationPanel } from '../../components/collaboration/ProjectCollaborationPanel';
 import { MONEDAS_COTIZACION, formatCurrencyAmount } from '../../lib/currency';
 import { useAuth } from '../../context/AuthContext';
 import { canSeeCosts, isSuperadmin, type UserRole } from '../../lib/roles';
 
 type TabKey = 'contactos' | 'proyectos' | 'graficas';
+
+const EASE = [0.4, 0, 0.2, 1] as const;
 
 function isTab(s: string | null): s is TabKey {
   return s === 'contactos' || s === 'proyectos' || s === 'graficas';
@@ -80,7 +83,34 @@ function timelineProgress(fechaInicio: string, fechaFin: string) {
   return Math.round(((now - start) / (end - start)) * 100);
 }
 
+function estadoProyectoLabel(estado: string): string {
+  const m: Record<string, string> = {
+    PLANIFICADO: 'Planificado',
+    EN_CURSO: 'En curso',
+    CERRADO: 'Cerrado',
+    CANCELADO: 'Cancelado',
+  };
+  return m[estado] ?? estado.replace(/_/g, ' ');
+}
+
+function saludProyecto(
+  p: Project,
+  hp: { pct: number; est: number; reg: number } | null,
+): { label: string; tone: 'ok' | 'warn' | 'muted' } {
+  if (p.estado === 'CERRADO' || p.estado === 'CANCELADO') {
+    return { label: 'Cerrado', tone: 'muted' };
+  }
+  if (!hp || hp.est <= 0) {
+    return { label: 'Sin actividad', tone: 'muted' };
+  }
+  if (hp.pct >= 90) return { label: 'En ejecución', tone: 'ok' };
+  if (hp.pct >= 40) return { label: 'Avanzando', tone: 'ok' };
+  return { label: 'Baja ejecución', tone: 'warn' };
+}
+
 const COLORS = ['#0d9488', '#6366f1', '#f59e0b', '#ec4899', '#64748b', '#22c55e'];
+
+const TAB_ORDER: TabKey[] = ['contactos', 'proyectos', 'graficas'];
 
 export function CompanyDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -102,6 +132,7 @@ export function CompanyDetailPage() {
   const puedeBajaEmpresa = puedeGestionAlta;
   const puedeBorrarEmpresa = isSuperadmin(rol);
   const puedeEditarContactos = puedeGestionAlta;
+  const verMontos = canSeeCosts(rol);
 
   const setTab = (t: TabKey) => {
     setSearchParams(t === 'contactos' ? {} : { tab: t }, { replace: true });
@@ -147,6 +178,36 @@ export function CompanyDetailPage() {
     [allActs, id],
   );
 
+  const headerMetrics = useMemo(() => {
+    const activas = companyActs.filter((a) => a.activo).length;
+    let hEst = 0;
+    let hReg = 0;
+    for (const a of companyActs) {
+      if (!a.activo) continue;
+      hEst += parsePct(a.duracionEstimadaHoras);
+      hReg += a.horasRegistradas ?? 0;
+    }
+    const pend = companyActs.filter(
+      (a) => a.activo && !['COMPLETADA', 'DADA_BAJA'].includes(a.estado),
+    ).length;
+    let presup = 0;
+    for (const p of projects) {
+      presup += parsePct(p.presupuestoVenta);
+    }
+    const avancePct =
+      hEst > 0 ? Math.min(100, Math.round((hReg / hEst) * 100)) : 0;
+    return {
+      contactos: contacts.length,
+      proyectos: projects.length,
+      actividadesActivas: activas,
+      pendientes: pend,
+      hEst,
+      hReg,
+      presupuesto: presup,
+      avancePct,
+    };
+  }, [companyActs, contacts.length, projects]);
+
   const chartEstados = useMemo(() => {
     const m: Record<string, number> = {};
     for (const a of companyActs) {
@@ -158,6 +219,11 @@ export function CompanyDetailPage() {
     }
     return Object.entries(m).map(([name, value]) => ({ name, value }));
   }, [companyActs]);
+
+  const totalActividadesChart = useMemo(
+    () => chartEstados.reduce((s, x) => s + x.value, 0),
+    [chartEstados],
+  );
 
   const chartHorasProyecto = useMemo(() => {
     const byProj = new Map<
@@ -252,6 +318,8 @@ export function CompanyDetailPage() {
 
   const [nombre, setNombre] = useState('');
   const [correo, setCorreo] = useState('');
+  const [cargo, setCargo] = useState('');
+  const [marcarPrincipal, setMarcarPrincipal] = useState(false);
   const [showProjectForm, setShowProjectForm] = useState(false);
   const [npNombre, setNpNombre] = useState('');
   const [npTipo, setNpTipo] = useState('POR_HORA');
@@ -264,18 +332,74 @@ export function CompanyDetailPage() {
   const [npPresupuesto, setNpPresupuesto] = useState<number | ''>('');
   const [npMoneda, setNpMoneda] = useState('MXN');
   const [npHoras, setNpHoras] = useState<number | ''>('');
+  const [expandedProjectId, setExpandedProjectId] = useState<string | null>(
+    null,
+  );
+  const [collabProjectId, setCollabProjectId] = useState<string | null>(null);
+
+  const kpisProyectosTab = useMemo(() => {
+    let pres = 0;
+    let hBase = 0;
+    for (const p of projects) {
+      pres += parsePct(p.presupuestoVenta);
+      hBase += parsePct(p.horasPlaneadasBase);
+    }
+    let hEst = 0;
+    let hReg = 0;
+    for (const a of companyActs) {
+      if (!a.activo || !a.idProyecto) continue;
+      hEst += parsePct(a.duracionEstimadaHoras);
+      hReg += a.horasRegistradas ?? 0;
+    }
+    const desv =
+      hEst > 0 ? Math.round(((hReg - hEst) / hEst) * 100) : 0;
+    return {
+      n: projects.length,
+      pres,
+      hBase,
+      hEst,
+      hReg,
+      desv,
+    };
+  }, [projects, companyActs]);
 
   const addContact = useMutation({
     mutationFn: () =>
       apiFetch<Contact>(`/companies/${id}/contacts`, {
         method: 'POST',
-        body: JSON.stringify({ nombre, correo: correo || undefined }),
+        body: JSON.stringify({
+          nombre,
+          correo: correo || undefined,
+          cargo: cargo.trim() || undefined,
+          esPrincipal: marcarPrincipal,
+        }),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['contacts', id] });
       qc.invalidateQueries({ queryKey: ['company', id] });
       setNombre('');
       setCorreo('');
+      setCargo('');
+      setMarcarPrincipal(false);
+    },
+  });
+
+  const setPrincipalContact = useMutation({
+    mutationFn: async (contactId: string) => {
+      const others = contacts.filter((c) => c.id !== contactId && c.esPrincipal);
+      for (const o of others) {
+        await apiFetch(`/companies/${id}/contacts/${o.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ esPrincipal: false }),
+        });
+      }
+      await apiFetch(`/companies/${id}/contacts/${contactId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ esPrincipal: true }),
+      });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['contacts', id] });
     },
   });
 
@@ -358,6 +482,51 @@ export function CompanyDetailPage() {
     createProject.mutate();
   }
 
+  function copyCompanySummary() {
+    if (!company) return;
+    const text = [
+      company.razonSocial,
+      company.nombreComercial ?? '',
+      company.rfcIdentificacionFiscal ?? '',
+      `Moneda: ${company.monedaBase}`,
+      `Pago: ${company.condicionesPagoDias} días`,
+      `Estado: ${company.estatusCliente}`,
+    ].join('\n');
+    void navigator.clipboard.writeText(text);
+  }
+
+  function exportResumenJson() {
+    if (!company) return;
+    const blob = new Blob(
+      [
+        JSON.stringify(
+          {
+            empresa: company,
+            metricas: headerMetrics,
+            contactos: contacts.length,
+            proyectos: projects.length,
+          },
+          null,
+          2,
+        ),
+      ],
+      { type: 'application/json' },
+    );
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `empresa-${company.id.slice(0, 8)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function initials(n: string) {
+    const p = n.trim().split(/\s+/);
+    const a = (p[0]?.[0] ?? '').toUpperCase();
+    const b = (p[1]?.[0] ?? '').toUpperCase();
+    return `${a}${b}` || '?';
+  }
+
   if (!id) {
     return null;
   }
@@ -374,525 +543,1236 @@ export function CompanyDetailPage() {
   }
 
   if (isLoading || !company) {
-    return <p className="muted">Cargando empresa…</p>;
+    return (
+      <div className="page flex items-center justify-center px-4 py-24">
+        <motion.div
+          className="h-10 w-10 rounded-full border-2 border-teal-200 border-t-teal-600"
+          animate={{ rotate: 360 }}
+          transition={{ duration: 0.85, repeat: Infinity, ease: 'linear' }}
+        />
+      </div>
+    );
   }
 
   const inactiva = company.estatusCliente === 'INACTIVO';
 
+  const inputClass =
+    'mt-1.5 w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20';
+
   return (
-    <div className="page">
-      <p className="breadcrumb">
-        <Link to="/crm/empresas">← Empresas</Link>
-      </p>
-      <motion.header initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-        <div className="company-detail-head">
-          <div>
-            <h1>{company.razonSocial}</h1>
-            <p className="muted">
-              {company.nombreComercial ?? '—'} · RFC{' '}
-              {company.rfcIdentificacionFiscal ?? '—'} · {company.monedaBase} ·
-              Pago {company.condicionesPagoDias} días
-              {inactiva && <span className="pill warn">Inactiva</span>}
+    <motion.div
+      className="page mx-auto max-w-[1180px] px-4 pb-20"
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.38, ease: EASE }}
+    >
+      <header className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-white via-slate-50/80 to-teal-50/35 px-5 py-6 shadow-[0_16px_48px_-22px_rgba(15,23,42,0.18)] sm:px-8 sm:py-8">
+        <div
+          className="pointer-events-none absolute -right-16 -top-24 h-48 w-48 rounded-full bg-teal-400/10 blur-3xl"
+          aria-hidden
+        />
+        <nav
+          className="relative mb-5 flex flex-wrap items-center gap-2 text-sm text-slate-500"
+          aria-label="Migas de pan"
+        >
+          <Link
+            to="/crm/empresas"
+            className="font-medium text-teal-700 hover:text-teal-800"
+          >
+            Empresas
+          </Link>
+          <span className="text-slate-300">/</span>
+          <span className="font-semibold text-slate-800">
+            {company.razonSocial}
+          </span>
+        </nav>
+
+        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+              {company.razonSocial}
+            </h1>
+            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
+              <span className="font-mono text-xs text-slate-500">
+                RFC {company.rfcIdentificacionFiscal ?? '—'}
+              </span>
+              <span className="text-slate-300">·</span>
+              <span>{company.monedaBase}</span>
+              <span className="text-slate-300">·</span>
+              <span>Pago {company.condicionesPagoDias} días</span>
             </p>
-          </div>
-          {puedeBajaEmpresa && !inactiva && (
-            <div className="company-actions">
-              <button
-                type="button"
-                className="btn-warning-outline"
-                disabled={bajaEmpresa.isPending}
-                onClick={() => {
-                  if (
-                    confirm(
-                      '¿Dar de baja esta empresa? Podrás seguir viendo el historial.',
-                    )
-                  ) {
-                    bajaEmpresa.mutate();
-                  }
-                }}
+            {company.nombreComercial && (
+              <p className="mt-1 text-sm text-slate-500">
+                {company.nombreComercial}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                  inactiva
+                    ? 'border-slate-200 bg-slate-100 text-slate-600'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                }`}
               >
-                Dar de baja empresa
-              </button>
-              {puedeBorrarEmpresa && (
-                <button
+                {inactiva ? 'Inactiva' : 'Activa'}
+              </span>
+              <span className="rounded-full border border-slate-200 bg-white/80 px-2.5 py-1 text-xs font-medium text-slate-600">
+                {projects.length} proyecto{projects.length !== 1 ? 's' : ''}
+              </span>
+              <span className="rounded-full border border-slate-200 bg-white/80 px-2.5 py-1 text-xs font-medium text-slate-600">
+                {contacts.length} contacto{contacts.length !== 1 ? 's' : ''}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap lg:max-w-xl lg:justify-end">
+            <motion.button
+              type="button"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm"
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={() => navigate('/crm/empresas')}
+            >
+              Editar en listado
+            </motion.button>
+            <motion.button
+              type="button"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm"
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={copyCompanySummary}
+            >
+              Copiar datos
+            </motion.button>
+            <motion.button
+              type="button"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm"
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={exportResumenJson}
+            >
+              Exportar JSON
+            </motion.button>
+            <Link
+              to={`/actividades?empresa=${encodeURIComponent(id)}`}
+              className="inline-flex items-center justify-center rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800 shadow-sm transition hover:bg-teal-100"
+            >
+              Ver actividades
+            </Link>
+            {puedeBajaEmpresa && !inactiva && (
+              <>
+                <motion.button
                   type="button"
-                  className="btn-danger"
-                  disabled={deleteEmpresa.isPending}
+                  className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 disabled:opacity-50"
+                  disabled={bajaEmpresa.isPending}
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.98 }}
                   onClick={() => {
                     if (
                       confirm(
-                        '¿Eliminar la empresa del sistema? Se borrarán datos vinculados. Esta acción no se puede deshacer.',
+                        '¿Dar de baja esta empresa? Podrás seguir viendo el historial.',
                       )
                     ) {
-                      deleteEmpresa.mutate();
+                      bajaEmpresa.mutate();
                     }
                   }}
                 >
-                  Eliminar definitivamente
-                </button>
-              )}
-            </div>
-          )}
+                  Dar de baja
+                </motion.button>
+                {puedeBorrarEmpresa && (
+                  <motion.button
+                    type="button"
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800 disabled:opacity-50"
+                    disabled={deleteEmpresa.isPending}
+                    whileHover={{ y: -1 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          '¿Eliminar la empresa del sistema? Se borrarán datos vinculados. Esta acción no se puede deshacer.',
+                        )
+                      ) {
+                        deleteEmpresa.mutate();
+                      }
+                    }}
+                  >
+                    Eliminar definitivamente
+                  </motion.button>
+                )}
+              </>
+            )}
+          </div>
         </div>
-      </motion.header>
 
-      <nav className="company-tabs" aria-label="Secciones de la empresa">
-        <button
-          type="button"
-          className={tab === 'contactos' ? 'tab active' : 'tab'}
-          onClick={() => setTab('contactos')}
+        <motion.div
+          className="relative mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+          initial="hidden"
+          animate="show"
+          variants={{
+            hidden: {},
+            show: { transition: { staggerChildren: 0.04 } },
+          }}
         >
-          Contactos
-        </button>
-        <button
-          type="button"
-          className={tab === 'proyectos' ? 'tab active' : 'tab'}
-          onClick={() => setTab('proyectos')}
-        >
-          Proyectos
-        </button>
-        <button
-          type="button"
-          className={tab === 'graficas' ? 'tab active' : 'tab'}
-          onClick={() => setTab('graficas')}
-        >
-          Gráficas
-        </button>
-      </nav>
+          {(
+            [
+              {
+                k: 'c',
+                label: 'Contactos',
+                v: headerMetrics.contactos,
+              },
+              {
+                k: 'p',
+                label: 'Proyectos',
+                v: headerMetrics.proyectos,
+              },
+              {
+                k: 'a',
+                label: 'Activas',
+                v: headerMetrics.actividadesActivas,
+              },
+              {
+                k: 'h',
+                label: 'Horas est. / reg.',
+                v: `${fmtHoras(headerMetrics.hEst)} / ${fmtHoras(headerMetrics.hReg)}`,
+              },
+              {
+                k: 'pr',
+                label: verMontos ? 'Presupuesto Σ' : 'Presupuesto',
+                v: verMontos
+                  ? formatCurrencyAmount(
+                      String(headerMetrics.presupuesto),
+                      'MXN',
+                    )
+                  : '—',
+              },
+              {
+                k: 'av',
+                label: 'Avance horas',
+                v: `${headerMetrics.avancePct}%`,
+              },
+            ] as const
+          ).map((item, i) => (
+            <motion.div
+              key={item.k}
+              variants={{
+                hidden: { opacity: 0, y: 10 },
+                show: { opacity: 1, y: 0 },
+              }}
+              transition={{ duration: 0.3, delay: i * 0.03, ease: EASE }}
+              className="rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-2.5 shadow-sm"
+            >
+              <p className="text-[0.58rem] font-semibold uppercase tracking-wider text-slate-500">
+                {item.label}
+              </p>
+              <p className="mt-0.5 text-xs font-bold leading-tight text-slate-900 sm:text-sm">
+                {item.v}
+              </p>
+            </motion.div>
+          ))}
+        </motion.div>
+      </header>
 
-      {tab === 'contactos' && (
-        <section className="detail-section">
-          <h2 className="sr-only">Contactos</h2>
-          {puedeEditarContactos && (
-            <form className="inline-form contact-add-form" onSubmit={onSubmit}>
-              <input
-                placeholder="Nombre contacto"
-                value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
-                required
-              />
-              <input
-                type="email"
-                placeholder="Correo"
-                value={correo}
-                onChange={(e) => setCorreo(e.target.value)}
-              />
-              <button type="submit" className="btn-primary" disabled={addContact.isPending}>
-                Añadir
+      <div className="relative mt-8 border-b border-slate-200/90">
+        <nav
+          className="flex gap-1 overflow-x-auto pb-px"
+          aria-label="Secciones de la empresa"
+        >
+          {TAB_ORDER.map((t) => {
+            const labels: Record<TabKey, string> = {
+              contactos: 'Contactos',
+              proyectos: 'Proyectos',
+              graficas: 'Gráficas',
+            };
+            const active = tab === t;
+            return (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                className="relative min-w-[7rem] flex-shrink-0 px-4 py-3 text-sm font-semibold transition"
+                style={{
+                  color: active ? '#0f766e' : '#64748b',
+                }}
+              >
+                {labels[t]}
+                {active && (
+                  <motion.span
+                    layoutId="company-tab-line"
+                    className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full bg-teal-600"
+                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                  />
+                )}
               </button>
-            </form>
-          )}
-          {addContact.isError && (
-            <p className="error">{(addContact.error as Error).message}</p>
-          )}
-          <ul className="list tight contact-list">
-            {contacts.map((c) => (
-              <li key={c.id} className="contact-row">
-                <div>
-                  <strong>{c.nombre}</strong>{' '}
-                  <span className="muted">{c.correo ?? c.telefono ?? '—'}</span>
-                </div>
+            );
+          })}
+        </nav>
+      </div>
+
+      <div className="mt-6 min-h-[320px]">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={tab}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE }}
+          >
+            {tab === 'contactos' && (
+              <section>
                 {puedeEditarContactos && (
-                  <div className="contact-row-actions">
-                    <button
-                      type="button"
-                      className="btn-danger-outline sm"
-                      disabled={removeContact.isPending}
-                      onClick={() => {
-                        if (confirm('¿Quitar este contacto?')) {
-                          removeContact.mutate({ contactId: c.id, hard: false });
-                        }
-                      }}
-                    >
-                      Quitar
-                    </button>
-                    {puedeBorrarEmpresa && (
-                      <button
-                        type="button"
-                        className="btn-danger sm"
-                        disabled={removeContact.isPending}
-                        onClick={() => {
-                          if (
-                            confirm(
-                              '¿Eliminar este contacto permanentemente del sistema?',
-                            )
-                          ) {
-                            removeContact.mutate({ contactId: c.id, hard: true });
-                          }
+                  <motion.form
+                    onSubmit={onSubmit}
+                    className="mb-6 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm sm:p-6"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                  >
+                    <h2 className="text-sm font-bold uppercase tracking-[0.1em] text-slate-500">
+                      Alta rápida de contacto
+                    </h2>
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                      <label className="sm:col-span-2">
+                        <span className="text-xs font-semibold text-slate-700">
+                          Nombre completo
+                        </span>
+                        <input
+                          className={inputClass}
+                          placeholder="Nombre y apellido"
+                          value={nombre}
+                          onChange={(e) => setNombre(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label>
+                        <span className="text-xs font-semibold text-slate-700">
+                          Correo
+                        </span>
+                        <input
+                          type="email"
+                          className={inputClass}
+                          placeholder="correo@empresa.com"
+                          value={correo}
+                          onChange={(e) => setCorreo(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        <span className="text-xs font-semibold text-slate-700">
+                          Cargo / rol
+                        </span>
+                        <input
+                          className={inputClass}
+                          placeholder="Ej. Contador general"
+                          value={cargo}
+                          onChange={(e) => setCargo(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={marcarPrincipal}
+                        onChange={(e) => setMarcarPrincipal(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-teal-600"
+                      />
+                      Marcar como contacto principal
+                    </label>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <motion.button
+                        type="submit"
+                        className="inline-flex rounded-xl bg-gradient-to-r from-teal-600 to-teal-500 px-5 py-2.5 text-sm font-semibold text-white shadow-md disabled:opacity-50"
+                        disabled={addContact.isPending}
+                        whileHover={{ y: -1 }}
+                        whileTap={{ scale: 0.98 }}
+                      >
+                        {addContact.isPending ? 'Guardando…' : 'Añadir contacto'}
+                      </motion.button>
+                    </div>
+                    {addContact.isError && (
+                      <p className="mt-2 text-sm text-rose-600">
+                        {(addContact.error as Error).message}
+                      </p>
+                    )}
+                  </motion.form>
+                )}
+
+                {contacts.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/80 px-6 py-14 text-center">
+                    <p className="text-sm font-medium text-slate-600">
+                      Aún no hay contactos registrados.
+                    </p>
+                    <p className="mt-2 text-xs text-slate-400">
+                      {puedeEditarContactos
+                        ? 'Usa el formulario superior para añadir el primero.'
+                        : 'Los contactos los gestiona dirección.'}
+                    </p>
+                  </div>
+                ) : (
+                  <ul className="space-y-3">
+                    {contacts.map((c) => (
+                      <motion.li
+                        key={c.id}
+                        layout
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between"
+                        whileHover={{
+                          boxShadow: '0 12px 40px -20px rgba(15,23,42,0.2)',
                         }}
                       >
-                        Borrar
-                      </button>
-                    )}
+                        <div className="flex min-w-0 items-start gap-3">
+                          <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-100 to-slate-200 text-sm font-bold text-slate-700">
+                            {initials(c.nombre)}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-slate-900">
+                                {c.nombre}
+                              </span>
+                              {c.esPrincipal && (
+                                <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[0.65rem] font-bold uppercase tracking-wide text-teal-800">
+                                  Principal
+                                </span>
+                              )}
+                            </div>
+                            <p className="truncate text-sm text-slate-500">
+                              {c.correo ?? c.telefono ?? 'Sin correo'}
+                            </p>
+                            {c.cargo && (
+                              <p className="mt-0.5 text-xs text-slate-400">
+                                {c.cargo}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        {puedeEditarContactos && (
+                          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 sm:border-0 sm:pt-0">
+                            {!c.esPrincipal && (
+                              <motion.button
+                                type="button"
+                                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                                disabled={setPrincipalContact.isPending}
+                                whileTap={{ scale: 0.97 }}
+                                onClick={() =>
+                                  setPrincipalContact.mutate(c.id)
+                                }
+                              >
+                                Marcar principal
+                              </motion.button>
+                            )}
+                            <motion.button
+                              type="button"
+                              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600"
+                              disabled={removeContact.isPending}
+                              whileTap={{ scale: 0.97 }}
+                              onClick={() => {
+                                if (confirm('¿Quitar este contacto?')) {
+                                  removeContact.mutate({
+                                    contactId: c.id,
+                                    hard: false,
+                                  });
+                                }
+                              }}
+                            >
+                              Quitar
+                            </motion.button>
+                            {puedeBorrarEmpresa && (
+                              <motion.button
+                                type="button"
+                                className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800"
+                                disabled={removeContact.isPending}
+                                whileTap={{ scale: 0.97 }}
+                                onClick={() => {
+                                  if (
+                                    confirm(
+                                      '¿Eliminar este contacto permanentemente del sistema?',
+                                    )
+                                  ) {
+                                    removeContact.mutate({
+                                      contactId: c.id,
+                                      hard: true,
+                                    });
+                                  }
+                                }}
+                              >
+                                Borrar
+                              </motion.button>
+                            )}
+                          </div>
+                        )}
+                      </motion.li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
+            {tab === 'proyectos' && (
+              <section>
+                <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                  {(
+                    [
+                      [
+                        'Total',
+                        String(kpisProyectosTab.n),
+                        'Proyectos',
+                      ],
+                      [
+                        'Presupuesto',
+                        verMontos
+                          ? formatCurrencyAmount(
+                              String(kpisProyectosTab.pres),
+                              'MXN',
+                            )
+                          : '—',
+                        'Σ venta',
+                      ],
+                      [
+                        'Horas base',
+                        fmtHoras(kpisProyectosTab.hBase),
+                        'Planeadas en proyectos',
+                      ],
+                      [
+                        'Horas est.',
+                        fmtHoras(kpisProyectosTab.hEst),
+                        'Actividades',
+                      ],
+                      [
+                        'Horas reg.',
+                        fmtHoras(kpisProyectosTab.hReg),
+                        'Ejecutadas',
+                      ],
+                      [
+                        'Desviación',
+                        `${kpisProyectosTab.desv > 0 ? '+' : ''}${kpisProyectosTab.desv}%`,
+                        'Reg. vs est.',
+                      ],
+                    ] as const
+                  ).map(([label, val, sub], i) => (
+                    <motion.div
+                      key={label}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: i * 0.04, ease: EASE }}
+                      className="rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 shadow-sm"
+                    >
+                      <p className="text-[0.58rem] font-semibold uppercase tracking-wider text-slate-500">
+                        {label}
+                      </p>
+                      <p className="mt-0.5 text-sm font-bold text-slate-900">
+                        {val}
+                      </p>
+                      <p className="text-[0.65rem] text-slate-400">{sub}</p>
+                    </motion.div>
+                  ))}
+                </div>
+
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">
+                      Cartera de proyectos
+                    </h2>
+                    <p className="text-sm text-slate-500">
+                      Presupuesto y horas base del proyecto; la ejecución
+                      refleja actividades vinculadas.
+                    </p>
+                  </div>
+                  <motion.button
+                    type="button"
+                    className="inline-flex items-center rounded-xl bg-gradient-to-r from-teal-600 to-teal-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-teal-600/25"
+                    whileHover={{ y: -2 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => setShowProjectForm((v) => !v)}
+                  >
+                    {showProjectForm ? 'Ocultar formulario' : '+ Nuevo proyecto'}
+                  </motion.button>
+                </div>
+
+                <AnimatePresence>
+                  {showProjectForm && (
+                    <motion.form
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      onSubmit={onSubmitProject}
+                      className="mb-6 overflow-hidden rounded-2xl border border-teal-200/80 bg-gradient-to-b from-teal-50/40 to-white p-5 shadow-inner"
+                    >
+                      <p className="text-sm text-slate-600">
+                        Proyecto asociado a{' '}
+                        <strong>{company.razonSocial}</strong>.
+                      </p>
+                      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                        <label className="sm:col-span-2">
+                          <span className="text-xs font-semibold text-slate-700">
+                            Nombre
+                          </span>
+                          <input
+                            className={inputClass}
+                            value={npNombre}
+                            onChange={(e) => setNpNombre(e.target.value)}
+                            required
+                            placeholder="Ej. AUD EF 2025"
+                          />
+                        </label>
+                        <label>
+                          <span className="text-xs font-semibold text-slate-700">
+                            Tipo de facturación
+                          </span>
+                          <select
+                            className={inputClass}
+                            value={npTipo}
+                            onChange={(e) => setNpTipo(e.target.value)}
+                          >
+                            <option value="PRECIO_FIJO">Precio fijo</option>
+                            <option value="POR_HORA">Tiempo y materiales</option>
+                            <option value="IGUALA">Iguala / retainer</option>
+                            <option value="HONORARIOS">Honorarios</option>
+                          </select>
+                        </label>
+                        <label>
+                          <span className="text-xs font-semibold text-slate-700">
+                            Importe cotizado
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            step={0.01}
+                            className={inputClass}
+                            value={npPresupuesto}
+                            onChange={(e) =>
+                              setNpPresupuesto(
+                                e.target.value === ''
+                                  ? ''
+                                  : Number(e.target.value),
+                              )
+                            }
+                            placeholder="0"
+                          />
+                        </label>
+                        <label>
+                          <span className="text-xs font-semibold text-slate-700">
+                            Moneda
+                          </span>
+                          <select
+                            className={inputClass}
+                            value={npMoneda}
+                            onChange={(e) => setNpMoneda(e.target.value)}
+                          >
+                            {MONEDAS_COTIZACION.map((m) => (
+                              <option key={m.code} value={m.code}>
+                                {m.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          <span className="text-xs font-semibold text-slate-700">
+                            Horas planeadas
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            step={0.25}
+                            className={inputClass}
+                            value={npHoras}
+                            onChange={(e) =>
+                              setNpHoras(
+                                e.target.value === ''
+                                  ? ''
+                                  : Number(e.target.value),
+                              )
+                            }
+                            placeholder="0"
+                          />
+                        </label>
+                        <label>
+                          <span className="text-xs font-semibold text-slate-700">
+                            Inicio
+                          </span>
+                          <input
+                            type="date"
+                            className={inputClass}
+                            value={npInicio}
+                            onChange={(e) => setNpInicio(e.target.value)}
+                            required
+                          />
+                        </label>
+                        <label>
+                          <span className="text-xs font-semibold text-slate-700">
+                            Entrega prevista
+                          </span>
+                          <input
+                            type="date"
+                            className={inputClass}
+                            value={npFin}
+                            onChange={(e) => setNpFin(e.target.value)}
+                            required
+                          />
+                        </label>
+                      </div>
+                      <div className="mt-4">
+                        <motion.button
+                          type="submit"
+                          className="rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                          disabled={createProject.isPending}
+                          whileTap={{ scale: 0.98 }}
+                        >
+                          {createProject.isPending
+                            ? 'Guardando…'
+                            : 'Crear proyecto'}
+                        </motion.button>
+                      </div>
+                      {createProject.isError && (
+                        <p className="mt-2 text-sm text-rose-600">
+                          {(createProject.error as Error).message}
+                        </p>
+                      )}
+                    </motion.form>
+                  )}
+                </AnimatePresence>
+
+                {projects.length === 0 &&
+                  !companyActs.some((a) => a.activo && !a.idProyecto) && (
+                    <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">
+                      No hay proyectos ni actividades sin proyecto para esta
+                      empresa.
+                    </p>
+                  )}
+
+                {(projects.length > 0 ||
+                  companyActs.some((a) => a.activo && !a.idProyecto)) && (
+                  <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[880px] border-collapse text-sm">
+                        <thead className="bg-slate-50/95 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                          <tr>
+                            <th className="px-4 py-3 text-left">Proyecto</th>
+                            <th className="px-4 py-3 text-left">Estado</th>
+                            {verMontos && (
+                              <th className="px-4 py-3 text-right">
+                                Presupuesto
+                              </th>
+                            )}
+                            <th className="px-4 py-3 text-right">
+                              H. base
+                            </th>
+                            <th className="px-4 py-3 text-right">Σ est.</th>
+                            <th className="px-4 py-3 text-right">Σ reg.</th>
+                            <th className="px-4 py-3 text-left">Ejecución</th>
+                            <th className="w-10 px-2" />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {resumenPorProyecto.map((row) => {
+                            const ratio =
+                              row.estActividades > 0
+                                ? Math.min(
+                                    100,
+                                    Math.round(
+                                      (row.regActividades /
+                                        row.estActividades) *
+                                        100,
+                                    ),
+                                  )
+                                : row.regActividades > 0
+                                  ? 100
+                                  : 0;
+                            const pRow = projects.find((p) => p.id === row.id);
+                            const hp = pRow
+                              ? projectHoursProgress(pRow.id, companyActs)
+                              : null;
+                            const salud = pRow
+                              ? saludProyecto(pRow, hp)
+                              : {
+                                  label: '—',
+                                  tone: 'muted' as const,
+                                };
+                            const open = expandedProjectId === row.id;
+                            return (
+                              <motion.tr
+                                key={row.id}
+                                className="border-b border-slate-100"
+                                whileHover={{ backgroundColor: 'rgb(248 250 252)' }}
+                              >
+                                <td className="px-4 py-3 align-top">
+                                  <div className="font-semibold text-slate-900">
+                                    {row.nombre}
+                                  </div>
+                                  {row.esSinProyecto && (
+                                    <p className="mt-1 text-xs text-slate-400">
+                                      Actividades sin proyecto
+                                    </p>
+                                  )}
+                                  {pRow && (
+                                    <p className="mt-1 text-xs text-slate-500">
+                                      {pRow.fechaInicio} → {pRow.fechaFinPlan}{' '}
+                                      · {pRow.tipoFacturacion}
+                                    </p>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 align-top">
+                                  {pRow ? (
+                                    <span
+                                      className={`inline-flex rounded-full border px-2 py-0.5 text-[0.65rem] font-bold ${
+                                        salud.tone === 'ok'
+                                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                          : salud.tone === 'warn'
+                                            ? 'border-amber-200 bg-amber-50 text-amber-900'
+                                            : 'border-slate-200 bg-slate-50 text-slate-600'
+                                      }`}
+                                    >
+                                      {estadoProyectoLabel(pRow.estado)} ·{' '}
+                                      {salud.label}
+                                    </span>
+                                  ) : (
+                                    '—'
+                                  )}
+                                </td>
+                                {verMontos && (
+                                  <td className="px-4 py-3 text-right align-top font-mono text-xs">
+                                    {row.esSinProyecto
+                                      ? '—'
+                                      : formatCurrencyAmount(
+                                          row.presupuesto,
+                                          row.monedaCodigo,
+                                        )}
+                                  </td>
+                                )}
+                                <td className="px-4 py-3 text-right align-top font-mono text-xs">
+                                  {row.esSinProyecto
+                                    ? '—'
+                                    : fmtHoras(row.horasBaseProyecto)}
+                                </td>
+                                <td className="px-4 py-3 text-right align-top font-mono text-xs">
+                                  {fmtHoras(row.estActividades)}
+                                </td>
+                                <td className="px-4 py-3 text-right align-top font-mono text-xs">
+                                  {fmtHoras(row.regActividades)}
+                                </td>
+                                <td className="px-4 py-3 align-top">
+                                  <div className="max-w-[200px]">
+                                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                                      <motion.div
+                                        className="h-full rounded-full bg-gradient-to-r from-teal-500 to-teal-400"
+                                        initial={false}
+                                        animate={{ width: `${ratio}%` }}
+                                        transition={{ duration: 0.4, ease: EASE }}
+                                      />
+                                    </div>
+                                    <p className="mt-1 text-[0.65rem] font-medium text-slate-500">
+                                      {row.estActividades > 0
+                                        ? `${ratio}% reg. vs est.`
+                                        : row.regActividades > 0
+                                          ? 'Solo registro (sin estimado)'
+                                          : '—'}
+                                    </p>
+                                  </div>
+                                </td>
+                                <td className="px-2 py-3 align-middle">
+                                  {pRow && (
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        className="rounded-md border border-slate-200 px-2 py-1 text-[0.65rem] font-semibold text-slate-600 hover:bg-slate-100"
+                                        onClick={() => setCollabProjectId(pRow.id)}
+                                      >
+                                        Coment.
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="text-slate-400 hover:text-slate-700"
+                                        aria-expanded={open}
+                                        onClick={() =>
+                                          setExpandedProjectId((x) =>
+                                            x === row.id ? null : row.id,
+                                          )
+                                        }
+                                      >
+                                        {open ? '▴' : '▾'}
+                                      </button>
+                                    </div>
+                                  )}
+                                </td>
+                              </motion.tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <AnimatePresence>
+                      {expandedProjectId &&
+                        projects.find((p) => p.id === expandedProjectId) && (
+                          <motion.div
+                            key={expandedProjectId}
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: 'auto', opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            className="overflow-hidden border-t border-slate-100 bg-slate-50/80 px-4 py-4"
+                          >
+                            {(() => {
+                              const p = projects.find(
+                                (x) => x.id === expandedProjectId,
+                              )!;
+                              const hp = projectHoursProgress(
+                                p.id,
+                                companyActs,
+                              );
+                              const tp = timelineProgress(
+                                p.fechaInicio,
+                                p.fechaFinPlan,
+                              );
+                              return (
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                  <div>
+                                    <p className="text-xs font-semibold uppercase text-slate-500">
+                                      Plan temporal
+                                    </p>
+                                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
+                                      <div
+                                        className="h-full rounded-full bg-indigo-500"
+                                        style={{ width: `${tp}%` }}
+                                      />
+                                    </div>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                      {tp}% transcurrido del cronograma
+                                    </p>
+                                  </div>
+                                  {hp && (
+                                    <div>
+                                      <p className="text-xs font-semibold uppercase text-slate-500">
+                                        Horas actividades
+                                      </p>
+                                      <p className="mt-1 font-mono text-sm text-slate-800">
+                                        {hp.reg.toFixed(1)} h / {hp.est.toFixed(1)}{' '}
+                                        h est. ({hp.pct}%)
+                                      </p>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
+                          </motion.div>
+                        )}
+                    </AnimatePresence>
                   </div>
                 )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {tab === 'proyectos' && (
-        <section className="detail-section">
-          <h2 className="sr-only">Proyectos</h2>
-          <div className="project-add-bar">
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => setShowProjectForm((v) => !v)}
-            >
-              {showProjectForm ? 'Ocultar formulario' : '+ Nuevo proyecto'}
-            </button>
-          </div>
-          {showProjectForm && (
-            <form className="project-inline-form" onSubmit={onSubmitProject}>
-              <p className="muted small form-hint">
-                El proyecto queda asociado a <strong>{company.razonSocial}</strong>.
-              </p>
-              <div className="form-row">
-                <label className="span-2">
-                  Nombre del proyecto
-                  <input
-                    value={npNombre}
-                    onChange={(e) => setNpNombre(e.target.value)}
-                    required
-                    placeholder="Ej. AUD EF 2025"
-                  />
-                </label>
-              </div>
-              <div className="form-row">
-                <label>
-                  Tipo de facturación
-                  <select
-                    value={npTipo}
-                    onChange={(e) => setNpTipo(e.target.value)}
-                  >
-                    <option value="PRECIO_FIJO">Precio fijo</option>
-                    <option value="POR_HORA">Tiempo y materiales</option>
-                    <option value="IGUALA">Iguala / retainer</option>
-                    <option value="HONORARIOS">Honorarios</option>
-                  </select>
-                </label>
-                <label>
-                  Importe cotizado
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.01}
-                    value={npPresupuesto}
-                    onChange={(e) =>
-                      setNpPresupuesto(
-                        e.target.value === '' ? '' : Number(e.target.value),
-                      )
-                    }
-                    placeholder="0"
-                  />
-                </label>
-                <label>
-                  Moneda
-                  <select
-                    value={npMoneda}
-                    onChange={(e) => setNpMoneda(e.target.value)}
-                  >
-                    {MONEDAS_COTIZACION.map((m) => (
-                      <option key={m.code} value={m.code}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div className="form-row form-row-3">
-                <label>
-                  Inicio
-                  <input
-                    type="date"
-                    value={npInicio}
-                    onChange={(e) => setNpInicio(e.target.value)}
-                    required
-                  />
-                </label>
-                <label>
-                  Entrega prevista
-                  <input
-                    type="date"
-                    value={npFin}
-                    onChange={(e) => setNpFin(e.target.value)}
-                    required
-                  />
-                </label>
-                <label>
-                  Horas planeadas (opcional)
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.25}
-                    value={npHoras}
-                    onChange={(e) =>
-                      setNpHoras(
-                        e.target.value === '' ? '' : Number(e.target.value),
-                      )
-                    }
-                    placeholder="0"
-                  />
-                </label>
-              </div>
-              <div className="form-actions">
-                <button
-                  type="submit"
-                  className="btn-primary"
-                  disabled={createProject.isPending}
-                >
-                  {createProject.isPending ? 'Guardando…' : 'Crear proyecto'}
-                </button>
-              </div>
-              {createProject.isError && (
-                <p className="error">{(createProject.error as Error).message}</p>
-              )}
-            </form>
-          )}
-
-          <p className="muted small" style={{ margin: '1rem 0' }}>
-            Presupuesto y horas base vienen del proyecto; la tabla resume las
-            actividades vinculadas (horas planeadas vs registradas en ejecución).
-            {canSeeCosts(rol)
-              ? ''
-              : ' El importe de presupuesto solo lo ven Dirección y administración global.'}
-          </p>
-          {projects.length === 0 &&
-            !companyActs.some((a) => a.activo && !a.idProyecto) && (
-              <p className="muted">
-                No hay proyectos ni actividades sin proyecto para esta empresa.
-              </p>
+              </section>
             )}
-          {(projects.length > 0 ||
-            companyActs.some((a) => a.activo && !a.idProyecto)) && (
-            <div className="table-wrap project-summary-wrap">
-              <table className="data-table project-summary-table">
-                <thead>
-                  <tr>
-                    <th>Proyecto</th>
-                    {canSeeCosts(rol) && <th>Presupuesto venta</th>}
-                    <th>Horas base (proyecto)</th>
-                    <th>Σ h estimadas (actividades)</th>
-                    <th>Σ h registradas</th>
-                    <th>Ejecución</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {resumenPorProyecto.map((row) => {
-                    const ratio =
-                      row.estActividades > 0
-                        ? Math.min(
-                            100,
-                            Math.round(
-                              (row.regActividades / row.estActividades) * 100,
-                            ),
-                          )
-                        : row.regActividades > 0
-                          ? 100
-                          : 0;
-                    return (
-                      <tr
-                        key={row.id}
-                        className={
-                          row.esSinProyecto ? 'row-muted-summary' : undefined
-                        }
-                      >
-                        <td>
-                          <strong>{row.nombre}</strong>
-                          {row.esSinProyecto && (
-                            <div className="muted small" style={{ marginTop: '0.25rem' }}>
-                              Actividades no ligadas a un proyecto
-                            </div>
-                          )}
-                        </td>
-                        {canSeeCosts(rol) && (
-                          <td className="num">
-                            {row.esSinProyecto
-                              ? '—'
-                              : formatCurrencyAmount(
-                                  row.presupuesto,
-                                  row.monedaCodigo,
-                                )}
-                          </td>
-                        )}
-                        <td className="num">
-                          {row.esSinProyecto
-                            ? '—'
-                            : fmtHoras(row.horasBaseProyecto)}
-                        </td>
-                        <td className="num">{fmtHoras(row.estActividades)}</td>
-                        <td className="num">{fmtHoras(row.regActividades)}</td>
-                        <td>
-                          <div className="summary-exec">
-                            <div className="progress-bar-wrap slim">
-                              <div
-                                className="progress-bar fill-hours"
-                                style={{ width: `${ratio}%` }}
-                              />
-                            </div>
-                            <span className="muted small">
-                              {row.estActividades > 0
-                                ? `${ratio}% reg. vs est.`
-                                : row.regActividades > 0
-                                  ? 'Solo registro (sin estimado)'
-                                  : '—'}
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
 
-          {projects.length === 0 && showProjectForm && (
-            <p className="muted small" style={{ marginTop: '0.75rem' }}>
-              Aún no hay proyectos; usa el formulario de arriba para crear el primero.
-            </p>
-          )}
-        </section>
-      )}
-
-      {tab === 'graficas' && (
-        <section className="detail-section charts-section">
-          <h2 className="sr-only">Gráficas</h2>
-          {companyActs.length === 0 && projects.length === 0 ? (
-            <p className="muted">
-              No hay actividades ni proyectos para este cliente con tu usuario.
-            </p>
-          ) : (
-            <>
-              {companyActs.length > 0 && (
-                <div className="charts-grid">
-                  <div className="chart-card">
-                    <h3>Actividades por estado</h3>
-                    <div className="chart-wrap">
-                      {chartEstados.length === 0 ? (
-                        <p className="muted small">Sin actividades activas para agrupar.</p>
-                      ) : (
-                        <ResponsiveContainer width="100%" height={260}>
-                          <PieChart>
-                            <Pie
-                              data={chartEstados}
-                              dataKey="value"
-                              nameKey="name"
-                              cx="50%"
-                              cy="50%"
-                              outerRadius={88}
-                              label
-                            >
-                              {chartEstados.map((_, i) => (
-                                <Cell
-                                  key={String(i)}
-                                  fill={COLORS[i % COLORS.length]}
-                                />
-                              ))}
-                            </Pie>
-                            <Tooltip />
-                            <Legend />
-                          </PieChart>
-                        </ResponsiveContainer>
-                      )}
-                    </div>
+            {tab === 'graficas' && (
+              <section>
+                {companyActs.length === 0 && projects.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-6 py-14 text-center text-sm text-slate-500">
+                    No hay actividades ni proyectos para este cliente con tu
+                    usuario.
                   </div>
-
-                  {chartHorasProyecto.length > 0 && (
-                    <div className="chart-card">
-                      <h3>Horas por proyecto (estimadas vs registradas)</h3>
-                      <div className="chart-wrap">
-                        <ResponsiveContainer width="100%" height={280}>
-                          <BarChart
-                            data={chartHorasProyecto}
-                            margin={{ top: 8, right: 8, left: 0, bottom: 32 }}
-                          >
-                            <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                            <XAxis dataKey="nombre" tick={{ fontSize: 11 }} />
-                            <YAxis tick={{ fontSize: 11 }} />
-                            <Tooltip />
-                            <Legend />
-                            <Bar dataKey="estimadas" fill="#94a3b8" name="Estimadas (h)" />
-                            <Bar dataKey="registradas" fill="#0d9488" name="Registradas (h)" />
-                          </BarChart>
-                        </ResponsiveContainer>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {companyActs.length === 0 && projects.length > 0 && (
-                <p className="muted small" style={{ marginBottom: '1rem' }}>
-                  Las gráficas de actividades aparecerán cuando existan actividades
-                  visibles para este cliente.
-                </p>
-              )}
-
-              {projects.length > 0 && (
-                <>
-                  <h3 className="project-subheading charts-detail-heading">
-                    Detalle por proyecto
-                  </h3>
-                  <ul className="project-cards">
-                    {projects.map((p) => {
-                      const hp = projectHoursProgress(p.id, companyActs);
-                      const tp = timelineProgress(p.fechaInicio, p.fechaFinPlan);
-                      return (
-                        <li key={p.id} className="project-card">
-                          <div className="project-card-head">
-                            <strong>{p.nombreProyecto}</strong>
-                            <span className="pill tiny estado">{p.estado}</span>
-                          </div>
-                          <p className="muted small">
-                            {p.fechaInicio} → {p.fechaFinPlan} · {p.tipoFacturacion} ·{' '}
-                            {formatCurrencyAmount(
-                              p.presupuestoVenta,
-                              p.monedaPresupuesto,
-                            )}
+                ) : (
+                  <>
+                    <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                      {(
+                        [
+                          ['Total act.', companyActs.filter((a) => a.activo).length],
+                          [
+                            'Pendientes',
+                            companyActs.filter(
+                              (a) =>
+                                a.activo &&
+                                !['COMPLETADA', 'DADA_BAJA'].includes(a.estado),
+                            ).length,
+                          ],
+                          [
+                            'H. est.',
+                            fmtHoras(headerMetrics.hEst),
+                          ],
+                          [
+                            'H. reg.',
+                            fmtHoras(headerMetrics.hReg),
+                          ],
+                          [
+                            'Avance',
+                            `${headerMetrics.avancePct}%`,
+                          ],
+                          [
+                            'Presup. Σ',
+                            verMontos
+                              ? formatCurrencyAmount(
+                                  String(headerMetrics.presupuesto),
+                                  'MXN',
+                                )
+                              : '—',
+                          ],
+                        ] as const
+                      ).map(([k, v], i) => (
+                        <motion.div
+                          key={k}
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: i * 0.04 }}
+                          className="rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 shadow-sm"
+                        >
+                          <p className="text-[0.58rem] font-semibold uppercase text-slate-500">
+                            {k}
                           </p>
-                          <div className="progress-block">
-                            <span className="progress-label">Tiempo del plan</span>
-                            <div className="progress-bar-wrap">
-                              <div
-                                className="progress-bar fill-time"
-                                style={{ width: `${tp}%` }}
-                              />
-                            </div>
-                            <span className="muted small">{tp}% transcurrido</span>
+                          <p className="mt-0.5 text-sm font-bold text-slate-900">
+                            {v}
+                          </p>
+                        </motion.div>
+                      ))}
+                    </div>
+
+                    {companyActs.length > 0 && (
+                      <div className="grid gap-6 lg:grid-cols-2">
+                        <motion.div
+                          className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm"
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                        >
+                          <h3 className="text-base font-bold text-slate-900">
+                            Actividades por estado
+                          </h3>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Distribución de actividades activas por código de
+                            estado operativo.
+                          </p>
+                          <div className="relative mt-4 h-[280px]">
+                            {chartEstados.length === 0 ? (
+                              <p className="text-sm text-slate-400">
+                                Sin actividades activas para agrupar.
+                              </p>
+                            ) : (
+                              <>
+                                <ResponsiveContainer width="100%" height="100%">
+                                  <PieChart>
+                                    <Pie
+                                      data={chartEstados}
+                                      dataKey="value"
+                                      nameKey="name"
+                                      cx="50%"
+                                      cy="50%"
+                                      innerRadius={72}
+                                      outerRadius={100}
+                                      paddingAngle={2}
+                                    >
+                                      {chartEstados.map((_, i) => (
+                                        <Cell
+                                          key={String(i)}
+                                          fill={COLORS[i % COLORS.length]}
+                                        />
+                                      ))}
+                                    </Pie>
+                                    <Tooltip
+                                      formatter={(v: number) => [v, 'Cantidad']}
+                                    />
+                                    <Legend
+                                      wrapperStyle={{ fontSize: 12 }}
+                                      formatter={(value) =>
+                                        String(value).replace(/_/g, ' ')
+                                      }
+                                    />
+                                  </PieChart>
+                                </ResponsiveContainer>
+                                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                                  <div className="text-center">
+                                    <p className="font-mono text-3xl font-bold text-slate-900">
+                                      {totalActividadesChart}
+                                    </p>
+                                    <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-slate-500">
+                                      activas
+                                    </p>
+                                  </div>
+                                </div>
+                              </>
+                            )}
                           </div>
-                          {hp && (
-                            <div className="progress-block">
-                              <span className="progress-label">
-                                Horas actividades ({hp.reg.toFixed(1)}h /{' '}
-                                {hp.est.toFixed(1)}h est.)
-                              </span>
-                              <div className="progress-bar-wrap">
-                                <div
-                                  className="progress-bar fill-hours"
-                                  style={{ width: `${hp.pct}%` }}
-                                />
-                              </div>
-                              <span className="muted small">{hp.pct}% registrado</span>
-                            </div>
-                          )}
-                          {!hp && (
-                            <p className="muted small">
-                              Sin actividades vinculadas a este proyecto.
+                        </motion.div>
+
+                        {chartHorasProyecto.length > 0 && (
+                          <motion.div
+                            className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm"
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: 0.06 }}
+                          >
+                            <h3 className="text-base font-bold text-slate-900">
+                              Horas por proyecto
+                            </h3>
+                            <p className="mt-1 text-xs text-slate-500">
+                              Estimadas vs registradas en actividades vinculadas.
                             </p>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </>
-              )}
-            </>
-          )}
-        </section>
-      )}
-    </div>
+                            <div className="mt-4 h-[280px]">
+                              <ResponsiveContainer width="100%" height="100%">
+                                <BarChart
+                                  data={chartHorasProyecto}
+                                  margin={{ top: 8, right: 8, left: 4, bottom: 48 }}
+                                >
+                                  <CartesianGrid
+                                    strokeDasharray="3 3"
+                                    stroke="#e2e8f0"
+                                  />
+                                  <XAxis
+                                    dataKey="nombre"
+                                    tick={{ fontSize: 10, fill: '#64748b' }}
+                                    interval={0}
+                                    angle={-25}
+                                    textAnchor="end"
+                                    height={70}
+                                  />
+                                  <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
+                                  <Tooltip
+                                    contentStyle={{
+                                      borderRadius: 12,
+                                      border: '1px solid #e2e8f0',
+                                    }}
+                                  />
+                                  <Legend />
+                                  <Bar
+                                    dataKey="estimadas"
+                                    fill="#94a3b8"
+                                    name="Estimadas (h)"
+                                    radius={[4, 4, 0, 0]}
+                                  />
+                                  <Bar
+                                    dataKey="registradas"
+                                    fill="#0d9488"
+                                    name="Registradas (h)"
+                                    radius={[4, 4, 0, 0]}
+                                  />
+                                </BarChart>
+                              </ResponsiveContainer>
+                            </div>
+                          </motion.div>
+                        )}
+                      </div>
+                    )}
+
+                    {companyActs.length === 0 && projects.length > 0 && (
+                      <p className="mb-4 text-sm text-slate-500">
+                        Las gráficas de actividades aparecerán cuando existan
+                        actividades visibles para este cliente.
+                      </p>
+                    )}
+
+                    {projects.length > 0 && (
+                      <div className="mt-8">
+                        <h3 className="text-lg font-bold text-slate-900">
+                          Detalle por proyecto
+                        </h3>
+                        <p className="mt-1 text-sm text-slate-500">
+                          Fechas, presupuesto, avance temporal y ejecución de
+                          horas.
+                        </p>
+                        <ul className="mt-4 space-y-4">
+                          {projects.map((p) => {
+                            const hp = projectHoursProgress(p.id, companyActs);
+                            const tp = timelineProgress(
+                              p.fechaInicio,
+                              p.fechaFinPlan,
+                            );
+                            const salud = saludProyecto(p, hp);
+                            return (
+                              <motion.li
+                                key={p.id}
+                                layout
+                                className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm"
+                                whileHover={{
+                                  boxShadow:
+                                    '0 16px 40px -20px rgba(15,23,42,0.15)',
+                                }}
+                              >
+                                <div className="flex flex-wrap items-start justify-between gap-3">
+                                  <div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="text-lg font-bold text-slate-900">
+                                        {p.nombreProyecto}
+                                      </span>
+                                      <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[0.65rem] font-bold text-slate-600">
+                                        {estadoProyectoLabel(p.estado)}
+                                      </span>
+                                      <span
+                                        className={`rounded-full px-2 py-0.5 text-[0.65rem] font-bold ${
+                                          salud.tone === 'ok'
+                                            ? 'bg-emerald-50 text-emerald-800'
+                                            : salud.tone === 'warn'
+                                              ? 'bg-amber-50 text-amber-900'
+                                              : 'bg-slate-100 text-slate-600'
+                                        }`}
+                                      >
+                                        {salud.label}
+                                      </span>
+                                    </div>
+                                    <p className="mt-2 text-sm text-slate-600">
+                                      {p.fechaInicio} → {p.fechaFinPlan} ·{' '}
+                                      {p.tipoFacturacion}
+                                    </p>
+                                    <p className="mt-1 font-mono text-sm text-slate-800">
+                                      {formatCurrencyAmount(
+                                        p.presupuestoVenta,
+                                        p.monedaPresupuesto,
+                                      )}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                                  <div>
+                                    <p className="text-xs font-semibold uppercase text-slate-500">
+                                      Progreso temporal
+                                    </p>
+                                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
+                                      <motion.div
+                                        className="h-full rounded-full bg-indigo-500"
+                                        initial={{ width: 0 }}
+                                        animate={{ width: `${tp}%` }}
+                                        transition={{ duration: 0.5, ease: EASE }}
+                                      />
+                                    </div>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                      {tp}% del periodo transcurrido
+                                    </p>
+                                  </div>
+                                  {hp ? (
+                                    <div>
+                                      <p className="text-xs font-semibold uppercase text-slate-500">
+                                        Horas (reg / est.)
+                                      </p>
+                                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
+                                        <motion.div
+                                          className="h-full rounded-full bg-teal-500"
+                                          initial={{ width: 0 }}
+                                          animate={{ width: `${hp.pct}%` }}
+                                          transition={{
+                                            duration: 0.5,
+                                            ease: EASE,
+                                          }}
+                                        />
+                                      </div>
+                                      <p className="mt-1 font-mono text-xs text-slate-600">
+                                        {hp.reg.toFixed(1)} h / {hp.est.toFixed(1)}{' '}
+                                        h · {hp.pct}%
+                                      </p>
+                                    </div>
+                                  ) : (
+                                    <p className="mt-6 text-xs text-slate-400">
+                                      Sin actividades vinculadas a este proyecto.
+                                    </p>
+                                  )}
+                                </div>
+                              </motion.li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+                  </>
+                )}
+              </section>
+            )}
+          </motion.div>
+        </AnimatePresence>
+        <ProjectCollaborationPanel
+          project={projects.find((p) => p.id === collabProjectId) ?? null}
+          rol={rol}
+          open={!!collabProjectId}
+          onClose={() => setCollabProjectId(null)}
+        />
+      </div>
+    </motion.div>
   );
 }

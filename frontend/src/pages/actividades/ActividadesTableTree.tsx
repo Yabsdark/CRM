@@ -1,0 +1,1062 @@
+import { AnimatePresence, motion } from 'motion/react';
+import { Fragment, useEffect, useRef, type ReactNode } from 'react';
+import { ActCronogramaColumn } from './ActCronogramaInline';
+import { ActEquipoColumn } from './ActEquipoInline';
+import { ActProyectoBadge } from '../../components/ActProyectoBadge';
+import {
+  CreatableColorBadge,
+  type ColorBadgeOption,
+} from '../../components/CreatableColorBadge';
+import { StatusBadge } from '../../components/StatusBadge';
+import { userIsActivityResponsable } from '../../lib/actividadPermissions';
+import type { Actividad, ActividadPersona, PublicUser } from '../../lib/api';
+import { formatCurrencyAmount } from '../../lib/currency';
+import { canSeeCosts, isSuperadmin, type UserRole } from '../../lib/roles';
+
+/** Colores alineados con el selector de estado anterior (badges). */
+const ESTADO_DOT: Record<string, string> = {
+  PENDIENTE: '#7c3aed',
+  EN_PROGRESO: '#2563eb',
+  LISTO_REVISAR_A: '#d97706',
+  LISTO_REVISAR_B: '#ea580c',
+  COMPLETADA: '#059669',
+  DADA_BAJA: '#9ca3af',
+};
+
+const ESTADO_BG: Record<string, string> = {
+  PENDIENTE: '#ede9fe',
+  EN_PROGRESO: '#dbeafe',
+  LISTO_REVISAR_A: '#fef3c7',
+  LISTO_REVISAR_B: '#ffedd5',
+  COMPLETADA: '#d1fae5',
+  DADA_BAJA: '#f3f4f6',
+};
+
+const ESTADO_FG: Record<string, string> = {
+  PENDIENTE: '#5b21b6',
+  EN_PROGRESO: '#1d4ed8',
+  LISTO_REVISAR_A: '#b45309',
+  LISTO_REVISAR_B: '#c2410c',
+  COMPLETADA: '#047857',
+  DADA_BAJA: '#6b7280',
+};
+
+/** Códigos del sistema (no eliminables); respaldo si el catálogo aún no cargó. */
+export const ESTADOS_SISTEMA_CODIGOS: readonly string[] = [
+  'PENDIENTE',
+  'EN_PROGRESO',
+  'LISTO_REVISAR_A',
+  'LISTO_REVISAR_B',
+  'COMPLETADA',
+  'DADA_BAJA',
+];
+
+function labelEstadoCode(c: string) {
+  return c.replace(/_/g, ' ');
+}
+
+function estadoCodesToNotionOptions(codes: string[]): ColorBadgeOption[] {
+  return codes.map((code) => ({
+    value: code,
+    label: labelEstadoCode(code),
+    bgColor: ESTADO_BG[code] ?? '#f3f4f6',
+    textColor: ESTADO_FG[code] ?? '#374151',
+    dotColor: ESTADO_DOT[code] ?? '#6b7280',
+  }));
+}
+
+/** Combina catálogo del servidor con códigos permitidos para la fila (fallback local). */
+export function mergeEstadoOptionsForRow(
+  catalog: ColorBadgeOption[],
+  codes: string[],
+): ColorBadgeOption[] {
+  return codes.map((code) => {
+    const fromServer = catalog.find((c) => c.value === code);
+    if (fromServer) return fromServer;
+    return estadoCodesToNotionOptions([code])[0];
+  });
+}
+
+const AREA_PRESETS: ColorBadgeOption[] = [
+  {
+    value: 'FISCAL',
+    label: 'FISCAL',
+    bgColor: '#132337',
+    textColor: '#e2e8f0',
+    dotColor: '#38bdf8',
+  },
+  {
+    value: 'AUDITORIA',
+    label: 'AUDITORÍA',
+    bgColor: '#3b2f0a',
+    textColor: '#fef9c3',
+    dotColor: '#f59e0b',
+  },
+];
+
+function mergeAreaOptionsForRow(current: string | null | undefined): ColorBadgeOption[] {
+  const v = (current ?? '').trim();
+  const base = [...AREA_PRESETS];
+  if (!v) return base;
+  if (base.some((o) => o.value === v)) return base;
+  return [
+    ...base,
+    {
+      value: v,
+      label: v.replace(/_/g, ' '),
+      bgColor: '#1e293b',
+      textColor: '#f1f5f9',
+      dotColor: '#94a3b8',
+    },
+  ];
+}
+
+export type ActividadGroup =
+  | {
+      kind: 'project';
+      projectId: string;
+      proyecto: NonNullable<Actividad['proyecto']>;
+      tasks: Actividad[];
+    }
+  | { kind: 'orphan'; task: Actividad };
+
+function fmtH(n: string | number | undefined) {
+  if (n === undefined || n === null || n === '') return '0';
+  const x = typeof n === 'string' ? parseFloat(n) : Number(n);
+  if (!Number.isFinite(x)) return '0';
+  return x.toLocaleString('es-MX', { maximumFractionDigits: 2 });
+}
+
+function parseHNum(n: string | number | undefined): number {
+  if (n === undefined || n === null || n === '') return 0;
+  const x = typeof n === 'string' ? parseFloat(n) : Number(n);
+  return Number.isFinite(x) ? x : 0;
+}
+
+function personLabel(p?: { nombre: string; apellido: string } | null): string {
+  if (!p) return '—';
+  return `${p.nombre} ${p.apellido}`.trim();
+}
+
+function aggregateProjectTasks(tasks: Actividad[]) {
+  let plan = 0;
+  let reg = 0;
+  let minStart = '';
+  let maxEnd = '';
+  for (const t of tasks) {
+    plan += parseHNum(t.duracionEstimadaHoras);
+    reg += t.horasRegistradas ?? 0;
+    if (!minStart || t.inicioPlaneado < minStart) minStart = t.inicioPlaneado;
+    const end = t.revisionHasta ?? t.revisionDesde ?? '';
+    if (end && (!maxEnd || end > maxEnd)) maxEnd = end;
+  }
+  const leader =
+    tasks[0].empresa?.socioResponsable ?? tasks[0].responsable ?? null;
+  return { plan, reg, minStart, maxEnd: maxEnd || null, leader };
+}
+
+/** Horas presupuestadas del proyecto (API) o, si no hay, suma de estimaciones de tareas. */
+function projectBudgetHours(
+  proyecto: NonNullable<Actividad['proyecto']>,
+  tasks: Actividad[],
+): number {
+  const base = proyecto.horasPlaneadasBase;
+  if (base != null && base !== '') {
+    const p = parseHNum(base);
+    if (p > 0) return p;
+  }
+  return aggregateProjectTasks(tasks).plan;
+}
+
+function formatDateShort(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(`${iso}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+}
+
+function isPastDueDate(iso: string): boolean {
+  const d = new Date(`${iso}T12:00:00`);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  d.setHours(0, 0, 0, 0);
+  return d < today;
+}
+
+function activityDeadlineIso(a: Actividad): string | null {
+  return a.revisionHasta ?? a.revisionDesde ?? null;
+}
+
+/** Días hasta la fecha (negativo = atraso). */
+function daysFromToday(iso: string): number | null {
+  const d = new Date(`${iso}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  d.setHours(0, 0, 0, 0);
+  return Math.round((d.getTime() - today.getTime()) / 86400000);
+}
+
+/** Prioridad operativa derivada de plazo (sin campo en API). */
+function derivePriority(a: Actividad): {
+  code: string;
+  label: string;
+  tone: 'critical' | 'warning' | 'neutral' | 'muted';
+} {
+  if (a.estado === 'COMPLETADA' || a.estado === 'DADA_BAJA') {
+    return { code: 'P4', label: 'Cerrada', tone: 'muted' };
+  }
+  const due = activityDeadlineIso(a);
+  if (!due) {
+    return { code: 'P3', label: 'Normal', tone: 'neutral' };
+  }
+  const days = daysFromToday(due);
+  if (days === null) return { code: 'P3', label: 'Normal', tone: 'neutral' };
+  if (days < 0) return { code: 'P1', label: 'Atrasada', tone: 'critical' };
+  if (days <= 3) return { code: 'P1', label: 'Urgente', tone: 'critical' };
+  if (days <= 7) return { code: 'P2', label: 'Próxima', tone: 'warning' };
+  return { code: 'P3', label: 'Normal', tone: 'neutral' };
+}
+
+function riskSummary(a: Actividad): { text: string; tone: 'ok' | 'warn' | 'bad' } {
+  if (a.estado === 'COMPLETADA' || a.estado === 'DADA_BAJA') {
+    return { text: '—', tone: 'ok' };
+  }
+  const due = activityDeadlineIso(a);
+  if (!due) return { text: 'Sin riesgo fecha', tone: 'ok' };
+  if (isPastDueDate(due)) return { text: 'Incumplida', tone: 'bad' };
+  const days = daysFromToday(due);
+  if (days !== null && days <= 3) return { text: 'Alto', tone: 'warn' };
+  return { text: 'Controlado', tone: 'ok' };
+}
+
+function ParentPlanVencimiento({
+  minStart,
+  maxEnd,
+}: {
+  minStart: string;
+  maxEnd: string | null;
+}) {
+  if (!minStart) {
+    return (
+      <span className="act-date-range act-date-range--parent muted">—</span>
+    );
+  }
+  const a = formatDateShort(minStart);
+  const b = maxEnd ? formatDateShort(maxEnd) : '—';
+  return (
+    <span className="act-date-range act-date-range--parent">
+      {a} → {b}
+    </span>
+  );
+}
+
+function ActMiniAvatar({
+  nombre,
+  apellido,
+  sm,
+}: {
+  nombre: string;
+  apellido: string;
+  sm?: boolean;
+}) {
+  const i = `${nombre[0] ?? ''}${apellido[0] ?? ''}`.toUpperCase() || '?';
+  return (
+    <span
+      className={`act-mini-avatar ${sm ? 'act-mini-avatar--sm' : ''}`}
+      aria-hidden
+    >
+      {i}
+    </span>
+  );
+}
+
+function ActHoursBar({ plan, reg }: { plan: number; reg: number }) {
+  let fillPct = 0;
+  let fillColor = '#10b981';
+  if (plan > 0) {
+    fillPct = Math.min(100, (reg / plan) * 100);
+    fillColor = reg <= plan ? '#10b981' : '#dc2626';
+  } else if (reg > 0) {
+    fillPct = 100;
+    fillColor = '#f59e0b';
+  }
+  const pct =
+    plan > 0 ? Math.min(999, Math.round((reg / plan) * 100)) : reg > 0 ? null : 0;
+  const overPlan = plan > 0 && reg > plan;
+  return (
+    <div className="act-hours-stack">
+      <div className="act-hours-bar-track act-hours-bar-track--task">
+        <motion.div
+          className="act-hours-bar-fill"
+          initial={false}
+          animate={{ width: `${fillPct}%`, backgroundColor: fillColor }}
+          transition={{ duration: 0.35, ease: [0.4, 0, 0.2, 1] }}
+        />
+      </div>
+      <div className="act-hours-meta">
+        <span className="act-hours-strong">
+          {fmtH(reg)}h / {fmtH(plan)}h
+        </span>
+        {pct !== null && (
+          <span
+            className={`act-hours-pct${overPlan ? ' act-hours-pct--over' : ''}`}
+          >
+            {pct}%
+            {overPlan ? ' · sobre plan' : ''}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ActEconomicoColumn({ a, rol }: { a: Actividad; rol: UserRole | undefined }) {
+  if (!canSeeCosts(rol)) {
+    return <span className="act-tree-muted act-econ-na">—</span>;
+  }
+  const cotRaw = a.costoEstimado;
+  const cotizado =
+    cotRaw != null && cotRaw !== '' ? parseFloat(String(cotRaw)) : null;
+  const plan = parseHNum(a.duracionEstimadaHoras);
+  const reg = a.horasRegistradas ?? 0;
+  const imputado =
+    cotizado !== null && Number.isFinite(cotizado) && plan > 0
+      ? (reg / plan) * cotizado
+      : null;
+  const disponible =
+    cotizado !== null && imputado !== null ? cotizado - imputado : null;
+  return (
+    <div className="act-econ-col">
+      <div className="act-econ-line">
+        <span className="act-econ-k">Cotiz.</span>
+        <span className="act-econ-v">
+          {cotizado !== null && Number.isFinite(cotizado)
+            ? formatCurrencyAmount(String(cotizado), 'MXN')
+            : '—'}
+        </span>
+      </div>
+      <div className="act-econ-line">
+        <span className="act-econ-k">Imput.</span>
+        <span className="act-econ-v" title="Proporcional a horas registradas / plan">
+          {imputado !== null && Number.isFinite(imputado)
+            ? formatCurrencyAmount(imputado, 'MXN')
+            : '—'}
+        </span>
+      </div>
+      <div
+        className={`act-econ-line${disponible !== null && disponible < 0 ? ' act-econ-line--neg' : ''}`}
+      >
+        <span className="act-econ-k">Disp.</span>
+        <span className="act-econ-v">
+          {disponible !== null && Number.isFinite(disponible)
+            ? formatCurrencyAmount(disponible, 'MXN')
+            : '—'}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function ActEstadoPrioridadBlock({
+  a,
+  children,
+}: {
+  a: Actividad;
+  children: ReactNode;
+}) {
+  const pr = derivePriority(a);
+  const rk = riskSummary(a);
+  return (
+    <div className="act-estado-block">
+      <div className="act-estado-row">{children}</div>
+      <div className="act-meta-chips">
+        <span className={`act-prio act-prio--${pr.tone}`} title="Prioridad derivada del plazo">
+          {pr.code} {pr.label}
+        </span>
+        {rk.text !== '—' && (
+          <span className={`act-risk act-risk--${rk.tone}`} title="Riesgo de plazo">
+            {rk.text}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Proyecto: horas registradas (suma tareas) vs horas presupuestadas del proyecto. */
+function ProjectHoursBar({
+  reg,
+  budgetHours,
+}: {
+  reg: number;
+  budgetHours: number;
+}) {
+  let fillPct = 0;
+  let fillColor = '#10b981';
+  if (budgetHours > 0) {
+    fillPct = Math.min(100, (reg / budgetHours) * 100);
+    fillColor = reg <= budgetHours ? '#10b981' : '#dc2626';
+  } else if (reg > 0) {
+    fillPct = 100;
+    fillColor = '#f59e0b';
+  }
+  return (
+    <div>
+      <div className="act-hours-bar-track act-hours-bar-track--wide">
+        <motion.div
+          className="act-hours-bar-fill"
+          initial={false}
+          animate={{ width: `${fillPct}%`, backgroundColor: fillColor }}
+          transition={{ duration: 0.35, ease: [0.4, 0, 0.2, 1] }}
+        />
+      </div>
+      <div className="act-hours-bar-label">
+        <span className="act-hours-bar-strong">
+          {fmtH(reg)}h / {fmtH(budgetHours)}h
+        </span>
+        <span className="act-hours-bar-sub">Registradas / presupuestadas</span>
+      </div>
+    </div>
+  );
+}
+
+type Props = {
+  grouped: ActividadGroup[];
+  rol: UserRole | undefined;
+  userId: string | undefined;
+  treeExpanded: Record<string, boolean>;
+  setTreeExpanded: React.Dispatch<
+    React.SetStateAction<Record<string, boolean>>
+  >;
+  actMenuId: string | null;
+  setActMenuId: React.Dispatch<React.SetStateAction<string | null>>;
+  opcionesEstado: (r: UserRole | undefined) => string[];
+  estadoCatalog: ColorBadgeOption[];
+  onEstadoCatalogCreate: (opt: ColorBadgeOption) => Promise<void>;
+  onEstadoCatalogUpdate: (opt: ColorBadgeOption) => Promise<void>;
+  onEstadoCatalogDelete: (codigo: string) => Promise<void>;
+  patchEstado: { mutate: (p: { id: string; estado: string }) => void };
+  patchEquipo: {
+    mutate: (p: {
+      id: string;
+      idResponsable?: string;
+      idSupervisorAsignador?: string | null;
+      responsablesIds?: string[];
+      supervisoresIds?: string[];
+    }) => void;
+    isPending: boolean;
+  };
+  patchActivityFields: {
+    mutate: (p: { id: string; body: Record<string, unknown> }) => void;
+    isPending: boolean;
+  };
+  responsableEquipoOptions: PublicUser[];
+  misSupervisoresEquipo: ActividadPersona[];
+  startT: { mutate: (id: string) => void };
+  stopT: { mutate: (id: string) => void };
+  setTimeModal: (id: string | null) => void;
+  setDiaTrabajo: (d: string) => void;
+  setHorasManual: (n: number) => void;
+  baja: { mutate: (id: string) => void };
+  hardDelete: { mutate: (id: string) => void };
+};
+
+function TaskActions({
+  a,
+  rol,
+  userId,
+  actMenuId,
+  setActMenuId,
+  startT,
+  stopT,
+  setTimeModal,
+  setDiaTrabajo,
+  setHorasManual,
+  baja,
+  hardDelete,
+}: {
+  a: Actividad;
+  rol: UserRole | undefined;
+  userId: string | undefined;
+  actMenuId: string | null;
+  setActMenuId: React.Dispatch<React.SetStateAction<string | null>>;
+  startT: { mutate: (id: string) => void };
+  stopT: { mutate: (id: string) => void };
+  setTimeModal: (id: string | null) => void;
+  setDiaTrabajo: (d: string) => void;
+  setHorasManual: (n: number) => void;
+  baja: { mutate: (id: string) => void };
+  hardDelete: { mutate: (id: string) => void };
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const showTimer =
+    rol === 'RESPONSABLE' && userIsActivityResponsable(a, userId);
+
+  useEffect(() => {
+    if (actMenuId !== a.id) return;
+    const onDoc = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setActMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [actMenuId, a.id, setActMenuId]);
+
+  return (
+    <div ref={wrapRef} className="act-actions-kebab-wrap">
+      <button
+        type="button"
+        className="act-actions-kebab-btn"
+        aria-label="Más acciones"
+        aria-expanded={actMenuId === a.id}
+        onClick={(e) => {
+          e.stopPropagation();
+          setActMenuId((prev) => (prev === a.id ? null : a.id));
+        }}
+      >
+        ⋯
+      </button>
+      <AnimatePresence>
+        {actMenuId === a.id && (
+          <motion.div
+            className="act-actions-kebab-menu"
+            initial={{ opacity: 0, scale: 0.96, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: -4 }}
+            transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
+          >
+            {showTimer && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    startT.mutate(a.id);
+                    setActMenuId(null);
+                  }}
+                >
+                  ▶ Iniciar temporizador
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopT.mutate(a.id);
+                    setActMenuId(null);
+                  }}
+                >
+                  ■ Detener temporizador
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTimeModal(a.id);
+                    setDiaTrabajo(new Date().toISOString().slice(0, 10));
+                    setHorasManual(1);
+                    setActMenuId(null);
+                  }}
+                >
+                  Registrar horas…
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="danger"
+              onClick={() => {
+                if (
+                  confirm(
+                    '¿Dar de baja esta actividad? (no se elimina del sistema)',
+                  )
+                ) {
+                  baja.mutate(a.id);
+                }
+                setActMenuId(null);
+              }}
+            >
+              Dar de baja
+            </button>
+            {isSuperadmin(rol) && (
+              <button
+                type="button"
+                className="danger"
+                onClick={() => {
+                  if (
+                    confirm(
+                      '¿Eliminar permanentemente? Solo la cuenta de administración global puede hacerlo.',
+                    )
+                  ) {
+                    hardDelete.mutate(a.id);
+                  }
+                  setActMenuId(null);
+                }}
+              >
+                Eliminar
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function TaskRow({
+  a,
+  indent,
+  rol,
+  userId,
+  opcionesEstado,
+  estadoCatalog,
+  onEstadoCatalogCreate,
+  onEstadoCatalogUpdate,
+  onEstadoCatalogDelete,
+  patchEstado,
+  patchEquipo,
+  patchActivityFields,
+  responsableEquipoOptions,
+  misSupervisoresEquipo,
+  actMenuId,
+  setActMenuId,
+  startT,
+  stopT,
+  setTimeModal,
+  setDiaTrabajo,
+  setHorasManual,
+  baja,
+  hardDelete,
+}: {
+  a: Actividad;
+  indent: boolean;
+  rol: UserRole | undefined;
+  userId: string | undefined;
+  opcionesEstado: (r: UserRole | undefined) => string[];
+  estadoCatalog: ColorBadgeOption[];
+  onEstadoCatalogCreate: (opt: ColorBadgeOption) => Promise<void>;
+  onEstadoCatalogUpdate: (opt: ColorBadgeOption) => Promise<void>;
+  onEstadoCatalogDelete: (codigo: string) => Promise<void>;
+  patchEstado: { mutate: (p: { id: string; estado: string }) => void };
+  patchEquipo: {
+    mutate: (p: {
+      id: string;
+      idResponsable?: string;
+      idSupervisorAsignador?: string | null;
+      responsablesIds?: string[];
+      supervisoresIds?: string[];
+    }) => void;
+    isPending: boolean;
+  };
+  patchActivityFields: {
+    mutate: (p: { id: string; body: Record<string, unknown> }) => void;
+    isPending: boolean;
+  };
+  responsableEquipoOptions: PublicUser[];
+  misSupervisoresEquipo: ActividadPersona[];
+  actMenuId: string | null;
+  setActMenuId: React.Dispatch<React.SetStateAction<string | null>>;
+  startT: { mutate: (id: string) => void };
+  stopT: { mutate: (id: string) => void };
+  setTimeModal: (id: string | null) => void;
+  setDiaTrabajo: (d: string) => void;
+  setHorasManual: (n: number) => void;
+  baja: { mutate: (id: string) => void };
+  hardDelete: { mutate: (id: string) => void };
+}) {
+  const plan = parseHNum(a.duracionEstimadaHoras);
+  const reg = a.horasRegistradas ?? 0;
+  const showCombo =
+    (rol === 'RESPONSABLE' && userIsActivityResponsable(a, userId)) ||
+    rol === 'SUPERVISOR' ||
+    rol === 'DIRECCION' ||
+    rol === 'SUPERADMIN';
+
+  const rowAreaOptions = mergeAreaOptionsForRow(a.area);
+  const areaValue = (a.area ?? '').trim();
+
+  const catalogCodes = opcionesEstado(rol);
+  const estadoOptionsList = catalogCodes.includes(a.estado)
+    ? catalogCodes
+    : [...catalogCodes, a.estado];
+
+  const rowEstadoOptions = mergeEstadoOptionsForRow(
+    estadoCatalog,
+    estadoOptionsList,
+  );
+
+  const estadosSistemaValues = estadoCatalog
+    .filter((o) => o.esSistema)
+    .map((o) => o.value);
+  const protectedEstadoValues =
+    estadosSistemaValues.length > 0
+      ? estadosSistemaValues
+      : [...ESTADOS_SISTEMA_CODIGOS];
+
+  return (
+    <motion.tr
+      className="act-tree-child-row"
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -4 }}
+      transition={{ duration: 0.26, ease: [0.4, 0, 0.2, 1] }}
+    >
+      <td className="act-tree-chevron-cell" aria-hidden />
+      <td className="act-col-cli">
+        <span className="act-col-cli-text" title={a.empresa?.razonSocial ?? ''}>
+          {a.empresa?.razonSocial ?? '—'}
+        </span>
+      </td>
+      <td className="act-col-prj">
+        <ActProyectoBadge nombre={a.proyecto?.nombreProyecto} />
+      </td>
+      <td>
+        <div
+          className={indent ? 'act-tree-indent act-tree-indent--branch' : undefined}
+        >
+          <strong className="act-tree-task-title">{a.titulo}</strong>
+          {a.autoAsignada && (
+            <span className="pill tiny" style={{ marginLeft: 6 }}>
+              auto
+            </span>
+          )}
+        </div>
+      </td>
+      <td className="act-col-area">
+        {showCombo ? (
+          <CreatableColorBadge
+            value={areaValue}
+            options={rowAreaOptions}
+            onChange={(v) =>
+              patchActivityFields.mutate({
+                id: a.id,
+                body: { area: v ? v : null },
+              })
+            }
+            normalizeNewValue={(label) => {
+              const s = label.trim().toUpperCase().replace(/\s+/g, '_');
+              return s.replace(/[^A-Z0-9_]/g, '') || 'AREA_NUEVA';
+            }}
+            persistKey="crm-actividad-area-styles"
+            allowDelete
+            allowCreate
+            allowEditColors
+            searchPlaceholder="Buscar o crear área…"
+            placeholder="Área"
+            disabled={patchActivityFields.isPending}
+            footerHint="La categoría de área se guarda en la actividad. Colores extra se recuerdan en este equipo."
+          />
+        ) : areaValue ? (
+          <span className="act-area-read" title={areaValue}>
+            {rowAreaOptions.find((o) => o.value === areaValue)?.label ??
+              areaValue.replace(/_/g, ' ')}
+          </span>
+        ) : (
+          <span className="act-tree-muted">—</span>
+        )}
+      </td>
+      <td>
+        <ActEquipoColumn
+          a={a}
+          rol={rol}
+          userId={userId}
+          patchEquipo={patchEquipo}
+          responsableOptions={responsableEquipoOptions}
+          misSupervisoresLocal={misSupervisoresEquipo}
+        />
+      </td>
+      <td className="act-date-cell">
+        <ActCronogramaColumn
+          a={a}
+          canEdit={showCombo}
+          patchDates={{
+            mutate: (p) =>
+              patchActivityFields.mutate({
+                id: p.id,
+                body: {
+                  ...(p.inicioPlaneado !== undefined && {
+                    inicioPlaneado: p.inicioPlaneado,
+                  }),
+                  ...(p.revisionDesde !== undefined && {
+                    revisionDesde: p.revisionDesde,
+                  }),
+                  ...(p.revisionHasta !== undefined && {
+                    revisionHasta: p.revisionHasta,
+                  }),
+                },
+              }),
+            isPending: patchActivityFields.isPending,
+          }}
+        />
+      </td>
+      <td>
+        <ActEstadoPrioridadBlock a={a}>
+          {showCombo ? (
+            <CreatableColorBadge
+              value={a.estado}
+              options={rowEstadoOptions}
+              onChange={(estado) => patchEstado.mutate({ id: a.id, estado })}
+              onCreate={onEstadoCatalogCreate}
+              onOptionUpdate={onEstadoCatalogUpdate}
+              onOptionDelete={onEstadoCatalogDelete}
+              normalizeNewValue={(label) => {
+                const s = label.trim().toUpperCase().replace(/\s+/g, '_');
+                const code = s.replace(/[^A-Z0-9_]/g, '');
+                return code || 'ESTADO_NUEVO';
+              }}
+              protectedValues={protectedEstadoValues}
+              allowDelete
+              searchPlaceholder="Buscar o crear estado…"
+              footerHint="Nombre y colores del catálogo se guardan en el servidor para todo el equipo."
+            />
+          ) : (
+            <StatusBadge estado={a.estado} />
+          )}
+        </ActEstadoPrioridadBlock>
+      </td>
+      <td>
+        <ActHoursBar plan={plan} reg={reg} />
+      </td>
+      <td>
+        <ActEconomicoColumn a={a} rol={rol} />
+      </td>
+      <td>
+        <TaskActions
+          a={a}
+          rol={rol}
+          userId={userId}
+          actMenuId={actMenuId}
+          setActMenuId={setActMenuId}
+          startT={startT}
+          stopT={stopT}
+          setTimeModal={setTimeModal}
+          setDiaTrabajo={setDiaTrabajo}
+          setHorasManual={setHorasManual}
+          baja={baja}
+          hardDelete={hardDelete}
+        />
+      </td>
+    </motion.tr>
+  );
+}
+
+export function ActividadesTableTree({
+  grouped,
+  rol,
+  userId,
+  treeExpanded,
+  setTreeExpanded,
+  actMenuId,
+  setActMenuId,
+  opcionesEstado,
+  estadoCatalog,
+  onEstadoCatalogCreate,
+  onEstadoCatalogUpdate,
+  onEstadoCatalogDelete,
+  patchEstado,
+  patchEquipo,
+  patchActivityFields,
+  responsableEquipoOptions,
+  misSupervisoresEquipo,
+  startT,
+  stopT,
+  setTimeModal,
+  setDiaTrabajo,
+  setHorasManual,
+  baja,
+  hardDelete,
+}: Props) {
+  return (
+    <div className="table-wrap act-table-wide">
+      <table className="data-table act-tree-table">
+        <thead>
+          <tr>
+            <th className="act-tree-chevron-cell" aria-hidden />
+            <th>Cliente</th>
+            <th>Proyecto</th>
+            <th>Actividad</th>
+            <th>
+              <span className="act-th-main">Área</span>
+              <span className="act-th-sub">Categoría</span>
+            </th>
+            <th>
+              <span className="act-th-main">Equipo</span>
+              <span className="act-th-sub">Resp. / Sup.</span>
+            </th>
+            <th>
+              <span className="act-th-main">Cronograma</span>
+              <span className="act-th-sub">Inicio · Revisión · Vence</span>
+            </th>
+            <th>
+              <span className="act-th-main">Estado</span>
+              <span className="act-th-sub">Prioridad · riesgo</span>
+            </th>
+            <th>
+              <span className="act-th-main">Horas</span>
+              <span className="act-th-sub">Reg. / plan · %</span>
+            </th>
+            <th>
+              <span className="act-th-main">Económico</span>
+              <span className="act-th-sub">Cotiz. · imput. · disp.</span>
+            </th>
+            <th className="act-th-actions">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {grouped.map((g) => {
+            if (g.kind === 'orphan') {
+              const a = g.task;
+              return (
+                <TaskRow
+                  key={a.id}
+                  a={a}
+                  indent={false}
+                  rol={rol}
+                  userId={userId}
+                  opcionesEstado={opcionesEstado}
+                  estadoCatalog={estadoCatalog}
+                  onEstadoCatalogCreate={onEstadoCatalogCreate}
+                  onEstadoCatalogUpdate={onEstadoCatalogUpdate}
+                  onEstadoCatalogDelete={onEstadoCatalogDelete}
+                  patchEstado={patchEstado}
+                  patchEquipo={patchEquipo}
+                  patchActivityFields={patchActivityFields}
+                  responsableEquipoOptions={responsableEquipoOptions}
+                  misSupervisoresEquipo={misSupervisoresEquipo}
+                  actMenuId={actMenuId}
+                  setActMenuId={setActMenuId}
+                  startT={startT}
+                  stopT={stopT}
+                  setTimeModal={setTimeModal}
+                  setDiaTrabajo={setDiaTrabajo}
+                  setHorasManual={setHorasManual}
+                  baja={baja}
+                  hardDelete={hardDelete}
+                />
+              );
+            }
+            const agg = aggregateProjectTasks(g.tasks);
+            const budgetH = projectBudgetHours(g.proyecto, g.tasks);
+            const expanded = treeExpanded[g.projectId] ?? false;
+            const leader = agg.leader;
+            const presupuesto =
+              canSeeCosts(rol) && g.proyecto.presupuestoVenta != null
+                ? formatCurrencyAmount(
+                    g.proyecto.presupuestoVenta,
+                    g.proyecto.monedaPresupuesto,
+                  )
+                : '—';
+            const empresaLabel = g.tasks[0].empresa?.razonSocial ?? '—';
+
+            return (
+              <Fragment key={g.projectId}>
+                <tr className="act-tree-parent-row">
+                  <td className="act-tree-chevron-cell">
+                    <button
+                      type="button"
+                      className="act-tree-chevron"
+                      aria-expanded={expanded}
+                      aria-label={
+                        expanded ? 'Colapsar tareas' : 'Expandir tareas'
+                      }
+                      onClick={() =>
+                        setTreeExpanded((prev) => ({
+                          ...prev,
+                          [g.projectId]: !prev[g.projectId],
+                        }))
+                      }
+                    >
+                      <motion.span
+                        animate={{ rotate: expanded ? 90 : 0 }}
+                        transition={{
+                          duration: 0.22,
+                          ease: [0.4, 0, 0.2, 1],
+                        }}
+                        style={{ display: 'inline-block' }}
+                      >
+                        ›
+                      </motion.span>
+                    </button>
+                  </td>
+                  <td className="act-col-cli">
+                    <span className="act-col-cli-text" title={empresaLabel}>
+                      {empresaLabel}
+                    </span>
+                  </td>
+                  <td className="act-col-prj">
+                    <ActProyectoBadge nombre={g.proyecto.nombreProyecto} />
+                  </td>
+                  <td>
+                    <span className="act-parent-task-hint muted small">
+                      {g.tasks.length} tarea{g.tasks.length !== 1 ? 's' : ''}
+                    </span>
+                  </td>
+                  <td className="act-tree-muted">—</td>
+                  <td>
+                    {leader ? (
+                      <div className="act-equipo-col act-equipo-col--parent">
+                        <span className="act-equipo-k">Ref.</span>
+                        <div className="act-person-inline">
+                          <ActMiniAvatar
+                            nombre={leader.nombre}
+                            apellido={leader.apellido}
+                          />
+                          <span className="act-person-name">
+                            {personLabel(leader)}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="act-tree-muted">—</span>
+                    )}
+                  </td>
+                  <td className="act-date-cell">
+                    <ParentPlanVencimiento
+                      minStart={agg.minStart}
+                      maxEnd={agg.maxEnd}
+                    />
+                  </td>
+                  <td className="act-tree-muted">—</td>
+                  <td>
+                    <ProjectHoursBar reg={agg.reg} budgetHours={budgetH} />
+                  </td>
+                  <td className="muted small act-col-econ-parent">{presupuesto}</td>
+                  <td className="act-tree-muted">—</td>
+                </tr>
+                <AnimatePresence initial={false}>
+                  {expanded &&
+                    g.tasks.map((a) => (
+                      <TaskRow
+                        key={a.id}
+                        a={a}
+                        indent
+                        rol={rol}
+                        userId={userId}
+                        opcionesEstado={opcionesEstado}
+                        estadoCatalog={estadoCatalog}
+                        onEstadoCatalogCreate={onEstadoCatalogCreate}
+                        onEstadoCatalogUpdate={onEstadoCatalogUpdate}
+                        onEstadoCatalogDelete={onEstadoCatalogDelete}
+                        patchEstado={patchEstado}
+                        patchEquipo={patchEquipo}
+                        patchActivityFields={patchActivityFields}
+                        responsableEquipoOptions={responsableEquipoOptions}
+                        misSupervisoresEquipo={misSupervisoresEquipo}
+                        actMenuId={actMenuId}
+                        setActMenuId={setActMenuId}
+                        startT={startT}
+                        stopT={stopT}
+                        setTimeModal={setTimeModal}
+                        setDiaTrabajo={setDiaTrabajo}
+                        setHorasManual={setHorasManual}
+                        baja={baja}
+                        hardDelete={hardDelete}
+                      />
+                    ))}
+                </AnimatePresence>
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

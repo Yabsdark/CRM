@@ -10,7 +10,7 @@ export type ActividadPersona = {
 
 const API_BASE = '/api/v1';
 
-function getToken(): string | null {
+export function getToken(): string | null {
   return localStorage.getItem('token');
 }
 
@@ -96,6 +96,7 @@ export type Contact = {
 
 export type Project = {
   id: string;
+  idEmpresa: string;
   nombreProyecto: string;
   estado: string;
   tipoFacturacion: string;
@@ -115,6 +116,13 @@ export type Actividad = {
   titulo: string;
   descripcion: string | null;
   idResponsable: string;
+  /** Co-responsables ordenados (mismo orden que en UI); el primero es `idResponsable`. */
+  responsablesIds?: string[];
+  supervisoresIds?: string[];
+  responsables?: ActividadPersona[];
+  supervisores?: ActividadPersona[];
+  /** Área operativa (texto libre / catálogo en cliente). */
+  area?: string | null;
   autoAsignada: boolean;
   duracionEstimadaHoras: string;
   horasCapacitadasEmpresa: string;
@@ -142,11 +150,53 @@ export type Actividad = {
     socioResponsable?: ActividadPersona | null;
   };
   responsable?: ActividadPersona;
+  idSupervisorAsignador?: string | null;
   supervisorAsignador?: ActividadPersona;
   /** Supervisor operativo (asignador o 1.º del equipo). */
   supervisorVista?: ActividadPersona | null;
   /** Segundo supervisor del equipo si aplica. */
   supervisorBVista?: ActividadPersona | null;
+};
+
+export type ActivitiesSortField =
+  | 'vencimiento'
+  | 'inicio'
+  | 'prioridad'
+  | 'estado'
+  | 'cliente'
+  | 'proyecto'
+  | 'horas_reg'
+  | 'plan'
+  | 'eco_disp';
+
+export type ActivitiesQueryStats = {
+  total: number;
+  pendientes: number;
+  atrasadas: number;
+  activasCount: number;
+  hReg: number;
+  hPlan: number;
+  dispApprox: number;
+};
+
+export type ActivitiesQueryResult = {
+  items: Actividad[];
+  total: number;
+  stats: ActivitiesQueryStats;
+  syncedAt: string;
+};
+
+/** Fila del catálogo global de estados (API `GET /activities/estados-catalogo`). */
+export type ActivityEstadoDef = {
+  codigo: string;
+  label: string;
+  bgColor: string | null;
+  textColor: string | null;
+  dotColor: string | null;
+  orden: number;
+  esSistema: boolean;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type PublicUser = {
@@ -158,4 +208,42 @@ export type PublicUser = {
   activo: boolean;
   /** Solo en respuestas para Dirección / administración global */
   tarifaHonorariosHora?: string | null;
+  /** Área interna a la que pertenece el usuario (p. ej. Auditoría, TI, Fiscal) */
+  area?: string | null;
+};
+
+export type CollaborationTipo = 'COMMENT' | 'INTERNAL_NOTE' | 'EVIDENCE_META';
+
+export type CollaborationEntryDto = {
+  id: string;
+  idActividad: string | null;
+  idProyecto: string | null;
+  tipo: CollaborationTipo;
+  cuerpo: string;
+  adjuntos: Record<string, unknown>[];
+  createdAt: string;
+  autor: { id: string; nombre: string; apellido: string } | null;
+};
+
+export type ApprovalTipo =
+  | 'ESTADO'
+  | 'FECHAS'
+  | 'PRESUPUESTO'
+  | 'CIERRE_PROYECTO'
+  | 'ACTIVIDAD_CRITICA';
+
+export type ApprovalRequestDto = {
+  id: string;
+  tipo: ApprovalTipo;
+  estado: 'PENDIENTE' | 'APROBADA' | 'RECHAZADA';
+  nivelRequerido: 'SUPERVISOR' | 'DIRECCION';
+  idActividad: string | null;
+  idProyecto: string | null;
+  payload: Record<string, unknown>;
+  comentarioSolicitud: string | null;
+  comentarioResolucion: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  solicitante: { id: string; nombre: string; apellido: string } | null;
+  resolutor: { id: string; nombre: string; apellido: string } | null;
 };

@@ -11,10 +11,15 @@ import { Contact } from './modules/crm/entities/contact.entity';
 import { Project } from './modules/projects/entities/project.entity';
 import { Actividad } from './modules/activities/entities/actividad.entity';
 import { TimeEntry } from './modules/activities/entities/time-entry.entity';
+import { ActivityEstadoDef } from './modules/activities/entities/activity-estado-def.entity';
 import { SupervisorResponsable } from './modules/team/entities/supervisor-responsable.entity';
 import { ActivitiesModule } from './modules/activities/activities.module';
 import { TeamModule } from './modules/team/team.module';
 import { UsersModule } from './modules/users/users.module';
+import { CollaborationEntry } from './modules/operations/entities/collaboration-entry.entity';
+import { ApprovalRequest } from './modules/operations/entities/approval-request.entity';
+import { UserNotification } from './modules/operations/entities/user-notification.entity';
+import { OperationsModule } from './modules/operations/operations.module';
 
 @Module({
   imports: [
@@ -36,7 +41,11 @@ import { UsersModule } from './modules/users/users.module';
           Project,
           Actividad,
           TimeEntry,
+          ActivityEstadoDef,
           SupervisorResponsable,
+          CollaborationEntry,
+          ApprovalRequest,
+          UserNotification,
         ],
         synchronize: config.get('TYPEORM_SYNC', 'true') === 'true',
         logging: config.get('TYPEORM_LOG', 'false') === 'true',
@@ -48,6 +57,7 @@ import { UsersModule } from './modules/users/users.module';
     TeamModule,
     ActivitiesModule,
     UsersModule,
+    OperationsModule,
   ],
   controllers: [HealthController],
 })

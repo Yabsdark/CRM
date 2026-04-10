@@ -11,6 +11,7 @@ import { UserRole } from '../../common/enums/user-role.enum';
 import { User } from './entities/user.entity';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { PasswordSetupDto } from './dto/password-setup.dto';
 
 @Injectable()
 export class AuthService {
@@ -54,6 +55,26 @@ export class AuthService {
       throw new UnauthorizedException('Credenciales inválidas');
     }
     return this.buildTokenResponse(user);
+  }
+
+  async setPasswordFromToken(dto: PasswordSetupDto) {
+    let payload: { sub: string; kind?: string };
+    try {
+      payload = await this.jwt.verifyAsync(dto.token);
+    } catch {
+      throw new UnauthorizedException('Enlace inválido o expirado');
+    }
+    if (payload.kind !== 'password-setup') {
+      throw new UnauthorizedException('Enlace inválido');
+    }
+    const user = await this.users.findOne({ where: { id: payload.sub } });
+    if (!user) {
+      throw new UnauthorizedException('Usuario no encontrado');
+    }
+    user.passwordHash = await bcrypt.hash(dto.password, 10);
+    user.activo = true;
+    await this.users.save(user);
+    return { ok: true };
   }
 
   async validateUser(userId: string): Promise<User | null> {

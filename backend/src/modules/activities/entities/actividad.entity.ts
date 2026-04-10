@@ -102,6 +102,21 @@ export class Actividad {
   })
   estado: string;
 
+  /** Categoría operativa (p. ej. FISCAL, AUDITORIA). */
+  @Column({ name: 'area', type: 'varchar', length: 80, nullable: true })
+  area: string | null;
+
+  /**
+   * Co-responsables (ordenados); el primero se refleja en `idResponsable`.
+   * Vacío o null en BD legada: se asume solo `idResponsable`.
+   */
+  @Column({ name: 'responsables_ids', type: 'uuid', array: true, nullable: true })
+  responsablesIds: string[] | null;
+
+  /** Supervisores asignados explícitamente (ordenados); el primero en `idSupervisorAsignador`. */
+  @Column({ name: 'supervisores_ids', type: 'uuid', array: true, nullable: true })
+  supervisoresIds: string[] | null;
+
   @Column({
     name: 'costo_estimado',
     type: 'decimal',

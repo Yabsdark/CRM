@@ -99,94 +99,122 @@ export function TeamPage() {
 
   return (
     <div className="page">
-      <h1>Equipo supervisor → responsables</h1>
+      <h1>Equipo</h1>
       <p className="muted">
-        Vincula qué supervisores revisan a qué responsables (para asignación de
-        actividades). Puedes quitar un vínculo cuando ya no aplique.
+        Define qué supervisores revisan a qué responsables para la asignación y
+        seguimiento de actividades. Mantén la tabla limpia quitando vínculos que ya
+        no apliquen.
       </p>
-      <form className="stack-form team-form" onSubmit={onSubmit}>
-        <label>
-          Supervisor
-          <select
-            value={supervisorId}
-            onChange={(e) => setSupervisorId(e.target.value)}
-            required
-          >
-            <option value="">—</option>
-            {supervisors.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.nombre} {s.apellido}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Responsable
-          <select
-            value={responsableId}
-            onChange={(e) => setResponsableId(e.target.value)}
-            required
-          >
-            <option value="">—</option>
-            {responsables.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.nombre} {r.apellido}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className="btn-primary" disabled={link.isPending}>
-          Vincular
-        </button>
-      </form>
-
-      <h2>Enlaces actuales</h2>
-      {links && links.length === 0 && (
-        <p className="muted">No hay vínculos todavía.</p>
-      )}
-      <ul className="team-links-list">
-        {links?.map((l) => {
-          const sid = l.supervisor?.id ?? l.idSupervisor;
-          const rid = l.responsable?.id ?? l.idResponsable;
-          return (
-            <li key={l.id} className="team-link-row">
-              <span>
-                <strong>{l.supervisor.nombre}</strong> {l.supervisor.apellido} →{' '}
-                <strong>{l.responsable.nombre}</strong> {l.responsable.apellido}
-              </span>
-              <span className="team-link-actions">
+      <div className="table-wrap">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th style={{ width: '35%' }}>Supervisor</th>
+              <th style={{ width: '35%' }}>Responsable</th>
+              <th style={{ width: '30%' }}>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="team-row-new">
+              <td>
+                <label className="inline small-label">
+                  <span className="muted small">Nuevo vínculo · Supervisor</span>
+                  <select
+                    value={supervisorId}
+                    onChange={(e) => setSupervisorId(e.target.value)}
+                  >
+                    <option value="">Selecciona supervisor…</option>
+                    {supervisors.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nombre} {s.apellido}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </td>
+              <td>
+                <label className="inline small-label">
+                  <span className="muted small">Nuevo vínculo · Responsable</span>
+                  <select
+                    value={responsableId}
+                    onChange={(e) => setResponsableId(e.target.value)}
+                  >
+                    <option value="">Selecciona responsable…</option>
+                    {responsables.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.nombre} {r.apellido}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </td>
+              <td>
                 <button
                   type="button"
-                  className="btn-ghost sm"
-                  disabled={unlink.isPending || reassign.isPending}
-                  onClick={() => {
-                    setEditingLink({ supervisorId: sid, responsableId: rid });
-                    setNewSupervisorId(sid);
-                  }}
+                  className="btn-primary"
+                  disabled={link.isPending || !supervisorId || !responsableId}
+                  onClick={onSubmit}
                 >
-                  Cambiar supervisor
+                  Vincular
                 </button>
-                <button
-                  type="button"
-                  className="btn-ghost sm"
-                  disabled={unlink.isPending}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        '¿Quitar este vínculo supervisor–responsable?',
-                      )
-                    ) {
-                      unlink.mutate({ supervisorId: sid, responsableId: rid });
-                    }
-                  }}
-                >
-                  Quitar
-                </button>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+              </td>
+            </tr>
+            {links && links.length === 0 && (
+              <tr>
+                <td colSpan={3}>
+                  <p className="muted small">
+                    No hay vínculos todavía. Usa la fila superior para crear el
+                    primero.
+                  </p>
+                </td>
+              </tr>
+            )}
+            {links?.map((l) => {
+              const sid = l.supervisor?.id ?? l.idSupervisor;
+              const rid = l.responsable?.id ?? l.idResponsable;
+              return (
+                <tr key={l.id}>
+                  <td>
+                    <strong>{l.supervisor.nombre}</strong> {l.supervisor.apellido}
+                  </td>
+                  <td>
+                    <strong>{l.responsable.nombre}</strong> {l.responsable.apellido}
+                  </td>
+                  <td>
+                    <div className="actions-inline">
+                      <button
+                        type="button"
+                        className="btn-ghost sm"
+                        disabled={unlink.isPending || reassign.isPending}
+                        onClick={() => {
+                          setEditingLink({ supervisorId: sid, responsableId: rid });
+                          setNewSupervisorId(sid);
+                        }}
+                      >
+                        Cambiar supervisor
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-ghost sm"
+                        disabled={unlink.isPending}
+                        onClick={() => {
+                          if (
+                            confirm('¿Quitar este vínculo supervisor–responsable?')
+                          ) {
+                            unlink.mutate({ supervisorId: sid, responsableId: rid });
+                          }
+                        }}
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
 
       {editingLink && (
         <div className="modal-backdrop" role="dialog" aria-modal="true">

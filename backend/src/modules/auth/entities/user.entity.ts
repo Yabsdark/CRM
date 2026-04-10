@@ -46,6 +46,15 @@ export class User {
   })
   tarifaHonorariosHora: string | null;
 
+  /** Área interna (p. ej. Auditoría, TI, Fiscal). Visible para Dirección / administración. */
+  @Column({
+    name: 'area',
+    type: 'varchar',
+    length: 120,
+    nullable: true,
+  })
+  area: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

@@ -7,12 +7,14 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { User } from '../auth/entities/user.entity';
+import { JwtService } from '@nestjs/jwt';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly repo: Repository<User>,
+    private readonly jwt: JwtService,
   ) {}
 
   async listPublic(viewer: User) {
@@ -25,6 +27,7 @@ export class UsersService {
         'rol',
         'activo',
         'tarifaHonorariosHora',
+        'area',
       ],
       order: { nombre: 'ASC' },
     });
@@ -41,6 +44,7 @@ export class UsersService {
       apellido: u.apellido,
       rol: u.rol,
       activo: u.activo,
+      area: u.area,
       ...(canTarifa
         ? { tarifaHonorariosHora: u.tarifaHonorariosHora }
         : {}),
@@ -72,5 +76,43 @@ export class UsersService {
     }
     u.rol = rol;
     return this.repo.save(u);
+  }
+
+  async setArea(id: string, area: string | null | undefined) {
+    const u = await this.repo.findOne({ where: { id } });
+    if (!u) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+    u.area =
+      area === null || area === undefined || area.trim() === ''
+        ? null
+        : area.trim();
+    return this.repo.save(u);
+  }
+
+  async setActivo(id: string, activo: boolean) {
+    const u = await this.repo.findOne({ where: { id } });
+    if (!u) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+    u.activo = !!activo;
+    return this.repo.save(u);
+  }
+
+  async generateAccessLink(userId: string): Promise<{ url: string }> {
+    const u = await this.repo.findOne({ where: { id: userId } });
+    if (!u) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+    const token = await this.jwt.signAsync(
+      { sub: u.id, kind: 'password-setup' },
+      { expiresIn: '10m' },
+    );
+    const base =
+      process.env.APP_BASE_URL ??
+      process.env.FRONTEND_URL ??
+      'http://localhost:5173';
+    const url = `${base.replace(/\/+$/, '')}/password-setup?token=${encodeURIComponent(token)}`;
+    return { url };
   }
 }

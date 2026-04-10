@@ -1,23 +1,47 @@
-import { motion } from 'motion/react';
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { StatusBadge } from '../../components/StatusBadge';
+import { useSearchParams } from 'react-router-dom';
+import { ActivityCollaborationDrawer } from '../../components/collaboration/ActivityCollaborationDrawer';
+import { OperationalHealthStrip } from '../../components/health/OperationalHealthStrip';
+import { type ColorBadgeOption } from '../../components/CreatableColorBadge';
 import { useAuth } from '../../context/AuthContext';
+import { useNotifications } from '../../context/NotificationsContext';
 import {
   apiFetch,
   type Actividad,
   type ActividadPersona,
+  type ActivitiesSortField,
+  type ActivityEstadoDef,
   type Company,
   type Project,
   type PublicUser,
 } from '../../lib/api';
-import { formatCurrencyAmount } from '../../lib/currency';
+import { useActivitiesLive } from '../../hooks/useActivitiesLive';
+import { crmCapabilities } from '../../lib/crmCapabilities';
+import { buildCsv, downloadCsv } from '../../lib/exportCsv';
+import { canSeeCosts, type UserRole } from '../../lib/roles';
 import {
-  canSeeCosts,
-  isSuperadmin,
-  roleDisplayName,
-} from '../../lib/roles';
-import type { UserRole } from '../../lib/roles';
+  ActividadesDashboard,
+  ActividadesKpiRow,
+} from './ActividadesDashboard';
+import {
+  getBaseFilteredActivities,
+  getFinalFilteredActivities,
+  getUrgencyCounts,
+  mergeDashboardKpis,
+  type ActivityQueryLike,
+} from './activitiesDashboardSelectors';
+import {
+  ActividadesTableTree,
+  type ActividadGroup,
+} from './ActividadesTableTree';
 
 const estadosBase: string[] = [
   'PENDIENTE',
@@ -35,55 +59,11 @@ function opcionesEstado(rol: UserRole | undefined) {
   return estadosBase;
 }
 
-function personLabel(
-  p?: { nombre: string; apellido: string } | null,
-): string {
-  if (!p) {
-    return '—';
-  }
-  return `${p.nombre} ${p.apellido}`.trim();
-}
+const PAGE_SIZE = 50;
 
-function RoleChip({ rol }: { rol: UserRole }) {
-  return (
-    <span className="pill tiny role-chip" title={roleDisplayName(rol)}>
-      {roleDisplayName(rol)}
-    </span>
-  );
-}
-
-function SupervisionLine({
-  label,
-  person,
-}: {
-  label: string;
-  person?: ActividadPersona | null;
-}) {
-  return (
-    <div className="sup-line">
-      <span className="sup-k">{label}</span>
-      {person ? (
-        <>
-          <span className="sup-name">{personLabel(person)}</span>
-          <RoleChip rol={person.rol} />
-        </>
-      ) : (
-        <span className="muted">—</span>
-      )}
-    </div>
-  );
-}
-
-function fmtH(n: string | number | undefined) {
-  if (n === undefined || n === null || n === '') {
-    return '0';
-  }
-  const x = typeof n === 'string' ? parseFloat(n) : Number(n);
-  if (!Number.isFinite(x)) {
-    return '0';
-  }
-  return x.toLocaleString('es-MX', { maximumFractionDigits: 2 });
-}
+/** Valida UUID v4 para el query `?empresa=` */
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function ActividadesPage() {
   const { user } = useAuth();
@@ -91,8 +71,9 @@ export function ActividadesPage() {
   const qc = useQueryClient();
   const uid = user?.id;
   const qkActivities = ['activities', uid] as const;
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const { data: acts = [], isLoading } = useQuery({
+  const { data: actsFull = [], isLoading: loadingFullList } = useQuery({
     queryKey: qkActivities,
     queryFn: () => apiFetch<Actividad[]>('/activities'),
     enabled: !!uid,
@@ -113,8 +94,8 @@ export function ActividadesPage() {
   const [inicio, setInicio] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
-  const [revDesde, setRevDesde] = useState('');
-  const [revHasta, setRevHasta] = useState('');
+  /** Fecha límite (deadline); se envía como revisionHasta en la API. */
+  const [deadline, setDeadline] = useState('');
   const [idResponsable, setIdResponsable] = useState('');
   const [idSupervisorAsignador, setIdSupervisorAsignador] = useState('');
   const [costo, setCosto] = useState<number | ''>('');
@@ -122,25 +103,103 @@ export function ActividadesPage() {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [empresaFilter, setEmpresaFilter] = useState('');
+  const [estadoFilter, setEstadoFilter] = useState('');
   const [venceFilter, setVenceFilter] = useState<'' | 'pronto'>('');
-  const [scopeFilter, setScopeFilter] = useState<'todas' | 'mias' | 'equipo'>(
-    'todas',
-  );
-  const [idProyecto, setIdProyecto] = useState('');
+  /** Filtros rápidos de urgencia (además de búsqueda / selects). */
+  const [quickUrgency, setQuickUrgency] = useState<
+    '' | 'atrasadas' | 'criticas'
+  >('');
+  /** Filtro de listado (barra superior). */
+  const [proyectoFilter, setProyectoFilter] = useState('');
+  const [proyectoSearch, setProyectoSearch] = useState('');
+  /** Proyecto al crear actividad (modal). */
+  const [idProyectoCrear, setIdProyectoCrear] = useState('');
+  const [agruparPorProyecto, setAgruparPorProyecto] = useState(false);
   const [timeModal, setTimeModal] = useState<string | null>(null);
   const [diaTrabajo, setDiaTrabajo] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
   const [horasManual, setHorasManual] = useState(1);
+  const [viewMode, setViewMode] = useState<'board' | 'table'>('board');
+  const [sortBy, setSortBy] = useState<ActivitiesSortField>('vencimiento');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [page, setPage] = useState(0);
+  const [liveTick, setLiveTick] = useState(0);
+  const [treeExpanded, setTreeExpanded] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [actMenuId, setActMenuId] = useState<string | null>(null);
+  const [collabActivity, setCollabActivity] = useState<Actividad | null>(null);
+  const { setOperationalSource } = useNotifications();
 
   useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedSearch(search), 2000);
+    const t = window.setTimeout(() => setDebouncedSearch(search), 500);
     return () => window.clearTimeout(t);
   }, [search]);
 
   useEffect(() => {
-    setIdProyecto('');
-  }, [companyId]);
+    setPage(0);
+  }, [
+    debouncedSearch,
+    empresaFilter,
+    estadoFilter,
+    quickUrgency,
+    venceFilter,
+    proyectoFilter,
+  ]);
+
+  /** Sincroniza `?empresa=<uuid>` con el filtro de empresa (p. ej. enlace desde CRM). */
+  useEffect(() => {
+    if (!companies.length) return;
+    const raw = searchParams.get('empresa')?.trim() ?? '';
+    if (!raw) {
+      setEmpresaFilter('');
+      return;
+    }
+    if (!UUID_RE.test(raw)) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('empresa');
+          return next;
+        },
+        { replace: true },
+      );
+      return;
+    }
+    if (!companies.some((c) => c.id === raw)) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('empresa');
+          return next;
+        },
+        { replace: true },
+      );
+      setEmpresaFilter('');
+      return;
+    }
+    setEmpresaFilter(raw);
+  }, [searchParams, companies, setSearchParams]);
+
+  const setEmpresaFilterAndUrl = useCallback(
+    (value: string) => {
+      setEmpresaFilter(value);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value) {
+            next.set('empresa', value);
+          } else {
+            next.delete('empresa');
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   const { data: publicUsers = [] } = useQuery({
     queryKey: ['users', uid],
@@ -154,7 +213,7 @@ export function ActividadesPage() {
   const { data: teamIds } = useQuery({
     queryKey: ['team-mis-responsables', uid],
     queryFn: () => apiFetch<{ ids: string[] }>('/team/mis-responsables'),
-    enabled: !!uid && rol === 'SUPERVISOR' && modal,
+    enabled: !!uid && rol === 'SUPERVISOR',
     staleTime: 60_000,
   });
 
@@ -168,13 +227,59 @@ export function ActividadesPage() {
     staleTime: 60_000,
   });
 
+  const { data: allProjectsToolbar = [] } = useQuery({
+    queryKey: ['projects-toolbar', uid],
+    queryFn: () => apiFetch<Project[]>('/projects'),
+    enabled: !!uid,
+    staleTime: 120_000,
+  });
+
+  const projectsForToolbar = useMemo(() => {
+    let list = allProjectsToolbar;
+    if (empresaFilter) {
+      list = list.filter((p) => p.idEmpresa === empresaFilter);
+    }
+    return [...list].sort((a, b) =>
+      (a.nombreProyecto ?? '').localeCompare(b.nombreProyecto ?? '', 'es', {
+        sensitivity: 'base',
+      }),
+    );
+  }, [allProjectsToolbar, empresaFilter]);
+
+  const projectOptionsFiltered = useMemo(() => {
+    const q = proyectoSearch.trim().toLowerCase();
+    const base = q
+      ? projectsForToolbar.filter((p) =>
+          (p.nombreProyecto ?? '').toLowerCase().includes(q),
+        )
+      : projectsForToolbar;
+    if (
+      proyectoFilter &&
+      !base.some((p) => p.id === proyectoFilter)
+    ) {
+      const sel = allProjectsToolbar.find((p) => p.id === proyectoFilter);
+      if (sel) return [sel, ...base];
+    }
+    return base;
+  }, [
+    projectsForToolbar,
+    proyectoSearch,
+    proyectoFilter,
+    allProjectsToolbar,
+  ]);
+
+  useEffect(() => {
+    if (!proyectoFilter || !empresaFilter) return;
+    const p = allProjectsToolbar.find((x) => x.id === proyectoFilter);
+    if (p && p.idEmpresa !== empresaFilter) {
+      setProyectoFilter('');
+    }
+  }, [empresaFilter, proyectoFilter, allProjectsToolbar]);
+
   const { data: misSupervisores = [] } = useQuery({
     queryKey: ['team-mis-supervisores', uid],
-    queryFn: () =>
-      apiFetch<{ id: string; nombre: string; apellido: string }[]>(
-        '/team/mis-supervisores',
-      ),
-    enabled: !!uid && rol === 'RESPONSABLE' && modal,
+    queryFn: () => apiFetch<ActividadPersona[]>('/team/mis-supervisores'),
+    enabled: !!uid && rol === 'RESPONSABLE',
     staleTime: 60_000,
   });
 
@@ -203,69 +308,229 @@ export function ActividadesPage() {
     return [];
   }, [user, publicUsers, rol, teamIds]);
 
-  const filteredActs = useMemo(() => {
-    let list = acts;
-    const q = debouncedSearch.trim().toLowerCase();
-    if (q) {
-      list = list.filter((a) => {
-        const tit = a.titulo.toLowerCase();
-        const emp = a.empresa?.razonSocial?.toLowerCase() ?? '';
-        const sector = (a.empresa?.sectorIndustrial ?? '').toLowerCase();
-        const socio = personLabel(a.empresa?.socioResponsable ?? null).toLowerCase();
-        const r = personLabel(a.responsable).toLowerCase();
-        const s1 = personLabel(a.supervisorVista ?? null).toLowerCase();
-        const s2 = personLabel(a.supervisorBVista ?? null).toLowerCase();
-        return (
-          tit.includes(q) ||
-          emp.includes(q) ||
-          sector.includes(q) ||
-          socio.includes(q) ||
-          r.includes(q) ||
-          s1.includes(q) ||
-          s2.includes(q)
-        );
+  const queryPayload = useMemo(
+    () => ({
+      limit: PAGE_SIZE,
+      offset: page * PAGE_SIZE,
+      sort: sortBy,
+      order: sortDir,
+      q: debouncedSearch.trim() || undefined,
+      idEmpresa: empresaFilter || undefined,
+      estado: estadoFilter || undefined,
+      idProyecto: proyectoFilter || undefined,
+      urgencia:
+        quickUrgency === 'atrasadas' || quickUrgency === 'criticas'
+          ? quickUrgency
+          : undefined,
+      vence14: venceFilter === 'pronto' ? true : undefined,
+    }),
+    [
+      page,
+      sortBy,
+      sortDir,
+      debouncedSearch,
+      empresaFilter,
+      proyectoFilter,
+      estadoFilter,
+      quickUrgency,
+      venceFilter,
+    ],
+  );
+
+  const {
+    items: liveItems,
+    total: liveTotal,
+    stats: liveStats,
+    loading: liveLoading,
+    syncing: liveSyncing,
+    transport: liveTransport,
+    error: liveError,
+    refetch: refetchLive,
+  } = useActivitiesLive(!!uid, queryPayload, liveTick);
+
+  const baseFilteredActivities = useMemo(
+    () =>
+      getBaseFilteredActivities(actsFull, {
+        q: debouncedSearch,
+        idEmpresa: empresaFilter || undefined,
+        idProyecto: proyectoFilter || undefined,
+        estado: estadoFilter || undefined,
+      }),
+    [actsFull, debouncedSearch, empresaFilter, proyectoFilter, estadoFilter],
+  );
+
+  const urgencyCounts = useMemo(
+    () => getUrgencyCounts(baseFilteredActivities),
+    [baseFilteredActivities],
+  );
+
+  const activityFilterQuery: ActivityQueryLike = useMemo(
+    () => ({
+      q: debouncedSearch,
+      idEmpresa: empresaFilter || undefined,
+      idProyecto: proyectoFilter || undefined,
+      estado: estadoFilter || undefined,
+      urgencia:
+        quickUrgency === 'atrasadas' || quickUrgency === 'criticas'
+          ? quickUrgency
+          : undefined,
+      vence14: venceFilter === 'pronto',
+    }),
+    [
+      debouncedSearch,
+      empresaFilter,
+      proyectoFilter,
+      estadoFilter,
+      quickUrgency,
+      venceFilter,
+    ],
+  );
+
+  const finalFilteredActivities = useMemo(
+    () => getFinalFilteredActivities(actsFull, activityFilterQuery),
+    [actsFull, activityFilterQuery],
+  );
+
+  const dashboardKpis = useMemo(
+    () =>
+      mergeDashboardKpis(
+        liveStats,
+        finalFilteredActivities,
+        canSeeCosts(rol),
+      ),
+    [liveStats, finalFilteredActivities, rol],
+  );
+
+  useEffect(() => {
+    setOperationalSource(actsFull, {
+      q: debouncedSearch,
+      idEmpresa: empresaFilter || undefined,
+      idProyecto: proyectoFilter || undefined,
+      estado: estadoFilter || undefined,
+      urgencia:
+        quickUrgency === 'atrasadas' || quickUrgency === 'criticas'
+          ? quickUrgency
+          : undefined,
+      vence14: venceFilter === 'pronto',
+    });
+  }, [
+    actsFull,
+    debouncedSearch,
+    empresaFilter,
+    proyectoFilter,
+    estadoFilter,
+    quickUrgency,
+    venceFilter,
+    setOperationalSource,
+  ]);
+
+  const exportOperationalCsv = useCallback(() => {
+    const econ =
+      crmCapabilities.export.executiveCsv(rol) && canSeeCosts(rol);
+    const headers = econ
+      ? [
+          'titulo',
+          'empresa',
+          'estado',
+          'proyecto',
+          'horas_plan',
+          'horas_reg',
+          'vencimiento',
+          'costo_estimado_actividad',
+        ]
+      : [
+          'titulo',
+          'empresa',
+          'estado',
+          'proyecto',
+          'horas_plan',
+          'horas_reg',
+          'vencimiento',
+        ];
+    const rows = finalFilteredActivities.map((a) => {
+      const base = [
+        a.titulo ?? '',
+        a.empresa?.razonSocial ?? '',
+        a.estado,
+        a.proyecto?.nombreProyecto ?? '',
+        String(a.duracionEstimadaHoras ?? ''),
+        String(a.horasRegistradas ?? ''),
+        a.revisionHasta ?? a.revisionDesde ?? '',
+      ];
+      if (econ) base.push(a.costoEstimado ?? '');
+      return base;
+    });
+    downloadCsv(
+      `actividades-export-${Date.now()}.csv`,
+      buildCsv(rows, headers),
+    );
+  }, [finalFilteredActivities, rol]);
+
+  const grouped = useMemo(() => {
+    const byProject = new Map<string, Actividad[]>();
+    const orphans: Actividad[] = [];
+    for (const a of liveItems) {
+      if (a.proyecto?.id) {
+        const arr = byProject.get(a.proyecto.id) ?? [];
+        arr.push(a);
+        byProject.set(a.proyecto.id, arr);
+      } else {
+        orphans.push(a);
+      }
+    }
+    const out: ActividadGroup[] = [];
+    for (const [, tasks] of byProject) {
+      const first = tasks[0];
+      if (!first.proyecto) continue;
+      out.push({
+        kind: 'project',
+        projectId: first.proyecto.id,
+        proyecto: first.proyecto,
+        tasks: [...tasks].sort((a, b) =>
+          (a.titulo ?? '').localeCompare(b.titulo ?? ''),
+        ),
       });
     }
-    if (empresaFilter) {
-      list = list.filter((a) => a.idEmpresa === empresaFilter);
+    for (const a of orphans) {
+      out.push({ kind: 'orphan', task: a });
     }
-    if (venceFilter === 'pronto') {
-      const limit = new Date();
-      limit.setDate(limit.getDate() + 14);
-      const limitT = limit.getTime();
-      list = list.filter((a) => {
-        if (!a.revisionHasta) {
-          return false;
-        }
-        const d = new Date(`${a.revisionHasta}T12:00:00`).getTime();
-        return d <= limitT;
-      });
-      list = [...list].sort((a, b) => {
-        const da = a.revisionHasta
-          ? new Date(`${a.revisionHasta}T12:00:00`).getTime()
-          : Number.POSITIVE_INFINITY;
-        const db = b.revisionHasta
-          ? new Date(`${b.revisionHasta}T12:00:00`).getTime()
-          : Number.POSITIVE_INFINITY;
-        return da - db;
-      });
-    }
-    if (
-      scopeFilter === 'mias' &&
-      uid &&
-      (rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN')
-    ) {
-      list = list.filter((a) => a.idResponsable === uid);
-    }
-    if (
-      scopeFilter === 'equipo' &&
-      uid &&
-      (rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN')
-    ) {
-      list = list.filter((a) => a.idResponsable !== uid);
-    }
-    return list;
-  }, [acts, debouncedSearch, empresaFilter, venceFilter, scopeFilter, uid, rol]);
+    out.sort((a, b) => {
+      const na =
+        a.kind === 'project'
+          ? (a.proyecto.nombreProyecto ?? '')
+          : (a.task.titulo ?? '');
+      const nb =
+        b.kind === 'project'
+          ? (b.proyecto.nombreProyecto ?? '')
+          : (b.task.titulo ?? '');
+      return na.localeCompare(nb);
+    });
+    return out;
+  }, [liveItems]);
+
+  function clearFilters() {
+    setSearch('');
+    setDebouncedSearch('');
+    setEmpresaFilter('');
+    setEstadoFilter('');
+    setQuickUrgency('');
+    setVenceFilter('');
+    setProyectoFilter('');
+    setProyectoSearch('');
+    setPage(0);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('empresa');
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
+  function bumpLive() {
+    setLiveTick((x) => x + 1);
+  }
 
   const create = useMutation({
     mutationFn: () => {
@@ -274,9 +539,11 @@ export function ActividadesPage() {
         titulo,
         duracionEstimadaHoras: durEst,
         inicioPlaneado: inicio,
-        revisionDesde: revDesde || undefined,
-        revisionHasta: revHasta || undefined,
+        revisionHasta: deadline || undefined,
       };
+      if (idProyectoCrear) {
+        body.idProyecto = idProyectoCrear;
+      }
       if (rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN') {
         body.idResponsable = idResponsable;
       }
@@ -285,6 +552,7 @@ export function ActividadesPage() {
       }
       if (
         (rol === 'DIRECCION' || rol === 'SUPERADMIN') &&
+        !idProyectoCrear &&
         costo !== '' &&
         costo !== undefined
       ) {
@@ -296,35 +564,50 @@ export function ActividadesPage() {
       });
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: qkActivities });
+      void qc.invalidateQueries({ queryKey: qkActivities });
+      bumpLive();
       setModal(false);
       setTitulo('');
       setIdSupervisorAsignador('');
+      setIdProyectoCrear('');
+      setDeadline('');
     },
   });
 
   const baja = useMutation({
     mutationFn: (id: string) =>
       apiFetch(`/activities/${id}`, { method: 'DELETE' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qkActivities }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qkActivities });
+      bumpLive();
+    },
   });
 
   const hardDelete = useMutation({
     mutationFn: (id: string) =>
       apiFetch(`/activities/${id}?hard=1`, { method: 'DELETE' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qkActivities }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qkActivities });
+      bumpLive();
+    },
   });
 
   const startT = useMutation({
     mutationFn: (id: string) =>
       apiFetch(`/activities/${id}/timer/start`, { method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qkActivities }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qkActivities });
+      bumpLive();
+    },
   });
 
   const stopT = useMutation({
     mutationFn: (id: string) =>
       apiFetch(`/activities/${id}/timer/stop`, { method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qkActivities }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qkActivities });
+      bumpLive();
+    },
   });
 
   const addManualTime = useMutation({
@@ -337,7 +620,8 @@ export function ActividadesPage() {
         }),
       }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: qkActivities });
+      void qc.invalidateQueries({ queryKey: qkActivities });
+      bumpLive();
       setTimeModal(null);
     },
   });
@@ -348,7 +632,133 @@ export function ActividadesPage() {
         method: 'PATCH',
         body: JSON.stringify({ estado }),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qkActivities }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qkActivities });
+      bumpLive();
+    },
+  });
+
+  const patchEquipo = useMutation({
+    mutationFn: ({
+      id,
+      idResponsable,
+      idSupervisorAsignador,
+      responsablesIds,
+      supervisoresIds,
+    }: {
+      id: string;
+      idResponsable?: string;
+      idSupervisorAsignador?: string | null;
+      responsablesIds?: string[];
+      supervisoresIds?: string[];
+    }) => {
+      const body: Record<string, unknown> = {};
+      if (idResponsable !== undefined) body.idResponsable = idResponsable;
+      if (idSupervisorAsignador !== undefined) {
+        body.idSupervisorAsignador = idSupervisorAsignador;
+      }
+      if (responsablesIds !== undefined) body.responsablesIds = responsablesIds;
+      if (supervisoresIds !== undefined) body.supervisoresIds = supervisoresIds;
+      return apiFetch<Actividad>(`/activities/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      });
+    },
+    onSuccess: (updated) => {
+      qc.setQueryData<Actividad[]>(qkActivities, (old) =>
+        old?.map((x) => (x.id === updated.id ? updated : x)) ?? [],
+      );
+      bumpLive();
+    },
+    onError: (err: Error) => {
+      window.alert(err.message || 'No se pudo actualizar el equipo');
+    },
+  });
+
+  const patchActivityFields = useMutation({
+    mutationFn: ({
+      id,
+      body,
+    }: {
+      id: string;
+      body: Record<string, unknown>;
+    }) =>
+      apiFetch<Actividad>(`/activities/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    onSuccess: (updated) => {
+      qc.setQueryData<Actividad[]>(qkActivities, (old) =>
+        old?.map((x) => (x.id === updated.id ? updated : x)) ?? [],
+      );
+      bumpLive();
+    },
+    onError: (err: Error) => {
+      window.alert(err.message || 'No se pudo guardar el cambio');
+    },
+  });
+
+  const qkEstadosCatalogo = ['activities', 'estados-catalogo'] as const;
+  const { data: estadoCatalogRaw = [] } = useQuery({
+    queryKey: qkEstadosCatalogo,
+    queryFn: () => apiFetch<ActivityEstadoDef[]>('/activities/estados-catalogo'),
+    enabled: !!uid,
+    staleTime: 60_000,
+  });
+
+  const estadoCatalogOptions = useMemo((): ColorBadgeOption[] => {
+    return estadoCatalogRaw.map((r) => ({
+      value: r.codigo,
+      label: r.label,
+      bgColor: r.bgColor ?? undefined,
+      textColor: r.textColor ?? undefined,
+      dotColor: r.dotColor ?? undefined,
+      esSistema: r.esSistema,
+    }));
+  }, [estadoCatalogRaw]);
+
+  const createEstadoCatalogo = useMutation({
+    mutationFn: (opt: ColorBadgeOption) =>
+      apiFetch<ActivityEstadoDef>('/activities/estados-catalogo', {
+        method: 'POST',
+        body: JSON.stringify({
+          codigo: opt.value,
+          label: opt.label,
+          bgColor: opt.bgColor,
+          textColor: opt.textColor,
+          dotColor: opt.dotColor,
+        }),
+      }),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: qkEstadosCatalogo }),
+  });
+
+  const updateEstadoCatalogo = useMutation({
+    mutationFn: (opt: ColorBadgeOption) =>
+      apiFetch<ActivityEstadoDef>(
+        `/activities/estados-catalogo/${encodeURIComponent(opt.value)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            label: opt.label,
+            bgColor: opt.bgColor,
+            textColor: opt.textColor,
+            dotColor: opt.dotColor,
+          }),
+        },
+      ),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: qkEstadosCatalogo }),
+  });
+
+  const deleteEstadoCatalogo = useMutation({
+    mutationFn: (codigo: string) =>
+      apiFetch<void>(
+        `/activities/estados-catalogo/${encodeURIComponent(codigo)}`,
+        { method: 'DELETE' },
+      ),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: qkEstadosCatalogo }),
   });
 
   function onSubmit(e: FormEvent) {
@@ -365,75 +775,63 @@ export function ActividadesPage() {
     create.mutate();
   }
 
+  const hasFiltersActive =
+    !!debouncedSearch.trim() ||
+    !!empresaFilter ||
+    !!estadoFilter ||
+    !!proyectoFilter ||
+    !!quickUrgency ||
+    venceFilter === 'pronto';
+
   return (
-    <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>Actividades</h1>
-          <p className="muted">
+    <div className="page act-page--dashboard">
+      <header className="act-toolbar-hero">
+        <div className="act-toolbar-hero__text">
+          <h1 className="act-toolbar-hero__title">Actividades</h1>
+          <p className="act-toolbar-hero__sub">
             Estados, revisiones A/B, temporizador y bajas lógicas.
           </p>
         </div>
         <button
           type="button"
-          className="btn-primary"
+          className="btn-primary act-dash-btn-primary act-toolbar-hero__cta"
           onClick={() => {
             setModal(true);
             setIdSupervisorAsignador('');
-            setIdProyecto('');
+            setDeadline('');
+            let cid = empresaFilter;
+            const pid = proyectoFilter;
+            if (!cid && pid) {
+              const proj = allProjectsToolbar.find((p) => p.id === pid);
+              if (proj) cid = proj.idEmpresa;
+            }
+            setCompanyId(cid || '');
+            setIdProyectoCrear(
+              cid && pid && allProjectsToolbar.some(
+                (p) => p.id === pid && p.idEmpresa === cid,
+              )
+                ? pid
+                : '',
+            );
           }}
         >
           + Registrar actividad
         </button>
       </header>
 
-      {(rol === 'SUPERVISOR' ||
-        rol === 'DIRECCION' ||
-        rol === 'SUPERADMIN') && (
-        <div className="scope-tabs" role="tablist" aria-label="Ámbito">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={scopeFilter === 'todas'}
-            className={scopeFilter === 'todas' ? 'active' : ''}
-            onClick={() => setScopeFilter('todas')}
-          >
-            Todas
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={scopeFilter === 'mias'}
-            className={scopeFilter === 'mias' ? 'active' : ''}
-            onClick={() => setScopeFilter('mias')}
-          >
-            Mis actividades
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={scopeFilter === 'equipo'}
-            className={scopeFilter === 'equipo' ? 'active' : ''}
-            onClick={() => setScopeFilter('equipo')}
-          >
-            Equipo
-          </button>
-        </div>
-      )}
-
-      <div className="filters-row" role="search">
+      <div className="act-toolbar-row act-toolbar-row--ops" role="search">
         <input
           type="search"
-          className="input-inline input-grow"
+          className="act-toolbar-input act-toolbar-input--search"
           placeholder="Buscar por título o empresa…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           aria-label="Buscar actividades"
         />
         <select
-          className="input-inline"
+          className="act-toolbar-input"
           value={empresaFilter}
-          onChange={(e) => setEmpresaFilter(e.target.value)}
+          onChange={(e) => setEmpresaFilterAndUrl(e.target.value)}
           aria-label="Filtrar por empresa"
         >
           <option value="">Todas las empresas</option>
@@ -443,22 +841,213 @@ export function ActividadesPage() {
             </option>
           ))}
         </select>
-        <label className="filter-check">
+        <select
+          className="act-toolbar-input"
+          value={estadoFilter}
+          onChange={(e) => setEstadoFilter(e.target.value)}
+          aria-label="Filtrar por estado"
+        >
+          <option value="">Todos los estados</option>
+          {estadosBase.map((e) => (
+            <option key={e} value={e}>
+              {e}
+            </option>
+          ))}
+        </select>
+        <div
+          className="act-toolbar-proyecto-filter"
+          aria-label="Filtrar por proyecto"
+        >
+          <span className="act-chip-group-label">Proyecto</span>
           <input
-            type="checkbox"
-            checked={venceFilter === 'pronto'}
-            onChange={(e) =>
-              setVenceFilter(e.target.checked ? 'pronto' : '')
-            }
+            type="search"
+            className="act-toolbar-input act-toolbar-input--proyecto-q"
+            placeholder="Buscar proyecto…"
+            value={proyectoSearch}
+            onChange={(e) => setProyectoSearch(e.target.value)}
+            aria-label="Buscar en lista de proyectos"
           />
-          Vence en 14 días
+          <select
+            className="act-toolbar-input act-toolbar-input--proyecto"
+            value={proyectoFilter}
+            onChange={(e) => setProyectoFilter(e.target.value)}
+            aria-label="Proyecto"
+          >
+            <option value="">Todos los proyectos</option>
+            {projectOptionsFiltered.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombreProyecto}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="act-toolbar-ops-chips" aria-label="Urgencia">
+          <span className="act-chip-group-label">Urgencia</span>
+          <button
+            type="button"
+            className={`act-chip-urgency${quickUrgency === 'atrasadas' ? ' act-chip-urgency--on' : ''}`}
+            onClick={() =>
+              setQuickUrgency((q) => (q === 'atrasadas' ? '' : 'atrasadas'))
+            }
+          >
+            Atrasadas{' '}
+            <span className="act-chip-urgency__n">{urgencyCounts.atrasadas}</span>
+          </button>
+          <button
+            type="button"
+            className={`act-chip-urgency${quickUrgency === 'criticas' ? ' act-chip-urgency--on' : ''}`}
+            onClick={() =>
+              setQuickUrgency((q) => (q === 'criticas' ? '' : 'criticas'))
+            }
+          >
+            Vence en 3 días{' '}
+            <span className="act-chip-urgency__n">{urgencyCounts.criticas}</span>
+          </button>
+          <button
+            type="button"
+            className={`act-chip-urgency act-chip-urgency--muted${venceFilter === 'pronto' ? ' act-chip-urgency--on' : ''}`}
+            onClick={() =>
+              setVenceFilter((prev) => (prev === 'pronto' ? '' : 'pronto'))
+            }
+          >
+            Vence en 14 días{' '}
+            <span className="act-chip-urgency__n">{urgencyCounts.vence14}</span>
+          </button>
+        </div>
+        <label className="act-sort-field">
+          <span className="act-sort-field__label">Ordenar por</span>
+          <select
+            className="act-sort-field__select"
+            value={sortBy}
+            onChange={(e) =>
+              setSortBy(e.target.value as ActivitiesSortField)
+            }
+            aria-label="Campo de orden"
+          >
+            <option value="vencimiento">Fecha de vencimiento</option>
+            <option value="inicio">Fecha de inicio</option>
+            <option value="prioridad">Prioridad (por fecha)</option>
+            <option value="estado">Estado</option>
+            <option value="cliente">Cliente</option>
+            <option value="proyecto">Proyecto</option>
+            <option value="horas_reg">Horas registradas</option>
+            <option value="plan">Horas planificadas</option>
+            <option value="eco_disp">Económico (cotizado)</option>
+          </select>
         </label>
-        <span className="muted small filters-count">
-          {filteredActs.length === acts.length
-            ? `${acts.length}`
-            : `${filteredActs.length}/${acts.length}`}
-        </span>
+        <label className="act-sort-field">
+          <span className="act-sort-field__label">Sentido</span>
+          <select
+            className="act-sort-field__select"
+            value={sortDir}
+            onChange={(e) =>
+              setSortDir(e.target.value as 'asc' | 'desc')
+            }
+            aria-label="Sentido del orden"
+          >
+            <option value="asc">Ascendente</option>
+            <option value="desc">Descendente</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          className={`act-toolbar-group-toggle${agruparPorProyecto ? ' act-toolbar-group-toggle--on' : ''}`}
+          onClick={() => setAgruparPorProyecto((v) => !v)}
+          aria-pressed={agruparPorProyecto}
+          title="Agrupa las tarjetas del tablero por proyecto"
+        >
+          Agrupar por proyecto
+        </button>
+        <div
+          className="act-view-toggle"
+          role="group"
+          aria-label="Vista de listado"
+        >
+          <button
+            type="button"
+            className={viewMode === 'board' ? 'active' : undefined}
+            onClick={() => setViewMode('board')}
+          >
+            Tablero
+          </button>
+          <button
+            type="button"
+            className={viewMode === 'table' ? 'active' : undefined}
+            onClick={() => setViewMode('table')}
+          >
+            Tabla
+          </button>
+        </div>
+        <button
+          type="button"
+          className="act-toolbar-clear"
+          onClick={clearFilters}
+          disabled={!hasFiltersActive}
+        >
+          Limpiar filtros
+        </button>
       </div>
+
+      <div className="act-toolbar-meta">
+        <div className="act-toolbar-meta__main">
+          <span className="act-toolbar-meta__count">
+            Mostrando{' '}
+            <strong>{liveItems.length}</strong> de{' '}
+            <strong>{liveTotal}</strong> actividades
+            {liveTotal > PAGE_SIZE
+              ? ` · Lote de ${PAGE_SIZE} · Página ${page + 1} de ${Math.max(1, Math.ceil(liveTotal / PAGE_SIZE))}`
+              : ''}
+          </span>
+          {liveError ? (
+            <span className="act-toolbar-meta__error">
+              {liveError}{' '}
+              <button type="button" className="act-toolbar-retry" onClick={() => refetchLive()}>
+                Reintentar
+              </button>
+            </span>
+          ) : (
+            <span className="act-toolbar-meta__hint">
+              {liveSyncing
+                ? 'Sincronizando con el servidor…'
+                : liveTransport === 'ws'
+                  ? 'Actualizado en tiempo real · WebSocket'
+                  : 'Sincronizado por API · Resultados actualizados'}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {!loadingFullList && (
+        <div className="act-toolbar-health-export">
+          <OperationalHealthStrip
+            activities={finalFilteredActivities}
+            canEcon={canSeeCosts(rol)}
+          />
+          {crmCapabilities.export.operationalCsv(rol) && (
+            <div className="act-export-actions">
+              <button
+                type="button"
+                className="btn-ghost act-export-btn"
+                onClick={exportOperationalCsv}
+              >
+                Exportar CSV (filtro actual)
+              </button>
+              <p className="muted small act-export-hint">
+                El archivo refleja el mismo subconjunto que los KPIs y widgets.
+                PDF ejecutivo: siguiente fase con backend de informes.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!loadingFullList && (
+        <ActividadesKpiRow
+          kpis={dashboardKpis}
+          rol={rol}
+          liveTransport={liveTransport}
+        />
+      )}
 
       {timeModal && (
         <div className="modal-backdrop" role="dialog">
@@ -520,357 +1109,364 @@ export function ActividadesPage() {
         </div>
       )}
 
-      {modal && (
-        <div className="modal-backdrop" role="dialog">
+      <AnimatePresence>
+        {modal && (
           <motion.div
-            className="modal"
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="actividad-modal-title"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => setModal(false)}
           >
-            <h2>Nueva actividad</h2>
-            <form onSubmit={onSubmit}>
-              <label>
-                Empresa
-                <select
-                  value={companyId}
-                  onChange={(e) => setCompanyId(e.target.value)}
-                  required
-                >
-                  <option value="">Selecciona…</option>
-                  {companies.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.razonSocial}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Servicio (opcional)
-                <select
-                  value={idProyecto}
-                  onChange={(e) => setIdProyecto(e.target.value)}
-                  disabled={!companyId}
-                >
-                  <option value="">Sin servicio</option>
-                  {projectsForCompany.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.nombreProyecto}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {(rol === 'SUPERVISOR' ||
-                rol === 'DIRECCION' ||
-                rol === 'SUPERADMIN') && (
-                <label>
-                  Responsable (puedes elegirte a ti si ejecutas la tarea)
-                  <select
-                    value={idResponsable}
-                    onChange={(e) => setIdResponsable(e.target.value)}
-                    required
-                  >
-                    <option value="">Selecciona…</option>
-                    {responsableSelectOptions.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.nombre} {u.apellido}
-                        {u.emailLogin ? ` (${u.emailLogin})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {rol === 'RESPONSABLE' && (
-                <label>
-                  Supervisor que revisará (opcional)
-                  <select
-                    value={idSupervisorAsignador}
-                    onChange={(e) => setIdSupervisorAsignador(e.target.value)}
-                  >
-                    <option value="">Sin asignar</option>
-                    {misSupervisores.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.nombre} {s.apellido}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <label>
-                Título
-                <input
-                  value={titulo}
-                  onChange={(e) => setTitulo(e.target.value)}
-                  required
-                />
-              </label>
-              <label>
-                Duración estimada (h)
-                <input
-                  type="number"
-                  min={0}
-                  step={0.25}
-                  value={durEst}
-                  onChange={(e) => setDurEst(Number(e.target.value))}
-                />
-              </label>
-              <label>
-                Inicio planeado
-                <input
-                  type="date"
-                  value={inicio}
-                  onChange={(e) => setInicio(e.target.value)}
-                />
-              </label>
-              <div className="row">
-                <label>
-                  Revisión desde
-                  <input
-                    type="date"
-                    value={revDesde}
-                    onChange={(e) => setRevDesde(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Revisión hasta
-                  <input
-                    type="date"
-                    value={revHasta}
-                    onChange={(e) => setRevHasta(e.target.value)}
-                  />
-                </label>
-              </div>
-              {(rol === 'DIRECCION' || rol === 'SUPERADMIN') && (
-                <label>
-                  Costo estimado (opcional)
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.01}
-                    value={costo}
-                    onChange={(e) =>
-                      setCosto(e.target.value === '' ? '' : Number(e.target.value))
-                    }
-                  />
-                </label>
-              )}
-              <div className="modal-actions">
-                <button type="button" className="btn-ghost" onClick={() => setModal(false)}>
-                  Cancelar
-                </button>
-                <button type="submit" className="btn-primary" disabled={create.isPending}>
-                  Guardar
-                </button>
-              </div>
-            </form>
-          </motion.div>
-        </div>
-      )}
-
-      {isLoading ? (
-        <p className="muted">Cargando…</p>
-      ) : (
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Actividad</th>
-                <th>Empresa / cliente</th>
-                <th>Servicio</th>
-                <th>Equipo y supervisión</th>
-                <th>Estado</th>
-                <th>Inicio plan.</th>
-                <th>Rev.</th>
-                <th>
-                  <span className="th-stack">
-                    Horas
-                    <span className="muted small th-sub">plan / reg.</span>
-                  </span>
-                </th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredActs.map((a) => (
-                <tr key={a.id}>
-                  <td>
-                    <strong>{a.titulo}</strong>
-                    {a.autoAsignada && (
-                      <span className="pill tiny">auto</span>
-                    )}
-                  </td>
-                  <td className="empresa-cell">
-                    <div className="empresa-nombre">
-                      {a.empresa?.razonSocial ?? '—'}
-                    </div>
-                    {(a.empresa?.sectorIndustrial ||
-                      a.empresa?.socioResponsable) && (
-                      <div className="empresa-meta muted small">
-                        {a.empresa?.sectorIndustrial && (
-                          <span>
-                            Sector: {a.empresa.sectorIndustrial}
-                          </span>
-                        )}
-                        {a.empresa?.socioResponsable && (
-                          <span className="empresa-socio">
-                            {a.empresa.sectorIndustrial ? (
-                              <span className="meta-sep"> · </span>
-                            ) : null}
-                            Resp. cliente:{' '}
-                            <strong>
-                              {personLabel(a.empresa.socioResponsable)}
-                            </strong>{' '}
-                            <RoleChip rol={a.empresa.socioResponsable.rol} />
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </td>
-                  <td className="project-cell">
-                    {a.proyecto ? (
-                      <>
-                        <span className="cell-block">
-                          {a.proyecto.nombreProyecto}
-                        </span>
-                        {canSeeCosts(rol) &&
-                          a.proyecto.presupuestoVenta != null && (
-                            <span className="muted small cell-block">
-                              Presup.{' '}
-                              {formatCurrencyAmount(
-                                a.proyecto.presupuestoVenta,
-                                a.proyecto.monedaPresupuesto,
-                              )}{' '}
-                              ·
-                              base {fmtH(a.proyecto.horasPlaneadasBase)}h
-                            </span>
-                          )}
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className="supervision-cell">
-                    <SupervisionLine
-                      label="Ejecuta"
-                      person={a.responsable ?? null}
-                    />
-                    <SupervisionLine
-                      label="Supervisor 1.º"
-                      person={a.supervisorVista ?? null}
-                    />
-                    {a.supervisorBVista ? (
-                      <SupervisionLine
-                        label="Supervisor 2.º"
-                        person={a.supervisorBVista}
-                      />
-                    ) : null}
-                  </td>
-                  <td>
-                    <StatusBadge estado={a.estado} />
-                  </td>
-                  <td>{a.inicioPlaneado}</td>
-                  <td className="muted small">
-                    {a.revisionDesde ?? '—'} → {a.revisionHasta ?? '—'}
-                  </td>
-                  <td className="hours-cell">
-                    <span className="hours-plan">{fmtH(a.duracionEstimadaHoras)}h</span>
-                    <span className="hours-sep"> / </span>
-                    <span className="hours-reg">{fmtH(a.horasRegistradas)}h</span>
-                  </td>
-                  <td className="actions-cell">
-                    {rol === 'RESPONSABLE' && a.idResponsable === user?.id && (
-                      <div className="actions-inline">
-                        <button
-                          type="button"
-                          className="btn-compact"
-                          title="Iniciar temporizador"
-                          onClick={() => startT.mutate(a.id)}
-                        >
-                          ▶
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-compact"
-                          title="Detener temporizador"
-                          onClick={() => stopT.mutate(a.id)}
-                        >
-                          ■
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-compact accent"
-                          title="Registrar horas manualmente"
-                          onClick={() => {
-                            setTimeModal(a.id);
-                            setDiaTrabajo(new Date().toISOString().slice(0, 10));
-                            setHorasManual(1);
-                          }}
-                        >
-                          Horas
-                        </button>
-                      </div>
-                    )}
-                    {((rol === 'RESPONSABLE' && a.idResponsable === user?.id) ||
-                      rol === 'SUPERVISOR' ||
-                      rol === 'DIRECCION' ||
-                      rol === 'SUPERADMIN') && (
+            <motion.div
+              className="modal modal-actividad-nueva"
+              initial={{ opacity: 0, scale: 0.88 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{
+                type: 'spring',
+                stiffness: 420,
+                damping: 24,
+                mass: 0.85,
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2 id="actividad-modal-title">Nueva actividad</h2>
+              <form onSubmit={onSubmit}>
+                <div className="act-modal-grid">
+                  <div className="act-modal-col">
+                    <label>
+                      Empresa
                       <select
-                        className="select-inline"
-                        value={a.estado}
-                        onChange={(e) =>
-                          patchEstado.mutate({ id: a.id, estado: e.target.value })
-                        }
+                        value={companyId}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setCompanyId(v);
+                          setIdProyectoCrear((prev) => {
+                            if (!v || !prev) return '';
+                            const p = allProjectsToolbar.find(
+                              (x) => x.id === prev,
+                            );
+                            return p?.idEmpresa === v ? prev : '';
+                          });
+                        }}
+                        required
                       >
-                        {opcionesEstado(rol).map((s) => (
-                          <option key={s} value={s}>
-                            {s}
+                        <option value="">Selecciona…</option>
+                        {companies.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.razonSocial}
                           </option>
                         ))}
                       </select>
-                    )}
-                    <div className="actions-inline danger-row">
-                      <button
-                        type="button"
-                        className="btn-text-danger"
-                        onClick={() => {
-                          if (
-                            confirm(
-                              '¿Dar de baja esta actividad? (no se elimina del sistema)',
-                            )
-                          ) {
-                            baja.mutate(a.id);
-                          }
-                        }}
+                    </label>
+                    <label>
+                      Proyecto (opcional)
+                      <select
+                        value={idProyectoCrear}
+                        onChange={(e) => setIdProyectoCrear(e.target.value)}
+                        disabled={!companyId}
                       >
-                        Baja
-                      </button>
-                      {isSuperadmin(rol) && (
-                        <button
-                          type="button"
-                          className="btn-text-danger strong"
-                          onClick={() => {
-                            if (
-                              confirm(
-                                '¿Eliminar permanentemente? Solo la cuenta de administración global puede hacerlo.',
-                              )
-                            ) {
-                              hardDelete.mutate(a.id);
-                            }
-                          }}
+                        <option value="">Sin proyecto</option>
+                        {projectsForCompany.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.nombreProyecto}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="act-modal-col">
+                    {(rol === 'SUPERVISOR' ||
+                      rol === 'DIRECCION' ||
+                      rol === 'SUPERADMIN') && (
+                      <label>
+                        Responsable
+                        <select
+                          value={idResponsable}
+                          onChange={(e) => setIdResponsable(e.target.value)}
+                          required
                         >
-                          Eliminar
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                          <option value="">Selecciona…</option>
+                          {responsableSelectOptions.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.nombre} {u.apellido}
+                              {u.emailLogin ? ` (${u.emailLogin})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <label>
+                      Título de la actividad
+                      <input
+                        value={titulo}
+                        onChange={(e) => setTitulo(e.target.value)}
+                        required
+                        placeholder="Ej. Recabar facturas"
+                      />
+                    </label>
+                  </div>
+                </div>
+                {rol === 'RESPONSABLE' && (
+                  <label className="act-modal-full">
+                    Supervisor que revisará (opcional)
+                    <select
+                      value={idSupervisorAsignador}
+                      onChange={(e) =>
+                        setIdSupervisorAsignador(e.target.value)
+                      }
+                    >
+                      <option value="">Sin asignar</option>
+                      {misSupervisores.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.nombre} {s.apellido}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <div className="act-modal-grid">
+                  <label>
+                    Inicio planeado
+                    <input
+                      type="date"
+                      value={inicio}
+                      onChange={(e) => setInicio(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Fecha límite (deadline)
+                    <input
+                      type="date"
+                      value={deadline}
+                      onChange={(e) => setDeadline(e.target.value)}
+                    />
+                  </label>
+                </div>
+                {(rol === 'DIRECCION' || rol === 'SUPERADMIN') ? (
+                  <div className="act-modal-grid">
+                    <label>
+                      Duración estimada (h)
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.25}
+                        value={durEst}
+                        onChange={(e) => setDurEst(Number(e.target.value))}
+                      />
+                    </label>
+                    {!idProyectoCrear ? (
+                      <label>
+                        Importe propio de la actividad (opcional)
+                        <input
+                          type="number"
+                          min={0}
+                          step={0.01}
+                          value={costo}
+                          onChange={(e) =>
+                            setCosto(
+                              e.target.value === ''
+                                ? ''
+                                : Number(e.target.value),
+                            )
+                          }
+                        />
+                      </label>
+                    ) : (
+                      <p className="muted small" style={{ alignSelf: 'end' }}>
+                        Proyecto vinculado: el presupuesto del proyecto no se
+                        copia a la actividad. Añade importe aquí solo si aplica
+                        una partida explícita.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <label className="act-modal-full">
+                    Duración estimada (h)
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.25}
+                      value={durEst}
+                      onChange={(e) => setDurEst(Number(e.target.value))}
+                    />
+                  </label>
+                )}
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => setModal(false)}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    disabled={create.isPending}
+                  >
+                    Guardar
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {loadingFullList || (liveLoading && liveItems.length === 0) ? (
+        <p className="act-dash-loading">Cargando actividades…</p>
+      ) : viewMode === 'board' ? (
+        <>
+          <ActividadesDashboard
+            aggregatedActivities={finalFilteredActivities}
+            activities={liveItems}
+            totalListado={liveTotal}
+            rol={rol}
+            userId={uid}
+            actMenuId={actMenuId}
+            setActMenuId={setActMenuId}
+            opcionesEstado={opcionesEstado}
+            estadoCatalog={estadoCatalogOptions}
+            onEstadoCatalogCreate={(opt) =>
+              createEstadoCatalogo.mutateAsync(opt).then(() => {})
+            }
+            onEstadoCatalogUpdate={(opt) =>
+              updateEstadoCatalogo.mutateAsync(opt).then(() => {})
+            }
+            onEstadoCatalogDelete={(codigo) =>
+              deleteEstadoCatalogo.mutateAsync(codigo).then(() => {})
+            }
+            patchEstado={patchEstado}
+            patchEquipo={{
+              mutate: patchEquipo.mutate,
+              isPending: patchEquipo.isPending,
+            }}
+            patchActivityFields={{
+              mutate: patchActivityFields.mutate,
+              isPending: patchActivityFields.isPending,
+            }}
+            responsableEquipoOptions={responsableSelectOptions}
+            misSupervisoresEquipo={misSupervisores}
+            startT={startT}
+            stopT={stopT}
+            setTimeModal={setTimeModal}
+            setDiaTrabajo={setDiaTrabajo}
+            setHorasManual={setHorasManual}
+            baja={baja}
+            hardDelete={hardDelete}
+            agruparPorProyecto={agruparPorProyecto}
+            onOpenCollaboration={(a) => setCollabActivity(a)}
+          />
+          {liveTotal > PAGE_SIZE && (
+            <nav className="act-pagination" aria-label="Paginación">
+              <button
+                type="button"
+                className="act-pagination__btn"
+                disabled={page <= 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+              >
+                Anterior
+              </button>
+              <span className="act-pagination__info">
+                Página {page + 1} de{' '}
+                {Math.max(1, Math.ceil(liveTotal / PAGE_SIZE))}
+              </span>
+              <button
+                type="button"
+                className="act-pagination__btn"
+                disabled={(page + 1) * PAGE_SIZE >= liveTotal}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Siguiente
+              </button>
+            </nav>
+          )}
+        </>
+      ) : (
+        <div className="act-table-view-shell">
+          {liveSyncing && (
+            <p className="act-live-strip" aria-live="polite">
+              Sincronizando tabla…
+            </p>
+          )}
+          <ActividadesTableTree
+            grouped={grouped}
+            rol={rol}
+            userId={uid}
+            treeExpanded={treeExpanded}
+            setTreeExpanded={setTreeExpanded}
+            actMenuId={actMenuId}
+            setActMenuId={setActMenuId}
+            opcionesEstado={opcionesEstado}
+            estadoCatalog={estadoCatalogOptions}
+            onEstadoCatalogCreate={(opt) =>
+              createEstadoCatalogo.mutateAsync(opt).then(() => {})
+            }
+            onEstadoCatalogUpdate={(opt) =>
+              updateEstadoCatalogo.mutateAsync(opt).then(() => {})
+            }
+            onEstadoCatalogDelete={(codigo) =>
+              deleteEstadoCatalogo.mutateAsync(codigo).then(() => {})
+            }
+            patchEstado={patchEstado}
+            patchEquipo={{
+              mutate: patchEquipo.mutate,
+              isPending: patchEquipo.isPending,
+            }}
+            patchActivityFields={{
+              mutate: patchActivityFields.mutate,
+              isPending: patchActivityFields.isPending,
+            }}
+            responsableEquipoOptions={responsableSelectOptions}
+            misSupervisoresEquipo={misSupervisores}
+            startT={startT}
+            stopT={stopT}
+            setTimeModal={setTimeModal}
+            setDiaTrabajo={setDiaTrabajo}
+            setHorasManual={setHorasManual}
+            baja={baja}
+            hardDelete={hardDelete}
+          />
+          {!liveLoading && liveItems.length === 0 && !liveError && (
+            <p className="act-dash-empty act-dash-empty--subtle">
+              Sin resultados para los filtros seleccionados.
+            </p>
+          )}
+          {liveTotal > PAGE_SIZE && (
+            <nav className="act-pagination" aria-label="Paginación">
+              <button
+                type="button"
+                className="act-pagination__btn"
+                disabled={page <= 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+              >
+                Anterior
+              </button>
+              <span className="act-pagination__info">
+                Página {page + 1} de{' '}
+                {Math.max(1, Math.ceil(liveTotal / PAGE_SIZE))}
+              </span>
+              <button
+                type="button"
+                className="act-pagination__btn"
+                disabled={(page + 1) * PAGE_SIZE >= liveTotal}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Siguiente
+              </button>
+            </nav>
+          )}
         </div>
       )}
 
       {rol === 'RESPONSABLE' && (
-        <section className="sub-block">
+        <section className="sub-block act-dash-sub-block">
           <h3>Plantillas / actividades de otros (copiar a tu lista)</h3>
           <label className="inline">
             Empresa
@@ -891,6 +1487,13 @@ export function ActividadesPage() {
           )}
         </section>
       )}
+
+      <ActivityCollaborationDrawer
+        open={!!collabActivity}
+        activity={collabActivity}
+        rol={rol}
+        onClose={() => setCollabActivity(null)}
+      />
     </div>
   );
 }

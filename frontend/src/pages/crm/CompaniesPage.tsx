@@ -1,11 +1,16 @@
 import { motion } from 'motion/react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiFetch, type Company } from '../../lib/api';
-import { MONEDAS_COTIZACION } from '../../lib/currency';
+import { apiFetch, type Company, type Project } from '../../lib/api';
+import { MONEDAS_COTIZACION, formatCurrencyAmount } from '../../lib/currency';
 import { useAuth } from '../../context/AuthContext';
 import type { UserRole } from '../../lib/roles';
+import { canSeeCosts } from '../../lib/roles';
+
+const EASE = [0.4, 0, 0.2, 1] as const;
+
+type SortKey = 'nombre' | 'proyectos';
 
 export function CompaniesPage() {
   const qc = useQueryClient();
@@ -14,12 +19,37 @@ export function CompaniesPage() {
   const rol = user?.rol as UserRole | undefined;
   const esResponsable = rol === 'RESPONSABLE';
   const puedeAltaCliente = rol === 'DIRECCION' || rol === 'SUPERADMIN';
+  const verMontos = canSeeCosts(rol);
 
   const { data: companies = [], isLoading } = useQuery({
     queryKey: ['companies', uid],
     queryFn: () => apiFetch<Company[]>('/companies'),
     enabled: !!uid,
     staleTime: 60_000,
+  });
+
+  const { data: allProjects = [] } = useQuery({
+    queryKey: ['projects', 'all-for-crm-list', uid],
+    queryFn: () => apiFetch<Project[]>('/projects'),
+    enabled: !!uid && companies.length > 0,
+    staleTime: 60_000,
+  });
+
+  const { data: contactCountMap = {} } = useQuery({
+    queryKey: ['contact-counts', companies.map((c) => c.id).join('|')],
+    queryFn: async () => {
+      const entries = await Promise.all(
+        companies.map(async (c) => {
+          const list = await apiFetch<unknown[]>(
+            `/companies/${c.id}/contacts`,
+          );
+          return [c.id, list.length] as const;
+        }),
+      );
+      return Object.fromEntries(entries) as Record<string, number>;
+    },
+    enabled: !!uid && companies.length > 0 && companies.length <= 80,
+    staleTime: 45_000,
   });
 
   const [razonSocial, setRazon] = useState('');
@@ -31,6 +61,103 @@ export function CompaniesPage() {
     number | ''
   >('');
   const [servicioInicialMoneda, setServicioInicialMoneda] = useState('MXN');
+
+  const [q, setQ] = useState('');
+  const [estadoF, setEstadoF] = useState<'todos' | 'activo' | 'inactivo'>(
+    'todos',
+  );
+  const [proyectosF, setProyectosF] = useState<'todos' | 'con' | 'sin'>('todos');
+  const [contactosF, setContactosF] = useState<'todos' | 'con' | 'sin'>('todos');
+  const [sort, setSort] = useState<SortKey>('nombre');
+
+  const byCompanyProjects = useMemo(() => {
+    const m = new Map<string, Project[]>();
+    for (const p of allProjects) {
+      const arr = m.get(p.idEmpresa) ?? [];
+      arr.push(p);
+      m.set(p.idEmpresa, arr);
+    }
+    return m;
+  }, [allProjects]);
+
+  const kpis = useMemo(() => {
+    const total = companies.length;
+    const activas = companies.filter((c) => c.estatusCliente === 'ACTIVO').length;
+    const conProyectos = companies.filter(
+      (c) => (byCompanyProjects.get(c.id)?.length ?? 0) > 0,
+    ).length;
+    let sinContactos = 0;
+    if (Object.keys(contactCountMap).length > 0) {
+      for (const c of companies) {
+        if ((contactCountMap[c.id] ?? 0) === 0) sinContactos += 1;
+      }
+    }
+    const ids = new Set(companies.map((c) => c.id));
+    let pipeline = 0;
+    for (const p of allProjects) {
+      if (ids.has(p.idEmpresa)) {
+        pipeline += parseFloat(p.presupuestoVenta) || 0;
+      }
+    }
+    return { total, activas, conProyectos, sinContactos, pipeline };
+  }, [companies, byCompanyProjects, contactCountMap, allProjects]);
+
+  const filtered = useMemo(() => {
+    const ql = q.trim().toLowerCase();
+    let rows = companies.filter((c) => {
+      if (estadoF === 'activo' && c.estatusCliente !== 'ACTIVO') return false;
+      if (estadoF === 'inactivo' && c.estatusCliente !== 'INACTIVO') {
+        return false;
+      }
+      const nProj = byCompanyProjects.get(c.id)?.length ?? 0;
+      if (proyectosF === 'con' && nProj === 0) return false;
+      if (proyectosF === 'sin' && nProj > 0) return false;
+      const nCont = contactCountMap[c.id];
+      if (contactosF === 'con' && (nCont === undefined || nCont === 0)) {
+        return false;
+      }
+      if (contactosF === 'sin') {
+        if (nCont === undefined) return false;
+        if (nCont > 0) return false;
+      }
+      if (!ql) return true;
+      const razon = (c.razonSocial ?? '').toLowerCase();
+      const rfcV = (c.rfcIdentificacionFiscal ?? '').toLowerCase();
+      const nom = (c.nombreComercial ?? '').toLowerCase();
+      return (
+        razon.includes(ql) || rfcV.includes(ql) || nom.includes(ql)
+      );
+    });
+    if (sort === 'nombre') {
+      rows = [...rows].sort((a, b) =>
+        a.razonSocial.localeCompare(b.razonSocial, 'es', {
+          sensitivity: 'base',
+        }),
+      );
+    } else {
+      rows = [...rows].sort(
+        (a, b) =>
+          (byCompanyProjects.get(b.id)?.length ?? 0) -
+          (byCompanyProjects.get(a.id)?.length ?? 0),
+      );
+    }
+    return rows;
+  }, [
+    companies,
+    q,
+    estadoF,
+    proyectosF,
+    contactosF,
+    sort,
+    byCompanyProjects,
+    contactCountMap,
+  ]);
+
+  const activeFilters =
+    (q.trim() ? 1 : 0) +
+    (estadoF !== 'todos' ? 1 : 0) +
+    (proyectosF !== 'todos' ? 1 : 0) +
+    (contactosF !== 'todos' ? 1 : 0);
 
   const createCompany = useMutation({
     mutationFn: () => {
@@ -80,161 +207,492 @@ export function CompaniesPage() {
     createCompany.mutate();
   }
 
+  const inputClass =
+    'mt-1.5 w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20';
+
   return (
-    <div className="page">
-      <h1>Empresas (CRM)</h1>
-      <p className="muted">
-        Maestro de clientes corporativos.
-        {esResponsable && (
-          <>
-            {' '}
-            Solo ves los clientes en los que figuras como responsable asignado.
-          </>
-        )}
-      </p>
+    <motion.div
+      className="page mx-auto max-w-[1200px] px-4 pb-16"
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: EASE }}
+    >
+      <header className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-white via-slate-50/80 to-teal-50/40 px-5 py-7 shadow-[0_1px_0_rgba(15,23,42,0.06),0_16px_48px_-20px_rgba(15,23,42,0.15)] sm:px-8">
+        <div
+          className="pointer-events-none absolute -right-20 -top-28 h-56 w-56 rounded-full bg-teal-400/10 blur-3xl"
+          aria-hidden
+        />
+        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
+          <div>
+            <p className="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-teal-800/85">
+              CRM · Cartera
+            </p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-[1.75rem]">
+              Empresas (CRM)
+            </h1>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-600">
+              Maestro de clientes corporativos.
+              {esResponsable && (
+                <span className="block pt-1 text-slate-500">
+                  Solo ves los clientes en los que figuras como responsable
+                  asignado.
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+
+        <motion.div
+          className="relative mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
+          initial="hidden"
+          animate="show"
+          variants={{
+            hidden: {},
+            show: {
+              transition: { staggerChildren: 0.05, delayChildren: 0.06 },
+            },
+          }}
+        >
+          {(
+            [
+              {
+                k: 't',
+                label: 'Total',
+                value: kpis.total,
+                hint: 'Registros visibles',
+                tone: 'slate' as const,
+              },
+              {
+                k: 'a',
+                label: 'Activas',
+                value: kpis.activas,
+                hint: 'Estado operativo',
+                tone: 'emerald' as const,
+              },
+              {
+                k: 'p',
+                label: 'Con proyectos',
+                value: kpis.conProyectos,
+                hint: 'Al menos un proyecto',
+                tone: 'violet' as const,
+              },
+              {
+                k: 's',
+                label: 'Sin contactos',
+                value:
+                  Object.keys(contactCountMap).length > 0
+                    ? kpis.sinContactos
+                    : '—',
+                hint:
+                  Object.keys(contactCountMap).length > 0
+                    ? 'Sin personas de contacto'
+                    : 'Cargando o muchas empresas',
+                tone: 'amber' as const,
+              },
+              {
+                k: 'pipe',
+                label: verMontos ? 'Pipeline cotizado' : 'Pipeline',
+                value: verMontos
+                  ? formatCurrencyAmount(String(kpis.pipeline), 'MXN')
+                  : '—',
+                hint: verMontos
+                  ? 'Σ presupuestos de proyectos'
+                  : 'Visible para dirección',
+                tone: 'teal' as const,
+              },
+            ] as const
+          ).map((item) => (
+            <motion.div
+              key={item.k}
+              variants={{
+                hidden: { opacity: 0, y: 12 },
+                show: { opacity: 1, y: 0 },
+              }}
+              transition={{ duration: 0.32, ease: EASE }}
+              className={`rounded-xl border px-3 py-3 shadow-sm ${
+                item.tone === 'emerald'
+                  ? 'border-emerald-200/80 bg-emerald-50/50'
+                  : item.tone === 'violet'
+                    ? 'border-violet-200/70 bg-violet-50/40'
+                    : item.tone === 'amber'
+                      ? 'border-amber-200/80 bg-amber-50/40'
+                      : item.tone === 'teal'
+                        ? 'border-teal-200/80 bg-teal-50/35'
+                        : 'border-slate-200/80 bg-white/85'
+              }`}
+            >
+              <p className="text-[0.62rem] font-semibold uppercase tracking-wider text-slate-500">
+                {item.label}
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 sm:text-2xl">
+                {item.value}
+              </p>
+              <p className="mt-0.5 text-[0.68rem] leading-snug text-slate-500">
+                {item.hint}
+              </p>
+            </motion.div>
+          ))}
+        </motion.div>
+      </header>
 
       {puedeAltaCliente && (
         <motion.form
-          className="company-create-form"
           onSubmit={onSubmitAlta}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
+          className="mt-8 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.2)] sm:p-7"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.08, duration: 0.35, ease: EASE }}
         >
-          <fieldset className="form-fieldset">
-            <legend>Alta de cliente</legend>
-            <div className="form-row">
-              <label>
-                Razón social
-                <input
-                  value={razonSocial}
-                  onChange={(e) => setRazon(e.target.value)}
-                  required
-                  placeholder="Nombre legal del cliente"
-                />
-              </label>
-              <label>
-                RFC (opcional)
-                <input
-                  value={rfc}
-                  onChange={(e) => setRfc(e.target.value)}
-                  placeholder="RFC"
-                />
-              </label>
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-5">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">
+                Alta de cliente
+              </h2>
+              <p className="mt-1 max-w-2xl text-sm text-slate-500">
+                Datos fiscales y comerciales mínimos. Opcionalmente genera un
+                primer proyecto al crear la ficha.
+              </p>
             </div>
-          </fieldset>
-
-          <fieldset className="form-fieldset">
-            <legend>Servicio inicial (opcional)</legend>
-            <p className="muted small form-hint">
-              Si indicas un servicio al crear el cliente, completa también las
-              fechas. La cotización es el importe presupuestado (MXN).
-            </p>
-            <div className="form-row">
-              <label className="span-2">
-                Nombre del servicio
-                <input
-                  value={servicioInicialNombre}
-                  onChange={(e) => setServicioInicialNombre(e.target.value)}
-                  placeholder="Ej. Auditoría EF 2025"
-                />
-              </label>
-            </div>
-            <div className="form-row form-row-3">
-              <label>
-                Inicio
-                <input
-                  type="date"
-                  value={servicioInicialInicio}
-                  onChange={(e) => setServicioInicialInicio(e.target.value)}
-                  required={!!servicioInicialNombre.trim()}
-                />
-              </label>
-              <label>
-                Entrega prevista
-                <input
-                  type="date"
-                  value={servicioInicialEntrega}
-                  onChange={(e) => setServicioInicialEntrega(e.target.value)}
-                  required={!!servicioInicialNombre.trim()}
-                />
-              </label>
-              <label>
-                Importe cotizado
-                <input
-                  type="number"
-                  min={0}
-                  step={0.01}
-                  value={servicioInicialCotizacion}
-                  onChange={(e) =>
-                    setServicioInicialCotizacion(
-                      e.target.value === '' ? '' : Number(e.target.value),
-                    )
-                  }
-                  placeholder="0"
-                />
-              </label>
-            </div>
-            <div className="form-row">
-              <label>
-                Moneda de la cotización
-                <select
-                  value={servicioInicialMoneda}
-                  onChange={(e) => setServicioInicialMoneda(e.target.value)}
-                >
-                  {MONEDAS_COTIZACION.map((m) => (
-                    <option key={m.code} value={m.code}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </fieldset>
-
-          <div className="form-actions">
-            <button
+            <motion.button
               type="submit"
-              className="btn-primary"
+              className="inline-flex min-h-[2.5rem] items-center justify-center rounded-xl bg-gradient-to-r from-teal-600 to-teal-500 px-5 text-sm font-semibold text-white shadow-md shadow-teal-600/25 disabled:opacity-60"
               disabled={createCompany.isPending}
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.98 }}
             >
-              {createCompany.isPending ? 'Guardando…' : 'Alta cliente'}
-            </button>
+              {createCompany.isPending ? 'Guardando…' : 'Crear empresa'}
+            </motion.button>
+          </div>
+
+          <div className="mt-6 grid gap-8 lg:grid-cols-2">
+            <div className="rounded-xl border border-slate-100 bg-slate-50/40 p-4 sm:p-5">
+              <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">
+                Datos de la empresa
+              </h3>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <label className="sm:col-span-2">
+                  <span className="text-xs font-semibold text-slate-700">
+                    Razón social <span className="text-rose-600">*</span>
+                  </span>
+                  <input
+                    className={inputClass}
+                    value={razonSocial}
+                    onChange={(e) => setRazon(e.target.value)}
+                    required
+                    placeholder="Nombre legal del cliente"
+                  />
+                </label>
+                <label className="sm:col-span-2">
+                  <span className="text-xs font-semibold text-slate-700">
+                    RFC (opcional)
+                  </span>
+                  <input
+                    className={inputClass}
+                    value={rfc}
+                    onChange={(e) => setRfc(e.target.value)}
+                    placeholder="Ej. ABC123456XYZ"
+                  />
+                  <span className="mt-1 block text-[0.7rem] text-slate-400">
+                    Usado en facturación y reportes.
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-dashed border-teal-200/80 bg-gradient-to-b from-teal-50/30 to-white p-4 sm:p-5">
+              <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-teal-900/80">
+                Servicio inicial (opcional)
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                Si defines un servicio, se crea un proyecto vinculado con fechas
+                y cotización. Completa fechas e importe para mantener coherencia
+                comercial.
+              </p>
+              <div className="mt-4 space-y-4">
+                <label>
+                  <span className="text-xs font-semibold text-slate-700">
+                    Nombre del servicio / proyecto
+                  </span>
+                  <input
+                    className={inputClass}
+                    value={servicioInicialNombre}
+                    onChange={(e) => setServicioInicialNombre(e.target.value)}
+                    placeholder="Ej. Auditoría EF 2025"
+                  />
+                </label>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <label>
+                    <span className="text-xs font-semibold text-slate-700">
+                      Inicio
+                    </span>
+                    <input
+                      type="date"
+                      className={inputClass}
+                      value={servicioInicialInicio}
+                      onChange={(e) =>
+                        setServicioInicialInicio(e.target.value)
+                      }
+                      required={!!servicioInicialNombre.trim()}
+                    />
+                  </label>
+                  <label>
+                    <span className="text-xs font-semibold text-slate-700">
+                      Entrega prevista
+                    </span>
+                    <input
+                      type="date"
+                      className={inputClass}
+                      value={servicioInicialEntrega}
+                      onChange={(e) =>
+                        setServicioInicialEntrega(e.target.value)
+                      }
+                      required={!!servicioInicialNombre.trim()}
+                    />
+                  </label>
+                  <label>
+                    <span className="text-xs font-semibold text-slate-700">
+                      Importe cotizado
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.01}
+                      className={inputClass}
+                      value={servicioInicialCotizacion}
+                      onChange={(e) =>
+                        setServicioInicialCotizacion(
+                          e.target.value === '' ? '' : Number(e.target.value),
+                        )
+                      }
+                      placeholder="0.00"
+                    />
+                  </label>
+                </div>
+                <label className="block max-w-xs">
+                  <span className="text-xs font-semibold text-slate-700">
+                    Moneda de la cotización
+                  </span>
+                  <select
+                    className={`${inputClass} cursor-pointer appearance-none bg-[length:1rem] bg-[right_0.75rem_center] bg-no-repeat pr-10`}
+                    style={{
+                      backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2364748b'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E")`,
+                    }}
+                    value={servicioInicialMoneda}
+                    onChange={(e) => setServicioInicialMoneda(e.target.value)}
+                  >
+                    {MONEDAS_COTIZACION.map((m) => (
+                      <option key={m.code} value={m.code}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </div>
           </div>
         </motion.form>
       )}
 
       {puedeAltaCliente && createCompany.isError && (
-        <p className="error">{(createCompany.error as Error).message}</p>
+        <p className="mt-4 text-sm text-rose-600">
+          {(createCompany.error as Error).message}
+        </p>
       )}
 
-      {isLoading ? (
-        <p className="muted">Cargando…</p>
-      ) : (
-        <ul className="list">
-          {companies.length === 0 && (
-            <li className="muted">
-              {esResponsable
-                ? 'No tienes clientes asignados.'
-                : 'No hay empresas registradas.'}
-            </li>
-          )}
-          {companies.map((c, i) => (
-            <motion.li
-              key={c.id}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.04 }}
+      <div className="mt-8 rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-inner shadow-slate-900/5 sm:p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-slate-500">
+            Búsqueda y filtros
+          </span>
+          {activeFilters > 0 && (
+            <motion.span
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="rounded-full bg-teal-600 px-2.5 py-0.5 text-[0.65rem] font-bold text-white"
             >
-              <Link to={`/crm/empresas/${c.id}`}>
-                <strong>{c.razonSocial}</strong>
-                <span className="muted">
-                  {c.rfcIdentificacionFiscal ?? '—'} · {c.estatusCliente}
-                </span>
-              </Link>
-            </motion.li>
+              {activeFilters} activo{activeFilters > 1 ? 's' : ''}
+            </motion.span>
+          )}
+        </div>
+        <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
+          <div className="min-w-0 flex-1">
+            <label className="sr-only" htmlFor="crm-co-search">
+              Buscar
+            </label>
+            <div className="relative">
+              <span
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base opacity-45"
+                aria-hidden
+              >
+                🔍
+              </span>
+              <input
+                id="crm-co-search"
+                className="h-11 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 pl-10 pr-3 text-sm outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20"
+                placeholder="Razón social, RFC o nombre comercial…"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </div>
+          </div>
+          <select
+            className="h-11 min-w-[9rem] rounded-xl border border-slate-200/90 bg-white px-3 text-sm font-medium text-slate-800"
+            value={estadoF}
+            onChange={(e) =>
+              setEstadoF(e.target.value as typeof estadoF)
+            }
+          >
+            <option value="todos">Estado: todos</option>
+            <option value="activo">Solo activas</option>
+            <option value="inactivo">Solo inactivas</option>
+          </select>
+          <select
+            className="h-11 min-w-[10rem] rounded-xl border border-slate-200/90 bg-white px-3 text-sm font-medium text-slate-800"
+            value={proyectosF}
+            onChange={(e) =>
+              setProyectosF(e.target.value as typeof proyectosF)
+            }
+          >
+            <option value="todos">Proyectos: todos</option>
+            <option value="con">Con proyectos</option>
+            <option value="sin">Sin proyectos</option>
+          </select>
+          <select
+            className="h-11 min-w-[10rem] rounded-xl border border-slate-200/90 bg-white px-3 text-sm font-medium text-slate-800 disabled:opacity-50"
+            value={contactosF}
+            onChange={(e) =>
+              setContactosF(e.target.value as typeof contactosF)
+            }
+            disabled={Object.keys(contactCountMap).length === 0}
+            title={
+              Object.keys(contactCountMap).length === 0
+                ? 'Conteos de contactos no disponibles (lista grande o cargando)'
+                : undefined
+            }
+          >
+            <option value="todos">Contactos: todos</option>
+            <option value="con">Con contactos</option>
+            <option value="sin">Sin contactos</option>
+          </select>
+          <select
+            className="h-11 min-w-[11rem] rounded-xl border border-slate-200/90 bg-white px-3 text-sm font-medium text-slate-800"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as SortKey)}
+          >
+            <option value="nombre">Orden: A → Z</option>
+            <option value="proyectos">Orden: más proyectos</option>
+          </select>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <div className="mt-8 space-y-3">
+          {[0, 1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-16 animate-pulse rounded-xl bg-slate-100"
+            />
           ))}
-        </ul>
+        </div>
+      ) : (
+        <div className="mt-8 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_18px_50px_-24px_rgba(15,23,42,0.2)]">
+          {filtered.length === 0 ? (
+            <div className="px-6 py-16 text-center">
+              <p className="text-sm font-medium text-slate-600">
+                {companies.length === 0
+                  ? esResponsable
+                    ? 'No tienes clientes asignados.'
+                    : 'No hay empresas registradas.'
+                  : 'Ningún resultado con los filtros actuales.'}
+              </p>
+              <p className="mt-2 text-xs text-slate-400">
+                Ajusta la búsqueda o limpia filtros para ver más filas.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[880px] border-collapse text-left text-sm">
+                <thead className="sticky top-0 z-[1] bg-slate-50/95 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-slate-500 shadow-[0_1px_0_rgba(15,23,42,0.06)] backdrop-blur-sm">
+                  <tr>
+                    <th className="px-4 py-3.5">Empresa</th>
+                    <th className="px-4 py-3.5">RFC</th>
+                    <th className="px-4 py-3.5">Estado</th>
+                    <th className="px-4 py-3.5">Moneda</th>
+                    <th className="px-4 py-3.5">Pago</th>
+                    <th className="px-4 py-3.5 text-center">Contactos</th>
+                    <th className="px-4 py-3.5 text-center">Proyectos</th>
+                    <th className="px-4 py-3.5 text-right"> </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((c, i) => {
+                    const nP = byCompanyProjects.get(c.id)?.length ?? 0;
+                    const nC = contactCountMap[c.id];
+                    const activa = c.estatusCliente === 'ACTIVO';
+                    return (
+                      <motion.tr
+                        key={c.id}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: i * 0.02, duration: 0.25, ease: EASE }}
+                        whileHover={{ backgroundColor: 'rgb(248 250 252)' }}
+                        className="border-b border-slate-100/90"
+                      >
+                        <td className="px-4 py-3.5 align-top">
+                          <div className="font-semibold text-slate-900">
+                            {c.razonSocial}
+                          </div>
+                          {c.nombreComercial && (
+                            <div className="mt-0.5 text-xs text-slate-500">
+                              {c.nombreComercial}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 align-top font-mono text-xs text-slate-600">
+                          {c.rfcIdentificacionFiscal ?? '—'}
+                        </td>
+                        <td className="px-4 py-3.5 align-top">
+                          <span
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[0.7rem] font-semibold ${
+                              activa
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                : 'border-slate-200 bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {activa ? 'Activo' : 'Inactivo'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 align-top text-slate-700">
+                          {c.monedaBase}
+                        </td>
+                        <td className="px-4 py-3.5 align-top text-slate-600">
+                          {c.condicionesPagoDias} días
+                        </td>
+                        <td className="px-4 py-3.5 text-center align-top font-mono text-xs">
+                          {nC !== undefined ? nC : '—'}
+                        </td>
+                        <td className="px-4 py-3.5 text-center align-top">
+                          <span className="inline-flex min-w-[1.75rem] justify-center rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-800">
+                            {nP}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 text-right align-top">
+                          <Link
+                            to={`/crm/empresas/${c.id}`}
+                            className="inline-flex rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-teal-700 shadow-sm transition hover:border-teal-300 hover:bg-teal-50"
+                          >
+                            Ver ficha
+                          </Link>
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       )}
-    </div>
+    </motion.div>
   );
 }

@@ -1,5 +1,6 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NotificationBell } from '../components/notifications/NotificationBell';
 import { RoleBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { navForRole } from '../lib/roles';
@@ -9,8 +10,14 @@ export function Layout() {
   const location = useLocation();
   const items = navForRole(user?.rol);
 
+  const dashboardDark = location.pathname.startsWith('/actividades');
+
   return (
-    <div className="app-layout light">
+    <div
+      className={
+        dashboardDark ? 'app-layout app-layout--dashboard-dark' : 'app-layout light'
+      }
+    >
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark">◇</span>
@@ -21,7 +28,17 @@ export function Layout() {
         </div>
         <nav>
           {items.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.to === '/'}>
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/'}
+              className={({ isActive }) => {
+                const usuariosNested =
+                  item.to === '/admin/usuarios' &&
+                  location.pathname.startsWith('/admin/usuarios');
+                return isActive || usuariosNested ? 'active' : undefined;
+              }}
+            >
               {item.label}
             </NavLink>
           ))}
@@ -39,18 +56,22 @@ export function Layout() {
         </div>
       </aside>
       <main className="main">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={location.pathname}
-            className="page-wrap"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.2 }}
-          >
-            <Outlet />
-          </motion.div>
-        </AnimatePresence>
+        <div className="crm-layout-tools" aria-label="Herramientas">
+          <NotificationBell />
+        </div>
+        <motion.div
+          key={location.pathname}
+          className={
+            location.pathname.startsWith('/actividades')
+              ? 'page-wrap page-wrap--dashboard'
+              : 'page-wrap'
+          }
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
+        >
+          <Outlet />
+        </motion.div>
       </main>
     </div>
   );

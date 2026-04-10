@@ -27,15 +27,17 @@ export function navForRole(rol: UserRole | undefined) {
   const base = [
     { to: '/', label: 'Inicio' },
     { to: '/actividades', label: 'Actividades' },
+    { to: '/analitica', label: 'Analítica' },
     { to: '/crm/empresas', label: 'Empresas' },
   ];
-  const admin =
-    rol === 'SUPERADMIN' || rol === 'DIRECCION'
-      ? [{ to: '/admin/equipo', label: 'Equipo supervisor' }]
-      : [];
+  const admin: { to: string; label: string }[] = [];
   const users =
     rol === 'SUPERADMIN' || rol === 'DIRECCION'
-      ? [{ to: '/admin/usuarios', label: 'Usuarios y tarifas' }]
+      ? [{ to: '/admin/usuarios', label: 'Usuarios' }]
       : [];
-  return [...base, ...admin, ...users];
+  const operacion =
+    rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN'
+      ? [{ to: '/operacion/aprobaciones', label: 'Aprobaciones' }]
+      : [];
+  return [...base, ...operacion, ...admin, ...users];
 }
