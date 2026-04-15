@@ -10,7 +10,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { ActivityCollaborationDrawer } from '../../components/collaboration/ActivityCollaborationDrawer';
 import { OperationalHealthStrip } from '../../components/health/OperationalHealthStrip';
-import { type ColorBadgeOption } from '../../components/CreatableColorBadge';
+import {
+  type ColorBadgeOption,
+} from '../../components/CreatableColorBadge';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationsContext';
 import {
@@ -27,10 +29,12 @@ import { useActivitiesLive } from '../../hooks/useActivitiesLive';
 import { crmCapabilities } from '../../lib/crmCapabilities';
 import { buildCsv, downloadCsv } from '../../lib/exportCsv';
 import { canSeeCosts, type UserRole } from '../../lib/roles';
+import { ActividadesDashboard } from './ActividadesDashboard';
 import {
-  ActividadesDashboard,
-  ActividadesKpiRow,
-} from './ActividadesDashboard';
+  ActivitiesFilters,
+  ActivitiesKPIs,
+  ActivityTable,
+} from './activities-ui';
 import {
   getBaseFilteredActivities,
   getFinalFilteredActivities,
@@ -38,10 +42,7 @@ import {
   mergeDashboardKpis,
   type ActivityQueryLike,
 } from './activitiesDashboardSelectors';
-import {
-  ActividadesTableTree,
-  type ActividadGroup,
-} from './ActividadesTableTree';
+import { type ActividadGroup } from './ActividadesTableTree';
 
 const estadosBase: string[] = [
   'PENDIENTE',
@@ -819,174 +820,36 @@ export function ActividadesPage() {
         </button>
       </header>
 
-      <div className="act-toolbar-row act-toolbar-row--ops" role="search">
-        <input
-          type="search"
-          className="act-toolbar-input act-toolbar-input--search"
-          placeholder="Buscar por título o empresa…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          aria-label="Buscar actividades"
-        />
-        <select
-          className="act-toolbar-input"
-          value={empresaFilter}
-          onChange={(e) => setEmpresaFilterAndUrl(e.target.value)}
-          aria-label="Filtrar por empresa"
-        >
-          <option value="">Todas las empresas</option>
-          {companies.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.razonSocial}
-            </option>
-          ))}
-        </select>
-        <select
-          className="act-toolbar-input"
-          value={estadoFilter}
-          onChange={(e) => setEstadoFilter(e.target.value)}
-          aria-label="Filtrar por estado"
-        >
-          <option value="">Todos los estados</option>
-          {estadosBase.map((e) => (
-            <option key={e} value={e}>
-              {e}
-            </option>
-          ))}
-        </select>
-        <div
-          className="act-toolbar-proyecto-filter"
-          aria-label="Filtrar por proyecto"
-        >
-          <span className="act-chip-group-label">Proyecto</span>
-          <input
-            type="search"
-            className="act-toolbar-input act-toolbar-input--proyecto-q"
-            placeholder="Buscar proyecto…"
-            value={proyectoSearch}
-            onChange={(e) => setProyectoSearch(e.target.value)}
-            aria-label="Buscar en lista de proyectos"
-          />
-          <select
-            className="act-toolbar-input act-toolbar-input--proyecto"
-            value={proyectoFilter}
-            onChange={(e) => setProyectoFilter(e.target.value)}
-            aria-label="Proyecto"
-          >
-            <option value="">Todos los proyectos</option>
-            {projectOptionsFiltered.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nombreProyecto}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="act-toolbar-ops-chips" aria-label="Urgencia">
-          <span className="act-chip-group-label">Urgencia</span>
-          <button
-            type="button"
-            className={`act-chip-urgency${quickUrgency === 'atrasadas' ? ' act-chip-urgency--on' : ''}`}
-            onClick={() =>
-              setQuickUrgency((q) => (q === 'atrasadas' ? '' : 'atrasadas'))
-            }
-          >
-            Atrasadas{' '}
-            <span className="act-chip-urgency__n">{urgencyCounts.atrasadas}</span>
-          </button>
-          <button
-            type="button"
-            className={`act-chip-urgency${quickUrgency === 'criticas' ? ' act-chip-urgency--on' : ''}`}
-            onClick={() =>
-              setQuickUrgency((q) => (q === 'criticas' ? '' : 'criticas'))
-            }
-          >
-            Vence en 3 días{' '}
-            <span className="act-chip-urgency__n">{urgencyCounts.criticas}</span>
-          </button>
-          <button
-            type="button"
-            className={`act-chip-urgency act-chip-urgency--muted${venceFilter === 'pronto' ? ' act-chip-urgency--on' : ''}`}
-            onClick={() =>
-              setVenceFilter((prev) => (prev === 'pronto' ? '' : 'pronto'))
-            }
-          >
-            Vence en 14 días{' '}
-            <span className="act-chip-urgency__n">{urgencyCounts.vence14}</span>
-          </button>
-        </div>
-        <label className="act-sort-field">
-          <span className="act-sort-field__label">Ordenar por</span>
-          <select
-            className="act-sort-field__select"
-            value={sortBy}
-            onChange={(e) =>
-              setSortBy(e.target.value as ActivitiesSortField)
-            }
-            aria-label="Campo de orden"
-          >
-            <option value="vencimiento">Fecha de vencimiento</option>
-            <option value="inicio">Fecha de inicio</option>
-            <option value="prioridad">Prioridad (por fecha)</option>
-            <option value="estado">Estado</option>
-            <option value="cliente">Cliente</option>
-            <option value="proyecto">Proyecto</option>
-            <option value="horas_reg">Horas registradas</option>
-            <option value="plan">Horas planificadas</option>
-            <option value="eco_disp">Económico (cotizado)</option>
-          </select>
-        </label>
-        <label className="act-sort-field">
-          <span className="act-sort-field__label">Sentido</span>
-          <select
-            className="act-sort-field__select"
-            value={sortDir}
-            onChange={(e) =>
-              setSortDir(e.target.value as 'asc' | 'desc')
-            }
-            aria-label="Sentido del orden"
-          >
-            <option value="asc">Ascendente</option>
-            <option value="desc">Descendente</option>
-          </select>
-        </label>
-        <button
-          type="button"
-          className={`act-toolbar-group-toggle${agruparPorProyecto ? ' act-toolbar-group-toggle--on' : ''}`}
-          onClick={() => setAgruparPorProyecto((v) => !v)}
-          aria-pressed={agruparPorProyecto}
-          title="Agrupa las tarjetas del tablero por proyecto"
-        >
-          Agrupar por proyecto
-        </button>
-        <div
-          className="act-view-toggle"
-          role="group"
-          aria-label="Vista de listado"
-        >
-          <button
-            type="button"
-            className={viewMode === 'board' ? 'active' : undefined}
-            onClick={() => setViewMode('board')}
-          >
-            Tablero
-          </button>
-          <button
-            type="button"
-            className={viewMode === 'table' ? 'active' : undefined}
-            onClick={() => setViewMode('table')}
-          >
-            Tabla
-          </button>
-        </div>
-        <button
-          type="button"
-          className="act-toolbar-clear"
-          onClick={clearFilters}
-          disabled={!hasFiltersActive}
-        >
-          Limpiar filtros
-        </button>
-      </div>
+      <ActivitiesFilters
+        search={search}
+        onSearchChange={setSearch}
+        empresaFilter={empresaFilter}
+        onEmpresaFilterChange={setEmpresaFilterAndUrl}
+        companies={companies}
+        estadoFilter={estadoFilter}
+        onEstadoFilterChange={setEstadoFilter}
+        estadoOptions={estadosBase}
+        proyectoSearch={proyectoSearch}
+        onProyectoSearchChange={setProyectoSearch}
+        proyectoFilter={proyectoFilter}
+        onProyectoFilterChange={setProyectoFilter}
+        projectOptions={projectOptionsFiltered}
+        quickUrgency={quickUrgency}
+        onQuickUrgencyChange={setQuickUrgency}
+        urgencyCounts={urgencyCounts}
+        venceFilter={venceFilter}
+        onVenceFilterChange={setVenceFilter}
+        sortBy={sortBy}
+        onSortByChange={setSortBy}
+        sortDir={sortDir}
+        onSortDirChange={setSortDir}
+        agruparPorProyecto={agruparPorProyecto}
+        onAgruparPorProyectoToggle={() => setAgruparPorProyecto((v) => !v)}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        onClearFilters={clearFilters}
+        clearDisabled={!hasFiltersActive}
+      />
 
       <div className="act-toolbar-meta">
         <div className="act-toolbar-meta__main">
@@ -1042,7 +905,7 @@ export function ActividadesPage() {
       )}
 
       {!loadingFullList && (
-        <ActividadesKpiRow
+        <ActivitiesKPIs
           kpis={dashboardKpis}
           rol={rol}
           liveTransport={liveTransport}
@@ -1320,9 +1183,24 @@ export function ActividadesPage() {
       </AnimatePresence>
 
       {loadingFullList || (liveLoading && liveItems.length === 0) ? (
-        <p className="act-dash-loading">Cargando actividades…</p>
-      ) : viewMode === 'board' ? (
-        <>
+        <motion.p
+          className="act-dash-loading"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+        >
+          Cargando actividades…
+        </motion.p>
+      ) : (
+        <AnimatePresence mode="wait">
+          {viewMode === 'board' ? (
+        <motion.div
+          key="board"
+          layout
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.22 }}
+        >
           <ActividadesDashboard
             aggregatedActivities={finalFilteredActivities}
             activities={liveItems}
@@ -1333,13 +1211,13 @@ export function ActividadesPage() {
             setActMenuId={setActMenuId}
             opcionesEstado={opcionesEstado}
             estadoCatalog={estadoCatalogOptions}
-            onEstadoCatalogCreate={(opt) =>
+            onEstadoCatalogCreate={(opt: ColorBadgeOption) =>
               createEstadoCatalogo.mutateAsync(opt).then(() => {})
             }
-            onEstadoCatalogUpdate={(opt) =>
+            onEstadoCatalogUpdate={(opt: ColorBadgeOption) =>
               updateEstadoCatalogo.mutateAsync(opt).then(() => {})
             }
-            onEstadoCatalogDelete={(codigo) =>
+            onEstadoCatalogDelete={(codigo: string) =>
               deleteEstadoCatalogo.mutateAsync(codigo).then(() => {})
             }
             patchEstado={patchEstado}
@@ -1387,15 +1265,23 @@ export function ActividadesPage() {
               </button>
             </nav>
           )}
-        </>
-      ) : (
-        <div className="act-table-view-shell">
+        </motion.div>
+          ) : (
+        <motion.div
+          key="table"
+          layout
+          className="act-table-view-shell"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.22 }}
+        >
           {liveSyncing && (
             <p className="act-live-strip" aria-live="polite">
               Sincronizando tabla…
             </p>
           )}
-          <ActividadesTableTree
+          <ActivityTable
             grouped={grouped}
             rol={rol}
             userId={uid}
@@ -1405,13 +1291,13 @@ export function ActividadesPage() {
             setActMenuId={setActMenuId}
             opcionesEstado={opcionesEstado}
             estadoCatalog={estadoCatalogOptions}
-            onEstadoCatalogCreate={(opt) =>
+            onEstadoCatalogCreate={(opt: ColorBadgeOption) =>
               createEstadoCatalogo.mutateAsync(opt).then(() => {})
             }
-            onEstadoCatalogUpdate={(opt) =>
+            onEstadoCatalogUpdate={(opt: ColorBadgeOption) =>
               updateEstadoCatalogo.mutateAsync(opt).then(() => {})
             }
-            onEstadoCatalogDelete={(codigo) =>
+            onEstadoCatalogDelete={(codigo: string) =>
               deleteEstadoCatalogo.mutateAsync(codigo).then(() => {})
             }
             patchEstado={patchEstado}
@@ -1462,7 +1348,9 @@ export function ActividadesPage() {
               </button>
             </nav>
           )}
-        </div>
+        </motion.div>
+          )}
+        </AnimatePresence>
       )}
 
       {rol === 'RESPONSABLE' && (

@@ -3613,9 +3613,13 @@ select {
 }
 
 .act-table-view-shell .act-tree-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
   background: #1e293b;
   color: #94a3b8;
   border-bottom-color: rgba(148, 163, 184, 0.2);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.9);
 }
 
 .act-table-view-shell .act-tree-parent-row td {
@@ -3628,6 +3632,11 @@ select {
   color: #cbd5e1;
   border-bottom-color: rgba(148, 163, 184, 0.12);
   background: rgba(15, 23, 42, 0.4);
+}
+
+.act-table-view-shell .act-tree-sub-row td {
+  background: rgba(2, 6, 23, 0.55);
+  border-bottom-color: rgba(148, 163, 184, 0.1);
 }
 
 .act-table-view-shell .act-col-prj .act-proyecto-badge {

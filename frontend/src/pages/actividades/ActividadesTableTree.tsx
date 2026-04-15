@@ -1,5 +1,12 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { Fragment, useEffect, useRef, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { ActCronogramaColumn } from './ActCronogramaInline';
 import { ActEquipoColumn } from './ActEquipoInline';
 import { ActProyectoBadge } from '../../components/ActProyectoBadge';
@@ -8,6 +15,13 @@ import {
   type ColorBadgeOption,
 } from '../../components/CreatableColorBadge';
 import { StatusBadge } from '../../components/StatusBadge';
+import {
+  SubactivityList,
+} from './activities-ui/SubactivityList';
+import {
+  buildMockSubactivities,
+  summarizeSubactivities,
+} from './activities-ui/subactivityMock';
 import { userIsActivityResponsable } from '../../lib/actividadPermissions';
 import type { Actividad, ActividadPersona, PublicUser } from '../../lib/api';
 import { formatCurrencyAmount } from '../../lib/currency';
@@ -421,7 +435,7 @@ function ProjectHoursBar({
   );
 }
 
-type Props = {
+export type ActividadesTableTreeProps = {
   grouped: ActividadGroup[];
   rol: UserRole | undefined;
   userId: string | undefined;
@@ -461,6 +475,8 @@ type Props = {
   baja: { mutate: (id: string) => void };
   hardDelete: { mutate: (id: string) => void };
 };
+
+type Props = ActividadesTableTreeProps;
 
 function TaskActions({
   a,
@@ -691,35 +707,68 @@ function TaskRow({
       ? estadosSistemaValues
       : [...ESTADOS_SISTEMA_CODIGOS];
 
+  const [subsOpen, setSubsOpen] = useState(false);
+  const mockSubs = useMemo(() => buildMockSubactivities(a), [a]);
+  const rollup = useMemo(() => summarizeSubactivities(mockSubs), [mockSubs]);
+
   return (
-    <motion.tr
-      className="act-tree-child-row"
-      initial={{ opacity: 0, y: -6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -4 }}
-      transition={{ duration: 0.26, ease: [0.4, 0, 0.2, 1] }}
-    >
-      <td className="act-tree-chevron-cell" aria-hidden />
-      <td className="act-col-cli">
-        <span className="act-col-cli-text" title={a.empresa?.razonSocial ?? ''}>
-          {a.empresa?.razonSocial ?? '—'}
-        </span>
-      </td>
-      <td className="act-col-prj">
-        <ActProyectoBadge nombre={a.proyecto?.nombreProyecto} />
-      </td>
-      <td>
-        <div
-          className={indent ? 'act-tree-indent act-tree-indent--branch' : undefined}
-        >
-          <strong className="act-tree-task-title">{a.titulo}</strong>
-          {a.autoAsignada && (
-            <span className="pill tiny" style={{ marginLeft: 6 }}>
-              auto
-            </span>
-          )}
-        </div>
-      </td>
+    <Fragment key={a.id}>
+      <motion.tr
+        className="act-tree-child-row"
+        initial={{ opacity: 0, y: -6 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -4 }}
+        transition={{ duration: 0.26, ease: [0.4, 0, 0.2, 1] }}
+      >
+        <td className="act-tree-chevron-cell" aria-hidden />
+        <td className="act-col-cli">
+          <span className="act-col-cli-text" title={a.empresa?.razonSocial ?? ''}>
+            {a.empresa?.razonSocial ?? '—'}
+          </span>
+        </td>
+        <td className="act-col-prj">
+          <ActProyectoBadge nombre={a.proyecto?.nombreProyecto} />
+        </td>
+        <td>
+          <div
+            className={
+              indent ? 'act-tree-indent act-tree-indent--branch' : undefined
+            }
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-600/60 bg-slate-900/50 text-slate-300 transition hover:border-teal-500/40 hover:text-teal-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400/60"
+                aria-expanded={subsOpen}
+                aria-label={
+                  subsOpen
+                    ? 'Ocultar subactividades de la fila'
+                    : 'Mostrar subactividades de la fila'
+                }
+                onClick={() => setSubsOpen((v) => !v)}
+              >
+                <motion.span
+                  aria-hidden
+                  animate={{ rotate: subsOpen ? 90 : 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="inline-block text-sm leading-none"
+                >
+                  ›
+                </motion.span>
+              </button>
+              <strong className="act-tree-task-title">{a.titulo}</strong>
+              {a.autoAsignada && (
+                <span className="pill tiny" style={{ marginLeft: 6 }}>
+                  auto
+                </span>
+              )}
+              <span className="text-[10px] text-slate-500">
+                {rollup.total} sub · {rollup.completadas} ok · {rollup.atrasadas}{' '}
+                atras.
+              </span>
+            </div>
+          </div>
+        </td>
       <td className="act-col-area">
         {showCombo ? (
           <CreatableColorBadge
@@ -818,23 +867,42 @@ function TaskRow({
       <td>
         <ActEconomicoColumn a={a} rol={rol} />
       </td>
-      <td>
-        <TaskActions
-          a={a}
-          rol={rol}
-          userId={userId}
-          actMenuId={actMenuId}
-          setActMenuId={setActMenuId}
-          startT={startT}
-          stopT={stopT}
-          setTimeModal={setTimeModal}
-          setDiaTrabajo={setDiaTrabajo}
-          setHorasManual={setHorasManual}
-          baja={baja}
-          hardDelete={hardDelete}
-        />
-      </td>
-    </motion.tr>
+        <td>
+          <TaskActions
+            a={a}
+            rol={rol}
+            userId={userId}
+            actMenuId={actMenuId}
+            setActMenuId={setActMenuId}
+            startT={startT}
+            stopT={stopT}
+            setTimeModal={setTimeModal}
+            setDiaTrabajo={setDiaTrabajo}
+            setHorasManual={setHorasManual}
+            baja={baja}
+            hardDelete={hardDelete}
+          />
+        </td>
+      </motion.tr>
+      <AnimatePresence initial={false}>
+        {subsOpen && (
+          <motion.tr
+            key={`${a.id}-subs`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: [0.4, 0, 0.2, 1] }}
+            className="act-tree-sub-row"
+          >
+            <td colSpan={11} className="!p-0">
+              <div className="border-t border-slate-700/50 bg-slate-950/35 px-2 py-2">
+                <SubactivityList items={mockSubs} rollup={rollup} />
+              </div>
+            </td>
+          </motion.tr>
+        )}
+      </AnimatePresence>
+    </Fragment>
   );
 }
 
