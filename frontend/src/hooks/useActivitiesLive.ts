@@ -15,6 +15,7 @@ export type ActivitiesLivePayload = {
   q?: string;
   idEmpresa?: string;
   idProyecto?: string;
+  idActividadBaseProyecto?: string;
   estado?: string;
   urgencia?: 'atrasadas' | 'criticas';
   vence14?: boolean;

@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayUnique,
   IsDateString,
   IsNumber,
   IsOptional,
@@ -7,6 +8,7 @@ import {
   IsUUID,
   Matches,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 export class CreateProjectDto {
@@ -51,4 +53,22 @@ export class CreateProjectDto {
   @IsOptional()
   @IsString()
   estado?: string;
+
+  @IsOptional()
+  @IsUUID()
+  idSupervisorAsignado?: string;
+
+  @IsOptional()
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  selectedActivityCatalogIds?: string[];
+
+  @IsOptional()
+  @ValidateIf((x: CreateProjectDto) => !x.selectedActivityCatalogIds?.length)
+  @IsUUID()
+  activityTemplateId?: string;
+
+  @IsOptional()
+  @IsString()
+  saveActivityTemplateName?: string;
 }

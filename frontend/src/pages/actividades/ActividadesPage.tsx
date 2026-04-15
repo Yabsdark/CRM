@@ -7,7 +7,7 @@ import {
   useState,
 } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { ActivityCollaborationDrawer } from '../../components/collaboration/ActivityCollaborationDrawer';
 import { OperationalHealthStrip } from '../../components/health/OperationalHealthStrip';
 import {
@@ -23,7 +23,9 @@ import {
   type ActivityEstadoDef,
   type Company,
   type Project,
+  type ProjectBaseActivity,
   type PublicUser,
+  type ProjectBaseActivityBoard,
 } from '../../lib/api';
 import { useActivitiesLive } from '../../hooks/useActivitiesLive';
 import { crmCapabilities } from '../../lib/crmCapabilities';
@@ -32,9 +34,14 @@ import { canSeeCosts, type UserRole } from '../../lib/roles';
 import { ActividadesDashboard } from './ActividadesDashboard';
 import {
   ActivitiesFilters,
+  ActivitiesFlowView,
   ActivitiesKPIs,
   ActivityTable,
 } from './activities-ui';
+import {
+  buildFlowProjectSections,
+  expandActivitiesForFlowChart,
+} from './activitiesFlowChartModel';
 import {
   getBaseFilteredActivities,
   getFinalFilteredActivities,
@@ -67,6 +74,7 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function ActividadesPage() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const rol = user?.rol as UserRole | undefined;
   const qc = useQueryClient();
@@ -113,15 +121,20 @@ export function ActividadesPage() {
   /** Filtro de listado (barra superior). */
   const [proyectoFilter, setProyectoFilter] = useState('');
   const [proyectoSearch, setProyectoSearch] = useState('');
+  const [actividadBaseFilter, setActividadBaseFilter] = useState('');
   /** Proyecto al crear actividad (modal). */
   const [idProyectoCrear, setIdProyectoCrear] = useState('');
+  const [idActividadBaseProyectoCrear, setIdActividadBaseProyectoCrear] = useState('');
   const [agruparPorProyecto, setAgruparPorProyecto] = useState(false);
   const [timeModal, setTimeModal] = useState<string | null>(null);
   const [diaTrabajo, setDiaTrabajo] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
   const [horasManual, setHorasManual] = useState(1);
-  const [viewMode, setViewMode] = useState<'board' | 'table'>('board');
+  const [descripcionSubactividad, setDescripcionSubactividad] = useState('');
+  const [descripcionTrabajo, setDescripcionTrabajo] = useState('');
+  const [timeValidationError, setTimeValidationError] = useState('');
+  const [viewMode, setViewMode] = useState<'board' | 'table' | 'flow'>('board');
   const [sortBy, setSortBy] = useState<ActivitiesSortField>('vencimiento');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(0);
@@ -147,7 +160,20 @@ export function ActividadesPage() {
     quickUrgency,
     venceFilter,
     proyectoFilter,
+    actividadBaseFilter,
   ]);
+
+  useEffect(() => {
+    setActividadBaseFilter('');
+  }, [proyectoFilter]);
+
+  useEffect(() => {
+    if (!timeModal) {
+      setDescripcionSubactividad('');
+      setDescripcionTrabajo('');
+      setTimeValidationError('');
+    }
+  }, [timeModal]);
 
   /** Sincroniza `?empresa=<uuid>` con el filtro de empresa (p. ej. enlace desde CRM). */
   useEffect(() => {
@@ -235,6 +261,29 @@ export function ActividadesPage() {
     staleTime: 120_000,
   });
 
+  const { data: baseActivitiesForFilter = [] } = useQuery({
+    queryKey: ['projects-base-activities-filter', proyectoFilter, uid],
+    queryFn: () =>
+      apiFetch<ProjectBaseActivity[]>(
+        `/projects/${encodeURIComponent(proyectoFilter)}/base-activities`,
+      ),
+    enabled: !!proyectoFilter && !!uid,
+    staleTime: 60_000,
+  });
+
+  const canUseBaseActivities =
+    rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN';
+
+  const { data: baseBoardForCreate } = useQuery({
+    queryKey: ['project-base-board', idProyectoCrear, uid],
+    queryFn: () =>
+      apiFetch<ProjectBaseActivityBoard>(
+        `/projects/${encodeURIComponent(idProyectoCrear)}/base-activities/board`,
+      ),
+    enabled: !!idProyectoCrear && !!uid && canUseBaseActivities && modal,
+    staleTime: 20_000,
+  });
+
   const projectsForToolbar = useMemo(() => {
     let list = allProjectsToolbar;
     if (empresaFilter) {
@@ -319,6 +368,7 @@ export function ActividadesPage() {
       idEmpresa: empresaFilter || undefined,
       estado: estadoFilter || undefined,
       idProyecto: proyectoFilter || undefined,
+      idActividadBaseProyecto: actividadBaseFilter || undefined,
       urgencia:
         quickUrgency === 'atrasadas' || quickUrgency === 'criticas'
           ? quickUrgency
@@ -332,6 +382,7 @@ export function ActividadesPage() {
       debouncedSearch,
       empresaFilter,
       proyectoFilter,
+      actividadBaseFilter,
       estadoFilter,
       quickUrgency,
       venceFilter,
@@ -348,6 +399,10 @@ export function ActividadesPage() {
     error: liveError,
     refetch: refetchLive,
   } = useActivitiesLive(!!uid, queryPayload, liveTick);
+  const liveRootItems = useMemo(
+    () => liveItems.filter((a) => !a.idActividadPadre),
+    [liveItems],
+  );
 
   const baseFilteredActivities = useMemo(
     () =>
@@ -355,9 +410,17 @@ export function ActividadesPage() {
         q: debouncedSearch,
         idEmpresa: empresaFilter || undefined,
         idProyecto: proyectoFilter || undefined,
+        idActividadBaseProyecto: actividadBaseFilter || undefined,
         estado: estadoFilter || undefined,
       }),
-    [actsFull, debouncedSearch, empresaFilter, proyectoFilter, estadoFilter],
+    [
+      actsFull,
+      debouncedSearch,
+      empresaFilter,
+      proyectoFilter,
+      actividadBaseFilter,
+      estadoFilter,
+    ],
   );
 
   const urgencyCounts = useMemo(
@@ -370,6 +433,7 @@ export function ActividadesPage() {
       q: debouncedSearch,
       idEmpresa: empresaFilter || undefined,
       idProyecto: proyectoFilter || undefined,
+      idActividadBaseProyecto: actividadBaseFilter || undefined,
       estado: estadoFilter || undefined,
       urgencia:
         quickUrgency === 'atrasadas' || quickUrgency === 'criticas'
@@ -381,6 +445,7 @@ export function ActividadesPage() {
       debouncedSearch,
       empresaFilter,
       proyectoFilter,
+      actividadBaseFilter,
       estadoFilter,
       quickUrgency,
       venceFilter,
@@ -390,6 +455,15 @@ export function ActividadesPage() {
   const finalFilteredActivities = useMemo(
     () => getFinalFilteredActivities(actsFull, activityFilterQuery),
     [actsFull, activityFilterQuery],
+  );
+
+  const flowExpandedActivities = useMemo(
+    () => expandActivitiesForFlowChart(finalFilteredActivities, actsFull),
+    [finalFilteredActivities, actsFull],
+  );
+  const flowSections = useMemo(
+    () => buildFlowProjectSections(flowExpandedActivities),
+    [flowExpandedActivities],
   );
 
   const dashboardKpis = useMemo(
@@ -407,6 +481,7 @@ export function ActividadesPage() {
       q: debouncedSearch,
       idEmpresa: empresaFilter || undefined,
       idProyecto: proyectoFilter || undefined,
+      idActividadBaseProyecto: actividadBaseFilter || undefined,
       estado: estadoFilter || undefined,
       urgencia:
         quickUrgency === 'atrasadas' || quickUrgency === 'criticas'
@@ -419,6 +494,7 @@ export function ActividadesPage() {
     debouncedSearch,
     empresaFilter,
     proyectoFilter,
+    actividadBaseFilter,
     estadoFilter,
     quickUrgency,
     venceFilter,
@@ -470,7 +546,7 @@ export function ActividadesPage() {
   const grouped = useMemo(() => {
     const byProject = new Map<string, Actividad[]>();
     const orphans: Actividad[] = [];
-    for (const a of liveItems) {
+    for (const a of liveItems.filter((x) => !x.idActividadPadre)) {
       if (a.proyecto?.id) {
         const arr = byProject.get(a.proyecto.id) ?? [];
         arr.push(a);
@@ -517,6 +593,7 @@ export function ActividadesPage() {
     setQuickUrgency('');
     setVenceFilter('');
     setProyectoFilter('');
+    setActividadBaseFilter('');
     setProyectoSearch('');
     setPage(0);
     setSearchParams(
@@ -545,6 +622,9 @@ export function ActividadesPage() {
       if (idProyectoCrear) {
         body.idProyecto = idProyectoCrear;
       }
+      if (idActividadBaseProyectoCrear) {
+        body.idActividadBaseProyecto = idActividadBaseProyectoCrear;
+      }
       if (rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN') {
         body.idResponsable = idResponsable;
       }
@@ -571,6 +651,7 @@ export function ActividadesPage() {
       setTitulo('');
       setIdSupervisorAsignador('');
       setIdProyectoCrear('');
+      setIdActividadBaseProyectoCrear('');
       setDeadline('');
     },
   });
@@ -618,12 +699,22 @@ export function ActividadesPage() {
         body: JSON.stringify({
           fecha: diaTrabajo,
           horas: horasManual,
+          descripcionSubactividad: descripcionSubactividad.trim(),
+          descripcionTrabajo: descripcionTrabajo.trim(),
         }),
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qkActivities });
       bumpLive();
       setTimeModal(null);
+      setDescripcionSubactividad('');
+      setDescripcionTrabajo('');
+      setTimeValidationError('');
+    },
+    onError: (err: Error) => {
+      setTimeValidationError(
+        err.message || 'No se pudo guardar el registro de horas',
+      );
     },
   });
 
@@ -636,6 +727,12 @@ export function ActividadesPage() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qkActivities });
       bumpLive();
+    },
+    onError: (err: Error) => {
+      window.alert(
+        err.message ||
+          'No se pudo cambiar el estado. Si eres responsable, el cambio puede requerir aprobación del supervisor.',
+      );
     },
   });
 
@@ -696,6 +793,33 @@ export function ActividadesPage() {
     },
     onError: (err: Error) => {
       window.alert(err.message || 'No se pudo guardar el cambio');
+    },
+  });
+
+  const createSubactivityFromBase = useMutation({
+    mutationFn: ({
+      projectId,
+      baseActivityId,
+      parentActivityId,
+      titulo,
+      idResponsable,
+    }: {
+      projectId: string;
+      baseActivityId: string;
+      parentActivityId: string;
+      titulo: string;
+      idResponsable: string;
+    }) =>
+      apiFetch(
+        `/projects/${encodeURIComponent(projectId)}/base-activities/${encodeURIComponent(baseActivityId)}/subactivities`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ titulo, idResponsable, idActividadPadre: parentActivityId }),
+        },
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qkActivities });
+      bumpLive();
     },
   });
 
@@ -781,21 +905,34 @@ export function ActividadesPage() {
     !!empresaFilter ||
     !!estadoFilter ||
     !!proyectoFilter ||
+    !!actividadBaseFilter ||
     !!quickUrgency ||
     venceFilter === 'pronto';
 
   return (
-    <div className="page act-page--dashboard">
-      <header className="act-toolbar-hero">
-        <div className="act-toolbar-hero__text">
-          <h1 className="act-toolbar-hero__title">Actividades</h1>
-          <p className="act-toolbar-hero__sub">
-            Estados, revisiones A/B, temporizador y bajas lógicas.
+    <motion.div
+      className="page act-page--dashboard"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24 }}
+    >
+      <header className="mb-4 flex flex-wrap items-end justify-between gap-4 rounded-3xl border border-slate-800/65 bg-gradient-to-r from-[#0c1a3a]/70 via-[#0b1430]/80 to-[#060e22]/80 p-5 shadow-[0_18px_54px_rgba(2,6,23,0.5)] ring-1 ring-slate-800/50">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-cyan-300/75">
+            Panel operativo
+          </p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-50">
+            Actividades
+          </h1>
+          <p className="mt-1 text-sm text-slate-300/80">
+            Seguimiento de auditoría y ejecución por estado, equipo y riesgo.
           </p>
         </div>
-        <button
+        <motion.button
+          whileHover={{ y: -1.5 }}
+          whileTap={{ scale: 0.985 }}
           type="button"
-          className="btn-primary act-dash-btn-primary act-toolbar-hero__cta"
+          className="inline-flex h-11 items-center justify-center rounded-xl border border-cyan-400/35 bg-gradient-to-r from-cyan-500/25 to-teal-400/25 px-4 text-sm font-semibold text-cyan-50 shadow-[0_10px_30px_rgba(34,211,238,0.24)] ring-1 ring-cyan-500/35 transition hover:border-cyan-300/55"
           onClick={() => {
             setModal(true);
             setIdSupervisorAsignador('');
@@ -814,10 +951,11 @@ export function ActividadesPage() {
                 ? pid
                 : '',
             );
+            setIdActividadBaseProyectoCrear('');
           }}
         >
           + Registrar actividad
-        </button>
+        </motion.button>
       </header>
 
       <ActivitiesFilters
@@ -834,6 +972,9 @@ export function ActividadesPage() {
         proyectoFilter={proyectoFilter}
         onProyectoFilterChange={setProyectoFilter}
         projectOptions={projectOptionsFiltered}
+        actividadBaseFilter={actividadBaseFilter}
+        onActividadBaseFilterChange={setActividadBaseFilter}
+        actividadBaseOptions={baseActivitiesForFilter}
         quickUrgency={quickUrgency}
         onQuickUrgencyChange={setQuickUrgency}
         urgencyCounts={urgencyCounts}
@@ -851,25 +992,40 @@ export function ActividadesPage() {
         clearDisabled={!hasFiltersActive}
       />
 
-      <div className="act-toolbar-meta">
-        <div className="act-toolbar-meta__main">
-          <span className="act-toolbar-meta__count">
-            Mostrando{' '}
-            <strong>{liveItems.length}</strong> de{' '}
-            <strong>{liveTotal}</strong> actividades
-            {liveTotal > PAGE_SIZE
-              ? ` · Lote de ${PAGE_SIZE} · Página ${page + 1} de ${Math.max(1, Math.ceil(liveTotal / PAGE_SIZE))}`
-              : ''}
+      <div className="mb-4 rounded-2xl border border-slate-800/70 bg-slate-950/35 px-4 py-3 shadow-[0_10px_30px_rgba(2,6,23,0.35)] ring-1 ring-slate-800/45">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[12px] font-medium text-slate-300">
+            {viewMode === 'flow' ? (
+              <>
+                Diagrama: <strong>{flowSections.length}</strong>{' '}
+                {flowSections.length === 1 ? 'bloque' : 'bloques'} (por
+                proyecto) · <strong>{flowExpandedActivities.length}</strong> nodos
+                — filtro actual, árbol completo
+              </>
+            ) : (
+              <>
+                Mostrando{' '}
+                <strong>{liveRootItems.length}</strong> de{' '}
+                <strong>{liveTotal}</strong> actividades
+                {liveTotal > PAGE_SIZE
+                  ? ` · Lote de ${PAGE_SIZE} · Página ${page + 1} de ${Math.max(1, Math.ceil(liveTotal / PAGE_SIZE))}`
+                  : ''}
+              </>
+            )}
           </span>
           {liveError ? (
-            <span className="act-toolbar-meta__error">
+            <span className="text-[12px] text-rose-300">
               {liveError}{' '}
-              <button type="button" className="act-toolbar-retry" onClick={() => refetchLive()}>
+              <button
+                type="button"
+                className="rounded-md border border-rose-500/40 bg-rose-500/10 px-2 py-0.5 text-[11px] font-semibold text-rose-100"
+                onClick={() => refetchLive()}
+              >
                 Reintentar
               </button>
             </span>
           ) : (
-            <span className="act-toolbar-meta__hint">
+            <span className="text-[11px] text-slate-400">
               {liveSyncing
                 ? 'Sincronizando con el servidor…'
                 : liveTransport === 'ws'
@@ -881,21 +1037,21 @@ export function ActividadesPage() {
       </div>
 
       {!loadingFullList && (
-        <div className="act-toolbar-health-export">
+        <div className="mb-4 grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <OperationalHealthStrip
             activities={finalFilteredActivities}
             canEcon={canSeeCosts(rol)}
           />
           {crmCapabilities.export.operationalCsv(rol) && (
-            <div className="act-export-actions">
+            <div className="rounded-2xl border border-slate-800/70 bg-slate-950/40 p-3 shadow-[0_10px_30px_rgba(2,6,23,0.35)] ring-1 ring-slate-800/45">
               <button
                 type="button"
-                className="btn-ghost act-export-btn"
+                className="h-10 w-full rounded-xl border border-slate-300/70 bg-slate-100 px-3 text-sm font-medium text-slate-900 transition hover:bg-white"
                 onClick={exportOperationalCsv}
               >
                 Exportar CSV (filtro actual)
               </button>
-              <p className="muted small act-export-hint">
+              <p className="mt-2 text-[12px] text-slate-400">
                 El archivo refleja el mismo subconjunto que los KPIs y widgets.
                 PDF ejecutivo: siguiente fase con backend de informes.
               </p>
@@ -927,6 +1083,19 @@ export function ActividadesPage() {
               className="stack-tight"
               onSubmit={(e) => {
                 e.preventDefault();
+                if (!descripcionSubactividad.trim()) {
+                  setTimeValidationError(
+                    'La descripción de la sub-actividad es obligatoria.',
+                  );
+                  return;
+                }
+                if (!descripcionTrabajo.trim()) {
+                  setTimeValidationError(
+                    'La descripción del trabajo realizado es obligatoria.',
+                  );
+                  return;
+                }
+                setTimeValidationError('');
                 addManualTime.mutate();
               }}
             >
@@ -951,18 +1120,50 @@ export function ActividadesPage() {
                   required
                 />
               </label>
+              <label>
+                Descripción de la sub-actividad
+                <textarea
+                  value={descripcionSubactividad}
+                  onChange={(e) => setDescripcionSubactividad(e.target.value)}
+                  placeholder="Ej. Conciliación bancaria del periodo"
+                  rows={3}
+                  required
+                />
+              </label>
+              <label>
+                Trabajo realizado
+                <textarea
+                  value={descripcionTrabajo}
+                  onChange={(e) => setDescripcionTrabajo(e.target.value)}
+                  placeholder="Ej. Revisé movimientos, pólizas y comprobantes..."
+                  rows={4}
+                  required
+                />
+              </label>
+              {timeValidationError ? (
+                <p className="muted small" style={{ color: '#b91c1c' }}>
+                  {timeValidationError}
+                </p>
+              ) : null}
               <div className="modal-actions">
                 <button
                   type="button"
                   className="btn-ghost"
-                  onClick={() => setTimeModal(null)}
+                  onClick={() => {
+                    setTimeModal(null);
+                    setTimeValidationError('');
+                  }}
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   className="btn-primary"
-                  disabled={addManualTime.isPending}
+                  disabled={
+                    addManualTime.isPending ||
+                    !descripcionSubactividad.trim() ||
+                    !descripcionTrabajo.trim()
+                  }
                 >
                   Guardar
                 </button>
@@ -1031,7 +1232,10 @@ export function ActividadesPage() {
                       Proyecto (opcional)
                       <select
                         value={idProyectoCrear}
-                        onChange={(e) => setIdProyectoCrear(e.target.value)}
+                        onChange={(e) => {
+                          setIdProyectoCrear(e.target.value);
+                          setIdActividadBaseProyectoCrear('');
+                        }}
                         disabled={!companyId}
                       >
                         <option value="">Sin proyecto</option>
@@ -1042,6 +1246,55 @@ export function ActividadesPage() {
                         ))}
                       </select>
                     </label>
+                    {canUseBaseActivities && idProyectoCrear && (
+                      <label>
+                        Actividad base aprobada
+                        <select
+                          value={idActividadBaseProyectoCrear}
+                          onChange={(e) => {
+                            const selectedId = e.target.value;
+                            setIdActividadBaseProyectoCrear(selectedId);
+                            if (!selectedId) return;
+                            const selected = baseBoardForCreate?.items.find(
+                              (x) => x.id === selectedId,
+                            );
+                            if (!selected) return;
+                            if (!titulo.trim()) {
+                              setTitulo(`${selected.nombre} - Ejecución`);
+                            }
+                            if (
+                              (rol === 'SUPERVISOR' ||
+                                rol === 'DIRECCION' ||
+                                rol === 'SUPERADMIN') &&
+                              selected.idResponsable
+                            ) {
+                              setIdResponsable(selected.idResponsable);
+                            }
+                          }}
+                        >
+                          <option value="">Sin actividad base</option>
+                          {(baseBoardForCreate?.items ?? []).map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.nombre} · {item.subactivities.length} subactividades
+                            </option>
+                          ))}
+                        </select>
+                        <p className="muted small">
+                          Usa actividades base aprobadas para mantener consistencia por proyecto.
+                        </p>
+                        <button
+                          type="button"
+                          className="btn-link"
+                          onClick={() =>
+                            navigate(
+                              `/proyectos/actividades-base?projectId=${encodeURIComponent(idProyectoCrear)}`,
+                            )
+                          }
+                        >
+                          Abrir tablero de actividades base
+                        </button>
+                      </label>
+                    )}
                   </div>
                   <div className="act-modal-col">
                     {(rol === 'SUPERVISOR' ||
@@ -1240,6 +1493,10 @@ export function ActividadesPage() {
             hardDelete={hardDelete}
             agruparPorProyecto={agruparPorProyecto}
             onOpenCollaboration={(a) => setCollabActivity(a)}
+            createSubactivityFromBase={{
+              mutateAsync: createSubactivityFromBase.mutateAsync,
+              isPending: createSubactivityFromBase.isPending,
+            }}
           />
           {liveTotal > PAGE_SIZE && (
             <nav className="act-pagination" aria-label="Paginación">
@@ -1266,7 +1523,7 @@ export function ActividadesPage() {
             </nav>
           )}
         </motion.div>
-          ) : (
+          ) : viewMode === 'table' ? (
         <motion.div
           key="table"
           layout
@@ -1319,7 +1576,7 @@ export function ActividadesPage() {
             baja={baja}
             hardDelete={hardDelete}
           />
-          {!liveLoading && liveItems.length === 0 && !liveError && (
+          {!liveLoading && liveRootItems.length === 0 && !liveError && (
             <p className="act-dash-empty act-dash-empty--subtle">
               Sin resultados para los filtros seleccionados.
             </p>
@@ -1349,13 +1606,27 @@ export function ActividadesPage() {
             </nav>
           )}
         </motion.div>
+          ) : (
+        <motion.div
+          key="flow"
+          layout
+          className="act-flow-view-shell"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.22 }}
+        >
+          <ActivitiesFlowView sections={flowSections} />
+        </motion.div>
           )}
         </AnimatePresence>
       )}
 
       {rol === 'RESPONSABLE' && (
-        <section className="sub-block act-dash-sub-block">
-          <h3>Plantillas / actividades de otros (copiar a tu lista)</h3>
+        <section className="sub-block act-dash-sub-block rounded-2xl border border-slate-800/70 bg-slate-950/40 p-4 ring-1 ring-slate-800/40">
+          <h3 className="text-sm font-semibold text-slate-100">
+            Plantillas / actividades de otros (copiar a tu lista)
+          </h3>
           <label className="inline">
             Empresa
             <select
@@ -1382,7 +1653,7 @@ export function ActividadesPage() {
         rol={rol}
         onClose={() => setCollabActivity(null)}
       />
-    </div>
+    </motion.div>
   );
 }
 

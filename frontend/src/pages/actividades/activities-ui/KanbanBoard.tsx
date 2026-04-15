@@ -1,0 +1,241 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
+import type { ColorBadgeOption } from '../../../components/CreatableColorBadge';
+import type { Actividad } from '../../../lib/api';
+import type { ActivityCardProps } from './ActivityCard';
+import {
+  applySavedColumnOrder,
+  clearSavedColumnOrder,
+  loadSavedColumnOrder,
+  moveColumnEstadoInOrder,
+  saveColumnOrder,
+} from './kanbanColumnOrder';
+import { KanbanColumn } from './KanbanColumn';
+
+type CardProps = Omit<ActivityCardProps, 'a' | 'index'>;
+
+export type KanbanColumnDef = {
+  estado: string;
+  title: string;
+  subtitle: string;
+  accentClassName: string;
+};
+
+/** Columnas estándar (siempre visibles, alineadas al backend). */
+const BASE_STATUS_COLUMNS: KanbanColumnDef[] = [
+  {
+    estado: 'PENDIENTE',
+    title: 'Pendiente',
+    subtitle: 'Backlog operativo',
+    accentClassName: 'border-violet-700/35 bg-violet-950/20 ring-violet-600/20',
+  },
+  {
+    estado: 'EN_PROGRESO',
+    title: 'En progreso',
+    subtitle: 'Ejecución activa',
+    accentClassName: 'border-sky-700/35 bg-sky-950/20 ring-sky-600/20',
+  },
+  {
+    estado: 'LISTO_REVISAR_A',
+    title: 'Listo revisar A',
+    subtitle: 'Aprobación intermedia',
+    accentClassName: 'border-amber-700/35 bg-amber-950/20 ring-amber-600/20',
+  },
+  {
+    estado: 'LISTO_REVISAR_B',
+    title: 'Listo revisar B',
+    subtitle: 'Validación final',
+    accentClassName: 'border-fuchsia-700/35 bg-fuchsia-950/20 ring-fuchsia-600/20',
+  },
+  {
+    estado: 'COMPLETADA',
+    title: 'Completada',
+    subtitle: 'Trabajo concluido',
+    accentClassName: 'border-emerald-700/35 bg-emerald-950/20 ring-emerald-600/20',
+  },
+  {
+    estado: 'DADA_BAJA',
+    title: 'Dada de baja',
+    subtitle: 'No operativa',
+    accentClassName: 'border-slate-700/35 bg-slate-900/40 ring-slate-600/20',
+  },
+];
+
+const BASE_ESTADO_SET = new Set(BASE_STATUS_COLUMNS.map((c) => c.estado));
+
+/** Acentos para estados fuera del set fijo (rotan de forma estable por código). */
+const EXTRA_COLUMN_ACCENTS = [
+  'border-teal-700/35 bg-teal-950/20 ring-teal-600/20',
+  'border-cyan-700/35 bg-cyan-950/20 ring-cyan-600/20',
+  'border-indigo-700/35 bg-indigo-950/20 ring-indigo-600/20',
+  'border-rose-700/35 bg-rose-950/20 ring-rose-600/20',
+  'border-lime-700/35 bg-lime-950/15 ring-lime-600/20',
+  'border-pink-700/35 bg-pink-950/20 ring-pink-600/20',
+];
+
+function accentForCustomEstado(estado: string): string {
+  let h = 0;
+  for (let i = 0; i < estado.length; i += 1) {
+    h = (h * 31 + estado.charCodeAt(i)) | 0;
+  }
+  return EXTRA_COLUMN_ACCENTS[Math.abs(h) % EXTRA_COLUMN_ACCENTS.length];
+}
+
+/**
+ * Columnas base + una columna por cada estado presente en los datos que no sea
+ * de los seis fijos (p. ej. estados creados en el catálogo). Así las tarjetas no
+ * “desaparecen” al cambiar a un estado personalizado.
+ */
+function buildKanbanColumns(
+  activities: Actividad[],
+  estadoCatalog: ColorBadgeOption[],
+): KanbanColumnDef[] {
+  const extraEstados = new Set<string>();
+  for (const row of activities) {
+    const key = row.estado || 'PENDIENTE';
+    if (!BASE_ESTADO_SET.has(key)) {
+      extraEstados.add(key);
+    }
+  }
+
+  const catalogByCodigo = new Map(
+    estadoCatalog.map((o) => [o.value, o] as const),
+  );
+
+  const sortedExtra = [...extraEstados].sort((a, b) =>
+    a.localeCompare(b, 'es', { sensitivity: 'base' }),
+  );
+
+  const dynamicCols: KanbanColumnDef[] = sortedExtra.map((estado) => {
+    const opt = catalogByCodigo.get(estado);
+    return {
+      estado,
+      title: opt?.label ?? estado.replace(/_/g, ' '),
+      subtitle: opt
+        ? 'Estado del catálogo'
+        : 'Personalizado · sincronizando etiqueta…',
+      accentClassName: accentForCustomEstado(estado),
+    };
+  });
+
+  return [...BASE_STATUS_COLUMNS, ...dynamicCols];
+}
+
+export function KanbanBoard({
+  activities,
+  estadoCatalog,
+  cardProps,
+}: {
+  activities: Actividad[];
+  estadoCatalog: ColorBadgeOption[];
+  cardProps: CardProps;
+}) {
+  const [dropHoverEstado, setDropHoverEstado] = useState<string | null>(null);
+  const [columnDragHoverEstado, setColumnDragHoverEstado] = useState<
+    string | null
+  >(null);
+  const [savedColumnOrder, setSavedColumnOrder] = useState<string[] | null>(
+    () => loadSavedColumnOrder(),
+  );
+
+  useEffect(() => {
+    const clear = () => {
+      setDropHoverEstado(null);
+      setColumnDragHoverEstado(null);
+    };
+    window.addEventListener('dragend', clear);
+    return () => window.removeEventListener('dragend', clear);
+  }, []);
+
+  const columns = useMemo(
+    () => buildKanbanColumns(activities, estadoCatalog),
+    [activities, estadoCatalog],
+  );
+
+  const displayColumns = useMemo(
+    () => applySavedColumnOrder(columns, savedColumnOrder),
+    [columns, savedColumnOrder],
+  );
+
+  const byEstado = useMemo(() => {
+    const m = new Map<string, Actividad[]>();
+    for (const row of activities) {
+      const key = row.estado || 'PENDIENTE';
+      const arr = m.get(key) ?? [];
+      arr.push(row);
+      m.set(key, arr);
+    }
+    return m;
+  }, [activities]);
+
+  const moveCardToColumn = useCallback(
+    (activityId: string, targetEstado: string) => {
+      const act = activities.find((x) => x.id === activityId);
+      const from = act?.estado || 'PENDIENTE';
+      if (from === targetEstado) return;
+      cardProps.patchEstado.mutate({ id: activityId, estado: targetEstado });
+    },
+    [activities, cardProps.patchEstado],
+  );
+
+  const reorderColumn = useCallback(
+    (fromEstado: string, toEstado: string) => {
+      setSavedColumnOrder((prev) => {
+        const merged = applySavedColumnOrder(columns, prev);
+        const order = merged.map((c) => c.estado);
+        const next = moveColumnEstadoInOrder(order, fromEstado, toEstado);
+        saveColumnOrder(next);
+        return next;
+      });
+    },
+    [columns],
+  );
+
+  return (
+    <div className="overflow-x-auto pb-2">
+      <div className="mb-2.5 flex flex-wrap items-start justify-between gap-2">
+        <p className="max-w-xl text-[11px] text-slate-500">
+          <span className="font-medium text-slate-400">Tarjetas:</span> asa
+          izquierda → suelta en la columna.
+          <span className="mx-1.5 text-slate-600">·</span>
+          <span className="font-medium text-slate-400">Columnas:</span> asa en
+          el encabezado → suelta sobre otra columna para reordenar (se guarda en
+          este navegador).
+        </p>
+        <button
+          type="button"
+          className="shrink-0 rounded-lg border border-slate-700/70 bg-slate-900/70 px-2.5 py-1 text-[10px] font-medium text-slate-400 transition hover:border-slate-500/60 hover:text-slate-200"
+          onClick={() => {
+            clearSavedColumnOrder();
+            setSavedColumnOrder(null);
+          }}
+        >
+          Orden de columnas por defecto
+        </button>
+      </div>
+      <motion.div layout className="flex min-w-max gap-3">
+        {displayColumns.map((column) => (
+          <div key={column.estado} className="w-[360px] shrink-0">
+            <KanbanColumn
+              estado={column.estado}
+              title={column.title}
+              subtitle={column.subtitle}
+              accentClassName={column.accentClassName}
+              items={byEstado.get(column.estado) ?? []}
+              cardProps={cardProps}
+              dropTargetActive={
+                dropHoverEstado === column.estado &&
+                columnDragHoverEstado === null
+              }
+              onDragHoverColumn={() => setDropHoverEstado(column.estado)}
+              onMoveCardToColumn={moveCardToColumn}
+              columnHeaderDropActive={columnDragHoverEstado === column.estado}
+              onColumnDragHover={() => setColumnDragHoverEstado(column.estado)}
+              onReorderColumn={reorderColumn}
+            />
+          </div>
+        ))}
+      </motion.div>
+    </div>
+  );
+}

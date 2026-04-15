@@ -37,7 +37,9 @@ export function navForRole(rol: UserRole | undefined) {
       : [];
   const operacion =
     rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN'
-      ? [{ to: '/operacion/aprobaciones', label: 'Aprobaciones' }]
+      ? [
+          { to: '/operacion/aprobaciones', label: 'Aprobaciones' },
+        ]
       : [];
   return [...base, ...operacion, ...admin, ...users];
 }

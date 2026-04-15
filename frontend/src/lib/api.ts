@@ -98,6 +98,8 @@ export type Project = {
   id: string;
   idEmpresa: string;
   nombreProyecto: string;
+  idSupervisorAsignado?: string | null;
+  supervisorAsignado?: ActividadPersona | null;
   estado: string;
   tipoFacturacion: string;
   presupuestoVenta: string;
@@ -109,10 +111,73 @@ export type Project = {
   empresa?: Company;
 };
 
+export type ActivityCatalogItem = {
+  id: string;
+  nombre: string;
+  descripcion: string | null;
+  orden: number;
+  activo: boolean;
+};
+
+export type ProjectActivityTemplate = {
+  id: string;
+  nombre: string;
+  catalogItemIds: string[];
+  activo: boolean;
+  createdAt: string;
+};
+
+export type ProjectBaseActivity = {
+  id: string;
+  idProyecto: string;
+  idCatalogoActividad: string | null;
+  nombre: string;
+  descripcion: string | null;
+  orden: number;
+  estado: string;
+  idResponsable: string | null;
+  responsable?: ActividadPersona | null;
+};
+
+export type ProjectBaseActivityBoard = {
+  project: {
+    id: string;
+    nombreProyecto: string;
+    idSupervisorAsignado: string | null;
+  };
+  stats: {
+    totalBaseActivities: number;
+    assignedBaseActivities: number;
+    totalSubactivities: number;
+    completedSubactivities: number;
+    horasRegistradas: number;
+  };
+  items: Array<{
+    id: string;
+    nombre: string;
+    descripcion: string | null;
+    estado: string;
+    idResponsable: string | null;
+    responsable: { id: string; nombre: string; apellido: string } | null;
+    subactivities: Array<{
+      id: string;
+      titulo: string;
+      estado: string;
+      idResponsable: string;
+      responsable: { id: string; nombre: string; apellido: string } | null;
+      horasRegistradas: number;
+      createdAt: string;
+      updatedAt: string;
+    }>;
+  }>;
+};
+
 export type Actividad = {
   id: string;
   idEmpresa: string;
   idProyecto?: string | null;
+  idActividadBaseProyecto?: string | null;
+  idActividadPadre?: string | null;
   titulo: string;
   descripcion: string | null;
   idResponsable: string;
@@ -133,6 +198,8 @@ export type Actividad = {
   fechaInicioReal: string | null;
   estado: string;
   activo: boolean;
+  createdAt?: string;
+  updatedAt?: string;
   costoEstimado?: string | null;
   horasRegistradas?: number;
   proyecto?: {

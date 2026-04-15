@@ -25,7 +25,54 @@ import {
 import { userIsActivityResponsable } from '../../lib/actividadPermissions';
 import type { Actividad, ActividadPersona, PublicUser } from '../../lib/api';
 import { formatCurrencyAmount } from '../../lib/currency';
+import { formatDecimalHoursAsHM } from '../../lib/hoursFormat';
 import { canSeeCosts, isSuperadmin, type UserRole } from '../../lib/roles';
+
+/**
+ * Códigos mostrados en el combobox de estado: además de los del sistema para el rol,
+ * incluye todo el catálogo para dirección/supervisor/superadmin (estados personalizados).
+ * Sin esto, solo existían 6 opciones y un estado creado en catálogo no era seleccionable.
+ */
+export function buildEstadoCodesForCombo(
+  rol: UserRole | undefined,
+  sistemaCodes: string[],
+  currentEstado: string,
+  catalog: ColorBadgeOption[],
+): string[] {
+  const codeSet = new Set<string>();
+  const base = sistemaCodes.includes(currentEstado)
+    ? sistemaCodes
+    : [...sistemaCodes, currentEstado];
+  for (const c of base) {
+    codeSet.add(c);
+  }
+
+  const fullCatalog =
+    rol === 'SUPERVISOR' ||
+    rol === 'DIRECCION' ||
+    rol === 'SUPERADMIN';
+
+  if (fullCatalog) {
+    for (const o of catalog) {
+      codeSet.add(o.value);
+    }
+  } else if (rol === 'RESPONSABLE') {
+    for (const o of catalog) {
+      if (!o.esSistema) {
+        codeSet.add(o.value);
+      }
+    }
+  }
+
+  const head = sistemaCodes.filter((c) => codeSet.has(c));
+  const sistemaSet = new Set(sistemaCodes);
+  const tail = [...codeSet]
+    .filter((c) => !sistemaSet.has(c))
+    .sort((a, b) =>
+      a.localeCompare(b, 'es', { sensitivity: 'base' }),
+    );
+  return [...head, ...tail];
+}
 
 /** Colores alineados con el selector de estado anterior (badges). */
 const ESTADO_DOT: Record<string, string> = {
@@ -135,10 +182,7 @@ export type ActividadGroup =
   | { kind: 'orphan'; task: Actividad };
 
 function fmtH(n: string | number | undefined) {
-  if (n === undefined || n === null || n === '') return '0';
-  const x = typeof n === 'string' ? parseFloat(n) : Number(n);
-  if (!Number.isFinite(x)) return '0';
-  return x.toLocaleString('es-MX', { maximumFractionDigits: 2 });
+  return formatDecimalHoursAsHM(parseHNum(n));
 }
 
 function parseHNum(n: string | number | undefined): number {
@@ -690,9 +734,12 @@ function TaskRow({
   const areaValue = (a.area ?? '').trim();
 
   const catalogCodes = opcionesEstado(rol);
-  const estadoOptionsList = catalogCodes.includes(a.estado)
-    ? catalogCodes
-    : [...catalogCodes, a.estado];
+  const estadoOptionsList = buildEstadoCodesForCombo(
+    rol,
+    catalogCodes,
+    a.estado,
+    estadoCatalog,
+  );
 
   const rowEstadoOptions = mergeEstadoOptionsForRow(
     estadoCatalog,

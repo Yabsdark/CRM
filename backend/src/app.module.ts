@@ -9,6 +9,9 @@ import { User } from './modules/auth/entities/user.entity';
 import { Company } from './modules/crm/entities/company.entity';
 import { Contact } from './modules/crm/entities/contact.entity';
 import { Project } from './modules/projects/entities/project.entity';
+import { ActivityCatalogItem } from './modules/projects/entities/activity-catalog-item.entity';
+import { ProjectActivityTemplate } from './modules/projects/entities/project-activity-template.entity';
+import { ProjectBaseActivity } from './modules/projects/entities/project-base-activity.entity';
 import { Actividad } from './modules/activities/entities/actividad.entity';
 import { TimeEntry } from './modules/activities/entities/time-entry.entity';
 import { ActivityEstadoDef } from './modules/activities/entities/activity-estado-def.entity';
@@ -39,6 +42,9 @@ import { OperationsModule } from './modules/operations/operations.module';
           Company,
           Contact,
           Project,
+          ActivityCatalogItem,
+          ProjectActivityTemplate,
+          ProjectBaseActivity,
           Actividad,
           TimeEntry,
           ActivityEstadoDef,

@@ -4892,3 +4892,13 @@ select {
   border: 1px dashed var(--border);
   margin-top: 1rem;
 }
+
+/* Subactivities composer: force dark input, including browser autofill */
+.subactivity-dark-input:-webkit-autofill,
+.subactivity-dark-input:-webkit-autofill:hover,
+.subactivity-dark-input:-webkit-autofill:focus,
+.subactivity-dark-input:-webkit-autofill:active {
+  -webkit-text-fill-color: rgb(241 245 249);
+  -webkit-box-shadow: 0 0 0 1000px rgb(15 23 42 / 0.95) inset;
+  transition: background-color 9999s ease-in-out 0s;
+}

@@ -73,6 +73,13 @@ Abre `http://localhost:5173`. El proxy de Vite envía `/api` al backend.
 
 Documentación de arquitectura: `ARCHITECTURE.md`. Especificación funcional ampliada: los `.md` de propuesta y prompt maestro en esta carpeta.
 
+## Documentación funcional y UX/UI
+
+- Backlog funcional priorizado (MVP/Fase 2): `docs/BACKLOG_FUNCIONAL_MVP_FASE2.md`
+- Especificación de pantallas lista para Figma: `docs/ESPECIFICACION_PANTALLAS_FIGMA.md`
+- Checklist de faltantes funcionales para desarrollo: `docs/FALTANTES_FUNCIONALES_PARA_DESARROLLO.md`
+- Especificación técnica y plan de desarrollo: `docs/ESPECIFICACION_TECNICA_PLAN_DESARROLLO.md`
+
 ## Producción
 
 - Desactiva sincronización automática de TypeORM: `TYPEORM_SYNC=false` y usa migraciones.

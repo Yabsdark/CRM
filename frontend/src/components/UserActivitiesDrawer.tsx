@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo } from 'react';
 import { apiFetch, type Actividad, type PublicUser } from '../lib/api';
+import { formatDecimalHoursAsHM } from '../lib/hoursFormat';
 
 type Props = {
   user: PublicUser | null;
@@ -430,9 +431,13 @@ export function UserActivitiesDrawer({ user, open, onClose }: Props) {
                             </div>
                             <div className="user-activities-hours-block">
                               <div className="user-activities-hours-labels">
-                                <span className="user-activities-hours-reg">{reg}h</span>
+                                <span className="user-activities-hours-reg">
+                                  {formatDecimalHoursAsHM(reg)}h
+                                </span>
                                 <span className="user-activities-hours-sep">/</span>
-                                <span className="user-activities-hours-plan">{plan}h</span>
+                                <span className="user-activities-hours-plan">
+                                  {formatDecimalHoursAsHM(plan)}h
+                                </span>
                               </div>
                               <div className="user-activities-progress-track">
                                 <div

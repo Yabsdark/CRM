@@ -66,6 +66,10 @@ export class ActivitiesQueryDto {
   idProyecto?: string;
 
   @IsOptional()
+  @IsUUID()
+  idActividadBaseProyecto?: string;
+
+  @IsOptional()
   @IsString()
   estado?: string;
 

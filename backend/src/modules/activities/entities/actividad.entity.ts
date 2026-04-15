@@ -33,6 +33,14 @@ export class Actividad {
   @JoinColumn({ name: 'id_proyecto' })
   proyecto: Project | null;
 
+  /** Actividad base del proyecto desde la que se generó esta actividad/subactividad operativa. */
+  @Column({ name: 'id_actividad_base_proyecto', type: 'uuid', nullable: true })
+  idActividadBaseProyecto: string | null;
+
+  /** Referencia explícita al padre cuando el registro es una subactividad. */
+  @Column({ name: 'id_actividad_padre', type: 'uuid', nullable: true })
+  idActividadPadre: string | null;
+
   @Column({ type: 'varchar', length: 220 })
   titulo: string;
 

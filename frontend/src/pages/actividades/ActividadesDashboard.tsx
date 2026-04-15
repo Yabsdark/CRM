@@ -345,6 +345,16 @@ export type ActividadesDashboardProps = {
   /** Tablero: secciones por proyecto con encabezado. */
   agruparPorProyecto?: boolean;
   onOpenCollaboration?: (a: Actividad) => void;
+  createSubactivityFromBase: {
+    mutateAsync: (p: {
+      projectId: string;
+      baseActivityId: string;
+      parentActivityId: string;
+      titulo: string;
+      idResponsable: string;
+    }) => Promise<unknown>;
+    isPending: boolean;
+  };
 };
 
 function FocusTeamWidget({ activities }: { activities: Actividad[] }) {
@@ -416,11 +426,21 @@ export function ActividadesDashboard({
   hardDelete,
   agruparPorProyecto = false,
   onOpenCollaboration,
+  createSubactivityFromBase,
 }: ActividadesDashboardProps) {
+  const mainActivities = useMemo(
+    () => activities.filter((a) => !a.idActividadPadre),
+    [activities],
+  );
+  const aggregatedMainActivities = useMemo(
+    () => aggregatedActivities.filter((a) => !a.idActividadPadre),
+    [aggregatedActivities],
+  );
+
   const totalVista =
     typeof totalListado === 'number'
       ? totalListado
-      : aggregatedActivities.length;
+      : aggregatedMainActivities.length;
 
   const cardProps = {
     rol,
@@ -445,32 +465,38 @@ export function ActividadesDashboard({
     baja,
     hardDelete,
     onOpenCollaboration,
+    allActivitiesForSubactivities: aggregatedActivities,
+    createSubactivityFromBase,
   };
 
   return (
     <div className="act-dash">
       <div className="act-dash-body">
         <section className="act-dash-main" aria-labelledby="act-dash-main-title">
-          <div className="act-dash-main__head">
-            <h2 id="act-dash-main-title" className="act-dash-main__title">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800/70 bg-slate-950/35 px-3 py-2.5 ring-1 ring-slate-800/45">
+            <h2 id="act-dash-main-title" className="text-[20px] font-semibold tracking-tight text-slate-100">
               Actividades operativas
-              <span className="act-dash-main__count">
+              <span className="text-sm font-medium text-slate-400">
                 {' '}
-                ({activities.length}
-                {totalVista !== activities.length
+                ({mainActivities.length}
+                {totalVista !== mainActivities.length
                   ? ` de ${totalVista}`
                   : ''}
                 )
               </span>
             </h2>
+            <span className="rounded-full border border-cyan-500/35 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-100 ring-1 ring-cyan-500/25">
+              Vista tablero Kanban
+            </span>
           </div>
           <ActivityBoard
-            activities={activities}
+            activities={mainActivities}
             agruparPorProyecto={agruparPorProyecto}
+            estadoCatalog={estadoCatalog}
             cardProps={cardProps}
           />
           <AnimatePresence>
-            {activities.length === 0 && (
+            {mainActivities.length === 0 && (
               <motion.p
                 key="empty-board"
                 className="act-dash-empty"
@@ -487,11 +513,11 @@ export function ActividadesDashboard({
 
         <aside className="act-dash-aside" aria-label="Widgets">
           <motion.div layout transition={{ duration: 0.22 }}>
-            <CalendarMiniWidget activities={aggregatedActivities} />
+            <CalendarMiniWidget activities={aggregatedMainActivities} />
           </motion.div>
-          <ProximosVencimientosWidget activities={aggregatedActivities} />
-          <EstadoDistributionWidget activities={aggregatedActivities} />
-          <FocusTeamWidget activities={aggregatedActivities} />
+          <ProximosVencimientosWidget activities={aggregatedMainActivities} />
+          <EstadoDistributionWidget activities={aggregatedMainActivities} />
+          <FocusTeamWidget activities={aggregatedMainActivities} />
         </aside>
       </div>
     </div>

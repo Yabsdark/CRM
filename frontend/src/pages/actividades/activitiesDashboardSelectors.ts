@@ -1,10 +1,12 @@
 import type { Actividad, ActivitiesQueryStats } from '../../lib/api';
+import { formatDecimalHoursAsHM } from '../../lib/hoursFormat';
 
 /** Coincide con `ActivitiesQueryDto` / `findQuery` del backend (misma semántica de filtro). */
 export type ActivityQueryLike = {
   q?: string;
   idEmpresa?: string;
   idProyecto?: string;
+  idActividadBaseProyecto?: string;
   estado?: string;
   urgencia?: 'atrasadas' | 'criticas';
   vence14?: boolean;
@@ -64,13 +66,14 @@ export function getBaseFilteredActivities(
   list: Actividad[],
   d: Pick<
     ActivityQueryLike,
-    'q' | 'idEmpresa' | 'idProyecto' | 'estado'
+    'q' | 'idEmpresa' | 'idProyecto' | 'idActividadBaseProyecto' | 'estado'
   >,
 ): Actividad[] {
   return filterActivitiesLikeQuery(list, {
     q: d.q,
     idEmpresa: d.idEmpresa,
     idProyecto: d.idProyecto,
+    idActividadBaseProyecto: d.idActividadBaseProyecto,
     estado: d.estado,
   });
 }
@@ -97,6 +100,9 @@ export function filterActivitiesLikeQuery(
   }
   if (d.idProyecto) {
     out = out.filter((a) => a.proyecto?.id === d.idProyecto);
+  }
+  if (d.idActividadBaseProyecto) {
+    out = out.filter((a) => a.idActividadBaseProyecto === d.idActividadBaseProyecto);
   }
   if (d.estado) {
     out = out.filter((a) => a.estado === d.estado);
@@ -235,19 +241,11 @@ export type DashboardKpiRowModel = {
  * Combina agregados del servidor (totales, horas sobre el conjunto filtrado) con
  * económicos calculados en cliente (el backend devuelve `dispApprox: 0` fijo).
  */
-/** Formato uniforme para horas en KPI (h reg / plan). */
+/** Formato uniforme para horas en KPI (h reg / plan), estilo H:MM. */
 export function formatKpiHoursPair(reg: number, plan: number): string {
   const r = Number.isFinite(reg) ? reg : 0;
   const p = Number.isFinite(plan) ? plan : 0;
-  const fr = r.toLocaleString('es-MX', {
-    maximumFractionDigits: 2,
-    minimumFractionDigits: Number.isInteger(r) ? 0 : 1,
-  });
-  const fp = p.toLocaleString('es-MX', {
-    maximumFractionDigits: 2,
-    minimumFractionDigits: Number.isInteger(p) ? 0 : 1,
-  });
-  return `${fr} h / ${fp} h`;
+  return `${formatDecimalHoursAsHM(r)} h / ${formatDecimalHoursAsHM(p)} h`;
 }
 
 export function mergeDashboardKpis(

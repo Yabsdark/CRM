@@ -1,10 +1,42 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
+import { UserRole } from '../../common/enums/user-role.enum';
+import { User } from '../auth/entities/user.entity';
+import { Actividad } from '../activities/entities/actividad.entity';
+import { ActivityEstado } from '../../common/enums/activity-estado.enum';
 import { Company } from '../crm/entities/company.entity';
 import { Project } from './entities/project.entity';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
+import { ActivityCatalogItem } from './entities/activity-catalog-item.entity';
+import { ProjectActivityTemplate } from './entities/project-activity-template.entity';
+import { ProjectBaseActivity } from './entities/project-base-activity.entity';
+import { CreateActivityCatalogItemDto } from './dto/create-activity-catalog-item.dto';
+import { UpdateActivityCatalogItemDto } from './dto/update-activity-catalog-item.dto';
+import { CreateProjectActivityTemplateDto } from './dto/create-project-activity-template.dto';
+import { SetProjectBaseActivitiesDto } from './dto/set-project-base-activities.dto';
+import { AssignProjectBaseActivityDto } from './dto/assign-project-base-activity.dto';
+import { TimeEntry } from '../activities/entities/time-entry.entity';
+import { CreateBaseActivitySubactivityDto } from './dto/create-base-activity-subactivity.dto';
+
+const DEFAULT_ACTIVITY_CATALOG: Array<{ nombre: string; descripcion: string }> = [
+  { nombre: 'Solicitud de información', descripcion: 'Recepción y control de documentación inicial del cliente.' },
+  { nombre: 'Sumaria', descripcion: 'Integración sumaria de información contable y soporte clave.' },
+  { nombre: 'Planeación', descripcion: 'Definición de alcance, tiempos y responsables del trabajo.' },
+  { nombre: 'Pruebas de recorrido', descripcion: 'Ejecución de pruebas de recorrido sobre procesos relevantes.' },
+  {
+    nombre: 'Bancos (Procedimientos de efectivo)',
+    descripcion: 'Revisión de movimientos bancarios, conciliaciones y procedimientos de efectivo.',
+  },
+  { nombre: 'Inversiones', descripcion: 'Validación de inversiones, rendimientos y revelaciones.' },
+  { nombre: 'Cuentas por cobrar', descripcion: 'Análisis de antigüedad, recuperabilidad y soporte documental.' },
+];
 
 @Injectable()
 export class ProjectsService {
@@ -13,12 +45,143 @@ export class ProjectsService {
     private readonly repo: Repository<Project>,
     @InjectRepository(Company)
     private readonly companies: Repository<Company>,
+    @InjectRepository(User)
+    private readonly users: Repository<User>,
+    @InjectRepository(ActivityCatalogItem)
+    private readonly activityCatalog: Repository<ActivityCatalogItem>,
+    @InjectRepository(ProjectActivityTemplate)
+    private readonly activityTemplates: Repository<ProjectActivityTemplate>,
+    @InjectRepository(ProjectBaseActivity)
+    private readonly projectBaseActivities: Repository<ProjectBaseActivity>,
+    @InjectRepository(Actividad)
+    private readonly actividades: Repository<Actividad>,
+    @InjectRepository(TimeEntry)
+    private readonly timeEntries: Repository<TimeEntry>,
   ) {}
+
+  private assertCanManageCatalog(user: User) {
+    if (user.rol !== UserRole.DIRECCION && user.rol !== UserRole.SUPERADMIN) {
+      throw new ForbiddenException('No tienes permisos para editar el catálogo');
+    }
+  }
+
+  private async loadProject(id: string): Promise<Project> {
+    const p = await this.repo.findOne({ where: { id } });
+    if (!p) {
+      throw new NotFoundException('Proyecto no encontrado');
+    }
+    return p;
+  }
+
+  private async assertProjectSupervisorOrDirection(user: User, project: Project) {
+    if (user.rol === UserRole.DIRECCION || user.rol === UserRole.SUPERADMIN) {
+      return;
+    }
+    if (
+      user.rol === UserRole.SUPERVISOR &&
+      project.idSupervisorAsignado &&
+      project.idSupervisorAsignado === user.id
+    ) {
+      return;
+    }
+    throw new ForbiddenException(
+      'Solo Dirección o el supervisor asignado pueden gestionar actividades del proyecto',
+    );
+  }
+
+  private async buildProjectBaseActivities(
+    projectId: string,
+    selectedCatalogIds: string[],
+  ): Promise<ProjectBaseActivity[]> {
+    if (!selectedCatalogIds.length) {
+      return [];
+    }
+    const uniqueIds = [...new Set(selectedCatalogIds)];
+    const catalogRows = await this.activityCatalog.find({
+      where: { id: In(uniqueIds), activo: true },
+      order: { orden: 'ASC', nombre: 'ASC' },
+    });
+    if (catalogRows.length !== uniqueIds.length) {
+      throw new BadRequestException('Una o más actividades base no existen o están inactivas');
+    }
+
+    const rows = catalogRows.map((c, idx) =>
+      this.projectBaseActivities.create({
+        idProyecto: projectId,
+        idCatalogoActividad: c.id,
+        nombre: c.nombre,
+        descripcion: c.descripcion,
+        orden: c.orden ?? idx,
+        estado: 'APROBADA',
+        activo: true,
+      }),
+    );
+    return this.projectBaseActivities.save(rows);
+  }
+
+  private async createSupervisorSeedActivities(
+    project: Project,
+    supervisorId: string | null,
+    baseActivities: ProjectBaseActivity[],
+  ) {
+    if (!supervisorId || baseActivities.length === 0) {
+      return;
+    }
+    const supervisor = await this.users.findOne({ where: { id: supervisorId } });
+    if (!supervisor || !supervisor.activo || supervisor.rol !== UserRole.SUPERVISOR) {
+      return;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const rows = baseActivities.map((base) =>
+      this.actividades.create({
+        idEmpresa: project.idEmpresa,
+        idProyecto: project.id,
+        idActividadBaseProyecto: base.id,
+        idActividadPadre: null,
+        titulo: base.nombre,
+        descripcion: base.descripcion,
+        idResponsable: supervisor.id,
+        idSupervisorAsignador: supervisor.id,
+        autoAsignada: false,
+        duracionEstimadaHoras: '0',
+        horasCapacitadasEmpresa: '0',
+        horasCapacitadasActividad: '0',
+        inicioPlaneado: project.fechaInicio ?? today,
+        revisionDesde: project.fechaInicio ?? today,
+        revisionHasta: project.fechaFinPlan,
+        fechaInicioReal: null,
+        estado: ActivityEstado.PENDIENTE,
+        area: null,
+        activo: true,
+        costoEstimado: null,
+        responsablesIds: [supervisor.id],
+        supervisoresIds: [supervisor.id],
+      }),
+    );
+    await this.actividades.save(rows);
+  }
+
+  private async ensureDefaultActivityCatalog() {
+    const activeCount = await this.activityCatalog.count({ where: { activo: true } });
+    if (activeCount > 0) {
+      return;
+    }
+    const rows = DEFAULT_ACTIVITY_CATALOG.map((x, idx) =>
+      this.activityCatalog.create({
+        nombre: x.nombre,
+        descripcion: x.descripcion,
+        orden: idx + 1,
+        activo: true,
+      }),
+    );
+    await this.activityCatalog.save(rows);
+  }
 
   async findAll(companyId?: string) {
     const q = this.repo
       .createQueryBuilder('p')
       .leftJoinAndSelect('p.empresa', 'e')
+      .leftJoinAndSelect('p.supervisorAsignado', 'sup')
       .orderBy('p.fecha_inicio', 'DESC');
     if (companyId) {
       q.where('p.idEmpresa = :companyId', { companyId });
@@ -29,7 +192,7 @@ export class ProjectsService {
   async findOne(id: string) {
     const p = await this.repo.findOne({
       where: { id },
-      relations: ['empresa'],
+      relations: ['empresa', 'supervisorAsignado'],
     });
     if (!p) {
       throw new NotFoundException('Proyecto no encontrado');
@@ -37,13 +200,22 @@ export class ProjectsService {
     return p;
   }
 
-  async create(dto: CreateProjectDto) {
+  async create(dto: CreateProjectDto, user?: User) {
     const company = await this.companies.findOne({
       where: { id: dto.idEmpresa },
     });
     if (!company) {
       throw new NotFoundException('Empresa no encontrada');
     }
+    let supervisorId: string | null = null;
+    if (dto.idSupervisorAsignado) {
+      const sup = await this.users.findOne({ where: { id: dto.idSupervisorAsignado } });
+      if (!sup || !sup.activo || sup.rol !== UserRole.SUPERVISOR) {
+        throw new BadRequestException('Supervisor asignado inválido');
+      }
+      supervisorId = sup.id;
+    }
+
     const moneda = (dto.monedaPresupuesto ?? 'MXN').toUpperCase();
     const row = this.repo.create({
       idEmpresa: dto.idEmpresa,
@@ -55,9 +227,41 @@ export class ProjectsService {
       horasPlaneadasBase: String(dto.horasPlaneadasBase ?? 0),
       fechaInicio: dto.fechaInicio,
       fechaFinPlan: dto.fechaFinPlan,
+      idSupervisorAsignado: supervisorId,
       estado: dto.estado ?? 'PLANIFICADO',
     });
-    return this.repo.save(row);
+    const saved = await this.repo.save(row);
+
+    let selectedCatalogIds = dto.selectedActivityCatalogIds ?? [];
+    if (!selectedCatalogIds.length && dto.activityTemplateId) {
+      const tpl = await this.activityTemplates.findOne({
+        where: { id: dto.activityTemplateId, activo: true },
+      });
+      if (!tpl) {
+        throw new BadRequestException('Plantilla de actividades no encontrada');
+      }
+      selectedCatalogIds = tpl.catalogItemIds;
+    }
+    const createdBaseActivities = await this.buildProjectBaseActivities(
+      saved.id,
+      selectedCatalogIds,
+    );
+    await this.createSupervisorSeedActivities(
+      saved,
+      supervisorId,
+      createdBaseActivities,
+    );
+
+    if (user && dto.saveActivityTemplateName?.trim() && selectedCatalogIds.length) {
+      const tpl = this.activityTemplates.create({
+        nombre: dto.saveActivityTemplateName.trim(),
+        catalogItemIds: [...new Set(selectedCatalogIds)],
+        idCreadoPor: user.id,
+        activo: true,
+      });
+      await this.activityTemplates.save(tpl);
+    }
+    return this.findOne(saved.id);
   }
 
   async update(id: string, dto: UpdateProjectDto) {
@@ -89,6 +293,409 @@ export class ProjectsService {
     if (dto.monedaPresupuesto !== undefined) {
       p.monedaPresupuesto = dto.monedaPresupuesto.toUpperCase();
     }
+    if (dto.idSupervisorAsignado !== undefined) {
+      if (dto.idSupervisorAsignado === null) {
+        p.idSupervisorAsignado = null;
+      } else {
+        const sup = await this.users.findOne({ where: { id: dto.idSupervisorAsignado } });
+        if (!sup || !sup.activo || sup.rol !== UserRole.SUPERVISOR) {
+          throw new BadRequestException('Supervisor asignado inválido');
+        }
+        p.idSupervisorAsignado = sup.id;
+      }
+    }
     return this.repo.save(p);
+  }
+
+  async listActivityCatalog() {
+    await this.ensureDefaultActivityCatalog();
+    return this.activityCatalog.find({
+      where: { activo: true },
+      order: { orden: 'ASC', nombre: 'ASC' },
+    });
+  }
+
+  async createActivityCatalogItem(dto: CreateActivityCatalogItemDto, user: User) {
+    this.assertCanManageCatalog(user);
+    const nombre = dto.nombre.trim();
+    const exists = await this.activityCatalog.findOne({
+      where: { nombre, activo: true },
+    });
+    if (exists) {
+      throw new BadRequestException('Ya existe una actividad base con ese nombre');
+    }
+    const row = this.activityCatalog.create({
+      nombre,
+      descripcion: dto.descripcion?.trim() ?? null,
+      orden: dto.orden ?? 0,
+      activo: true,
+    });
+    return this.activityCatalog.save(row);
+  }
+
+  async updateActivityCatalogItem(
+    id: string,
+    dto: UpdateActivityCatalogItemDto,
+    user: User,
+  ) {
+    this.assertCanManageCatalog(user);
+    const row = await this.activityCatalog.findOne({ where: { id } });
+    if (!row) {
+      throw new NotFoundException('Actividad base no encontrada');
+    }
+    if (dto.nombre !== undefined) {
+      row.nombre = dto.nombre.trim();
+    }
+    if (dto.descripcion !== undefined) {
+      row.descripcion = dto.descripcion?.trim() || null;
+    }
+    if (dto.orden !== undefined) {
+      row.orden = dto.orden;
+    }
+    if (dto.activo !== undefined) {
+      row.activo = dto.activo;
+    }
+    return this.activityCatalog.save(row);
+  }
+
+  async removeActivityCatalogItem(id: string, user: User) {
+    this.assertCanManageCatalog(user);
+    const row = await this.activityCatalog.findOne({ where: { id } });
+    if (!row) {
+      throw new NotFoundException('Actividad base no encontrada');
+    }
+    row.activo = false;
+    await this.activityCatalog.save(row);
+    return { deleted: true, mode: 'baja' };
+  }
+
+  async listActivityTemplates() {
+    return this.activityTemplates.find({
+      where: { activo: true },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async createActivityTemplate(dto: CreateProjectActivityTemplateDto, user: User) {
+    if (
+      user.rol !== UserRole.DIRECCION &&
+      user.rol !== UserRole.SUPERADMIN &&
+      user.rol !== UserRole.SUPERVISOR
+    ) {
+      throw new ForbiddenException('No tienes permisos para crear plantillas');
+    }
+    const catalogRows = await this.activityCatalog.find({
+      where: { id: In(dto.catalogItemIds), activo: true },
+      select: ['id'],
+    });
+    if (catalogRows.length !== dto.catalogItemIds.length) {
+      throw new BadRequestException('Incluiste actividades del catálogo inexistentes o inactivas');
+    }
+    const row = this.activityTemplates.create({
+      nombre: dto.nombre.trim(),
+      catalogItemIds: [...new Set(dto.catalogItemIds)],
+      idCreadoPor: user.id,
+      activo: true,
+    });
+    return this.activityTemplates.save(row);
+  }
+
+  async listProjectBaseActivities(projectId: string, user: User) {
+    const project = await this.loadProject(projectId);
+    await this.assertProjectSupervisorOrDirection(user, project);
+    return this.projectBaseActivities.find({
+      where: { idProyecto: projectId, activo: true },
+      relations: ['responsable', 'asignadoPor'],
+      order: { orden: 'ASC', nombre: 'ASC' },
+    });
+  }
+
+  async setProjectBaseActivities(
+    projectId: string,
+    dto: SetProjectBaseActivitiesDto,
+    user: User,
+  ) {
+    const project = await this.loadProject(projectId);
+    await this.assertProjectSupervisorOrDirection(user, project);
+    await this.projectBaseActivities.update(
+      { idProyecto: projectId, activo: true },
+      { activo: false },
+    );
+    await this.buildProjectBaseActivities(projectId, dto.catalogItemIds);
+    return this.listProjectBaseActivities(projectId, user);
+  }
+
+  async assignProjectBaseActivity(
+    projectId: string,
+    baseActivityId: string,
+    dto: AssignProjectBaseActivityDto,
+    user: User,
+  ) {
+    const project = await this.loadProject(projectId);
+    await this.assertProjectSupervisorOrDirection(user, project);
+
+    const baseActivity = await this.projectBaseActivities.findOne({
+      where: { id: baseActivityId, idProyecto: projectId, activo: true },
+    });
+    if (!baseActivity) {
+      throw new NotFoundException('Actividad base del proyecto no encontrada');
+    }
+    const responsable = await this.users.findOne({ where: { id: dto.idResponsable } });
+    if (!responsable || !responsable.activo || responsable.rol !== UserRole.RESPONSABLE) {
+      throw new BadRequestException('Responsable inválido para la asignación');
+    }
+
+    baseActivity.idResponsable = responsable.id;
+    baseActivity.idAsignadoPor = user.id;
+    baseActivity.estado = 'ASIGNADA';
+    await this.projectBaseActivities.save(baseActivity);
+
+    // Genera una actividad operativa inicial para que el responsable pueda trabajar.
+    const today = new Date().toISOString().slice(0, 10);
+    const actividad = this.actividades.create({
+      idEmpresa: project.idEmpresa,
+      idProyecto: project.id,
+      idActividadBaseProyecto: baseActivity.id,
+      idActividadPadre: null,
+      titulo: `${baseActivity.nombre} - Ejecución`,
+      descripcion: baseActivity.descripcion,
+      idResponsable: responsable.id,
+      idSupervisorAsignador: project.idSupervisorAsignado,
+      autoAsignada: false,
+      duracionEstimadaHoras: '0',
+      horasCapacitadasEmpresa: '0',
+      horasCapacitadasActividad: '0',
+      inicioPlaneado: today,
+      revisionDesde: today,
+      revisionHasta: project.fechaFinPlan,
+      fechaInicioReal: null,
+      estado: ActivityEstado.PENDIENTE,
+      area: null,
+      activo: true,
+      costoEstimado: null,
+      responsablesIds: [responsable.id],
+      supervisoresIds: project.idSupervisorAsignado
+        ? [project.idSupervisorAsignado]
+        : [],
+    });
+    const created = await this.actividades.save(actividad);
+
+    return {
+      baseActivity: await this.projectBaseActivities.findOne({
+        where: { id: baseActivity.id },
+        relations: ['responsable', 'asignadoPor'],
+      }),
+      createdSubactivity: {
+        id: created.id,
+        titulo: created.titulo,
+        idResponsable: created.idResponsable,
+        estado: created.estado,
+      },
+    };
+  }
+
+  async createBaseActivitySubactivity(
+    projectId: string,
+    baseActivityId: string,
+    dto: CreateBaseActivitySubactivityDto,
+    user: User,
+  ) {
+    const project = await this.loadProject(projectId);
+    await this.assertProjectSupervisorOrDirection(user, project);
+    const baseActivity = await this.projectBaseActivities.findOne({
+      where: { id: baseActivityId, idProyecto: projectId, activo: true },
+    });
+    if (!baseActivity) {
+      throw new NotFoundException('Actividad base del proyecto no encontrada');
+    }
+    const responsable = await this.users.findOne({ where: { id: dto.idResponsable } });
+    if (!responsable || !responsable.activo || responsable.rol !== UserRole.RESPONSABLE) {
+      throw new BadRequestException('Responsable inválido para la subactividad');
+    }
+    let parentActivity = null as Actividad | null;
+    if (dto.idActividadPadre) {
+      parentActivity = await this.actividades.findOne({
+        where: {
+          id: dto.idActividadPadre,
+          idProyecto: projectId,
+          idActividadBaseProyecto: baseActivityId,
+          activo: true,
+        },
+      });
+      if (!parentActivity) {
+        throw new BadRequestException(
+          'La actividad padre indicada no pertenece al proyecto/base seleccionado',
+        );
+      }
+      if (parentActivity.idActividadPadre) {
+        throw new BadRequestException('Solo se permite un nivel de subactividad');
+      }
+    } else {
+      parentActivity = await this.actividades.findOne({
+        where: {
+          idProyecto: projectId,
+          idActividadBaseProyecto: baseActivityId,
+          idActividadPadre: IsNull(),
+          activo: true,
+        },
+        order: { createdAt: 'ASC' },
+      });
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const actividad = this.actividades.create({
+      idEmpresa: project.idEmpresa,
+      idProyecto: project.id,
+      idActividadBaseProyecto: baseActivity.id,
+      idActividadPadre: parentActivity?.id ?? null,
+      titulo: dto.titulo.trim(),
+      descripcion: dto.descripcion?.trim() ?? null,
+      idResponsable: responsable.id,
+      idSupervisorAsignador: project.idSupervisorAsignado,
+      autoAsignada: false,
+      duracionEstimadaHoras: '0',
+      horasCapacitadasEmpresa: '0',
+      horasCapacitadasActividad: '0',
+      inicioPlaneado: today,
+      revisionDesde: today,
+      revisionHasta: project.fechaFinPlan,
+      fechaInicioReal: null,
+      estado: ActivityEstado.PENDIENTE,
+      area: null,
+      activo: true,
+      costoEstimado: null,
+      responsablesIds: [responsable.id],
+      supervisoresIds: project.idSupervisorAsignado
+        ? [project.idSupervisorAsignado]
+        : [],
+    });
+    const created = await this.actividades.save(actividad);
+    return {
+      id: created.id,
+      idActividadPadre: created.idActividadPadre,
+      titulo: created.titulo,
+      idResponsable: created.idResponsable,
+      estado: created.estado,
+      createdAt: created.createdAt,
+    };
+  }
+
+  async listBaseActivitiesBoard(projectId: string, user: User) {
+    const project = await this.loadProject(projectId);
+    await this.assertProjectSupervisorOrDirection(user, project);
+    const baseActivities = await this.projectBaseActivities.find({
+      where: { idProyecto: projectId, activo: true },
+      relations: ['responsable', 'asignadoPor'],
+      order: { orden: 'ASC', nombre: 'ASC' },
+    });
+    if (!baseActivities.length) {
+      return {
+        project: {
+          id: project.id,
+          nombreProyecto: project.nombreProyecto,
+          idSupervisorAsignado: project.idSupervisorAsignado,
+        },
+        stats: {
+          totalBaseActivities: 0,
+          assignedBaseActivities: 0,
+          totalSubactivities: 0,
+          completedSubactivities: 0,
+          horasRegistradas: 0,
+        },
+        items: [],
+      };
+    }
+
+    const baseIds = baseActivities.map((x) => x.id);
+    const subacts = await this.actividades.find({
+      where: { idProyecto: projectId, activo: true, idActividadBaseProyecto: In(baseIds) },
+      relations: ['responsable'],
+      order: { createdAt: 'ASC' },
+    });
+
+    const subIds = subacts.map((s) => s.id);
+    const timeRows = subIds.length
+      ? await this.timeEntries
+          .createQueryBuilder('t')
+          .select('t.id_actividad', 'idActividad')
+          .addSelect('COALESCE(SUM(t.duracion_segundos),0)', 'segundos')
+          .where('t.id_actividad IN (:...ids)', { ids: subIds })
+          .andWhere('t.fin_at IS NOT NULL')
+          .groupBy('t.id_actividad')
+          .getRawMany<{ idActividad: string; segundos: string }>()
+      : [];
+    const hoursByActivity = new Map<string, number>(
+      timeRows.map((r) => [r.idActividad, Math.round((parseInt(r.segundos, 10) / 3600) * 100) / 100]),
+    );
+
+    const byBase = new Map<string, typeof subacts>();
+    for (const s of subacts) {
+      const arr = byBase.get(s.idActividadBaseProyecto ?? '') ?? [];
+      arr.push(s);
+      byBase.set(s.idActividadBaseProyecto ?? '', arr);
+    }
+
+    const items = baseActivities.map((b) => {
+      const subs = byBase.get(b.id) ?? [];
+      const serializedSubs = subs.map((s) => ({
+        id: s.id,
+        titulo: s.titulo,
+        estado: s.estado,
+        idResponsable: s.idResponsable,
+        responsable: s.responsable
+          ? {
+              id: s.responsable.id,
+              nombre: s.responsable.nombre,
+              apellido: s.responsable.apellido,
+            }
+          : null,
+        horasRegistradas: hoursByActivity.get(s.id) ?? 0,
+        createdAt: s.createdAt,
+        updatedAt: s.updatedAt,
+      }));
+      return {
+        id: b.id,
+        nombre: b.nombre,
+        descripcion: b.descripcion,
+        estado: b.estado,
+        idResponsable: b.idResponsable,
+        responsable: b.responsable
+          ? {
+              id: b.responsable.id,
+              nombre: b.responsable.nombre,
+              apellido: b.responsable.apellido,
+            }
+          : null,
+        subactivities: serializedSubs,
+      };
+    });
+
+    const totalSubactivities = items.reduce((acc, x) => acc + x.subactivities.length, 0);
+    const completedSubactivities = items.reduce(
+      (acc, x) =>
+        acc + x.subactivities.filter((s) => s.estado === ActivityEstado.COMPLETADA).length,
+      0,
+    );
+    const horasRegistradas = items.reduce(
+      (acc, x) =>
+        acc +
+        x.subactivities.reduce((inner, s) => inner + s.horasRegistradas, 0),
+      0,
+    );
+
+    return {
+      project: {
+        id: project.id,
+        nombreProyecto: project.nombreProyecto,
+        idSupervisorAsignado: project.idSupervisorAsignado,
+      },
+      stats: {
+        totalBaseActivities: items.length,
+        assignedBaseActivities: items.filter((x) => !!x.idResponsable).length,
+        totalSubactivities,
+        completedSubactivities,
+        horasRegistradas: Math.round(horasRegistradas * 100) / 100,
+      },
+      items,
+    };
   }
 }

@@ -21,6 +21,7 @@ import { CreateActividadDto } from './dto/create-actividad.dto';
 import { CreateManualTimeDto } from './dto/create-manual-time.dto';
 import { UpdateActividadDto } from './dto/update-actividad.dto';
 import { ActivitiesQueryDto } from './dto/activities-query.dto';
+import { ActivityEstadoCatalogService } from './activity-estado-catalog.service';
 
 @Injectable()
 export class ActivitiesService {
@@ -40,6 +41,7 @@ export class ActivitiesService {
     @InjectRepository(UserNotification)
     private readonly notifications: Repository<UserNotification>,
     private readonly team: TeamService,
+    private readonly estadoCatalog: ActivityEstadoCatalogService,
   ) {}
 
   private async notifyRoles(
@@ -179,6 +181,43 @@ export class ActivitiesService {
     return parseInt(rows?.s ?? '0', 10);
   }
 
+  private normalizeRequiredText(value: string | null | undefined, label: string): string {
+    const text = value?.trim() ?? '';
+    if (!text) {
+      throw new BadRequestException(`${label} es obligatoria`);
+    }
+    return text;
+  }
+
+  private async assertActivityAllowsTimeEntry(a: Actividad, fecha: string) {
+    if (a.estado === ActivityEstado.COMPLETADA || a.estado === ActivityEstado.DADA_BAJA) {
+      throw new BadRequestException(
+        'No puedes registrar horas en actividades completadas o dadas de baja',
+      );
+    }
+    if (a.idProyecto) {
+      const p = await this.proyectos.findOne({ where: { id: a.idProyecto } });
+      if (!p) {
+        throw new BadRequestException('La actividad apunta a un proyecto inexistente');
+      }
+      if (fecha < p.fechaInicio || fecha > p.fechaFinPlan) {
+        throw new BadRequestException(
+          'La fecha del registro está fuera del rango del proyecto',
+        );
+      }
+    }
+  }
+
+  private resolveTarifaHoraSnapshot(user: User): number {
+    const tarifa = parseFloat(user.tarifaHonorariosHora ?? '');
+    if (!Number.isFinite(tarifa) || tarifa <= 0) {
+      throw new BadRequestException(
+        'No existe costo por hora vigente para tu usuario. Contacta a Dirección.',
+      );
+    }
+    return tarifa;
+  }
+
   private serialize(
     a: Actividad,
     viewer: User,
@@ -294,6 +333,8 @@ export class ActivitiesService {
           }
         : undefined,
       idProyecto: a.idProyecto,
+      idActividadBaseProyecto: a.idActividadBaseProyecto,
+      idActividadPadre: a.idActividadPadre,
       proyecto: this.proyectoPayload(a, viewer),
       titulo: a.titulo,
       descripcion: a.descripcion,
@@ -435,6 +476,11 @@ export class ActivitiesService {
     }
     if (dto.idProyecto) {
       qb.andWhere('a.id_proyecto = :idProj', { idProj: dto.idProyecto });
+    }
+    if (dto.idActividadBaseProyecto) {
+      qb.andWhere('a.id_actividad_base_proyecto = :idBase', {
+        idBase: dto.idActividadBaseProyecto,
+      });
     }
     if (dto.estado) {
       qb.andWhere('a.estado = :est', { est: dto.estado });
@@ -704,6 +750,28 @@ export class ActivitiesService {
   async create(dto: CreateActividadDto, user: User) {
     await this.ensureCompany(dto.idEmpresa);
     await this.assertProyectoEnEmpresa(dto.idProyecto, dto.idEmpresa);
+    if (dto.idActividadPadre) {
+      const parent = await this.actividades.findOne({
+        where: { id: dto.idActividadPadre, activo: true },
+      });
+      if (!parent) {
+        throw new BadRequestException('La actividad padre indicada no existe o está inactiva');
+      }
+      if (parent.idActividadPadre) {
+        throw new BadRequestException('No se permite anidar subactividades en más de un nivel');
+      }
+      if (parent.idEmpresa !== dto.idEmpresa) {
+        throw new BadRequestException('La actividad padre no pertenece a la empresa indicada');
+      }
+      if ((dto.idProyecto ?? null) !== (parent.idProyecto ?? null)) {
+        throw new BadRequestException('La actividad padre pertenece a otro proyecto');
+      }
+      if ((dto.idActividadBaseProyecto ?? null) !== (parent.idActividadBaseProyecto ?? null)) {
+        throw new BadRequestException(
+          'La subactividad debe conservar la misma actividad base de su padre',
+        );
+      }
+    }
     let idResponsable = dto.idResponsable;
     let idSupervisorAsignador: string | null = null;
     let autoAsignada = dto.autoAsignada ?? false;
@@ -752,6 +820,8 @@ export class ActivitiesService {
     const row = this.actividades.create({
       idEmpresa: dto.idEmpresa,
       idProyecto: dto.idProyecto ?? null,
+      idActividadBaseProyecto: dto.idActividadBaseProyecto ?? null,
+      idActividadPadre: dto.idActividadPadre ?? null,
       titulo: dto.titulo,
       descripcion: dto.descripcion ?? null,
       idResponsable,
@@ -826,6 +896,16 @@ export class ActivitiesService {
       (user.rol === UserRole.RESPONSABLE || user.rol === UserRole.SUPERVISOR) &&
       dto.costoEstimado !== undefined;
 
+    if (
+      needSupervisorApproval &&
+      dto.estado !== undefined &&
+      !(await this.isEstadoCodigoKnown(dto.estado))
+    ) {
+      throw new BadRequestException(
+        `Estado desconocido o no registrado en catálogo: ${dto.estado}`,
+      );
+    }
+
     if (!needSupervisorApproval) {
       if (dto.inicioPlaneado !== undefined) {
         a.inicioPlaneado = dto.inicioPlaneado;
@@ -837,7 +917,7 @@ export class ActivitiesService {
         a.revisionHasta = dto.revisionHasta;
       }
       if (dto.estado !== undefined) {
-        if (!this.canSetEstado(user, dto.estado)) {
+        if (!(await this.canSetEstado(user, dto.estado))) {
           throw new ForbiddenException('No puedes asignar ese estado');
         }
         a.estado = dto.estado;
@@ -967,23 +1047,51 @@ export class ActivitiesService {
     );
   }
 
-  canSetEstado(user: User, estado: string): boolean {
-    const all = Object.values(ActivityEstado);
-    if (!all.includes(estado as ActivityEstado)) {
+  /** Código válido: enum de sistema o fila en `activity_estado_def`. */
+  private async isEstadoCodigoKnown(estado: string): Promise<boolean> {
+    const sistema = Object.values(ActivityEstado) as string[];
+    if (sistema.includes(estado)) {
+      return true;
+    }
+    return this.estadoCatalog.existsByCodigo(estado);
+  }
+
+  /**
+   * Quién puede aplicar el estado directamente (sin flujo de aprobación).
+   * Incluye estados personalizados del catálogo, no solo el enum `ActivityEstado`.
+   */
+  async canSetEstado(user: User, estado: string): Promise<boolean> {
+    const sistema = Object.values(ActivityEstado) as string[];
+    if (sistema.includes(estado)) {
+      if (user.rol === UserRole.SUPERADMIN || user.rol === UserRole.DIRECCION) {
+        return true;
+      }
+      if (user.rol === UserRole.RESPONSABLE) {
+        return [
+          ActivityEstado.EN_PROGRESO,
+          ActivityEstado.LISTO_REVISAR_A,
+          ActivityEstado.LISTO_REVISAR_B,
+          ActivityEstado.PENDIENTE,
+        ].includes(estado as ActivityEstado);
+      }
+      if (user.rol === UserRole.SUPERVISOR) {
+        return true;
+      }
       return false;
     }
-    if (user.rol === UserRole.SUPERADMIN || user.rol === UserRole.DIRECCION) {
+
+    const inCatalog = await this.estadoCatalog.existsByCodigo(estado);
+    if (!inCatalog) {
+      return false;
+    }
+    if (
+      user.rol === UserRole.SUPERADMIN ||
+      user.rol === UserRole.DIRECCION ||
+      user.rol === UserRole.SUPERVISOR
+    ) {
       return true;
     }
     if (user.rol === UserRole.RESPONSABLE) {
-      return [
-        ActivityEstado.EN_PROGRESO,
-        ActivityEstado.LISTO_REVISAR_A,
-        ActivityEstado.LISTO_REVISAR_B,
-        ActivityEstado.PENDIENTE,
-      ].includes(estado as ActivityEstado);
-    }
-    if (user.rol === UserRole.SUPERVISOR) {
       return true;
     }
     return false;
@@ -1119,6 +1227,10 @@ export class ActivitiesService {
     const sec = Math.floor((fin.getTime() - open.inicioAt.getTime()) / 1000);
     open.finAt = fin;
     open.duracionSegundos = sec;
+    const tarifa = this.resolveTarifaHoraSnapshot(user);
+    const horas = sec / 3600;
+    open.tarifaHoraSnapshot = tarifa.toFixed(2);
+    open.costoTotal = (horas * tarifa).toFixed(2);
     await this.tiempos.save(open);
     return open;
   }
@@ -1138,10 +1250,22 @@ export class ActivitiesService {
     if (!this.userIsCoResponsable(a, user.id)) {
       throw new ForbiddenException('Solo el responsable puede registrar tiempo');
     }
+    const descripcionSubactividad = this.normalizeRequiredText(
+      dto.descripcionSubactividad,
+      'La descripción de sub-actividad',
+    );
+    const descripcionTrabajo = this.normalizeRequiredText(
+      dto.descripcionTrabajo,
+      'La descripción del trabajo realizado',
+    );
+    await this.assertActivityAllowsTimeEntry(a, dto.fecha);
     const seg = Math.round(dto.horas * 3600);
     if (seg < 1) {
       throw new BadRequestException('Indica una duración válida');
     }
+    const tarifa = this.resolveTarifaHoraSnapshot(user);
+    const horas = seg / 3600;
+    const costoTotal = horas * tarifa;
     const inicio = new Date(`${dto.fecha}T12:00:00.000Z`);
     const fin = new Date(inicio.getTime() + seg * 1000);
     const entry = this.tiempos.create({
@@ -1150,6 +1274,10 @@ export class ActivitiesService {
       inicioAt: inicio,
       finAt: fin,
       duracionSegundos: seg,
+      descripcionSubactividad,
+      descripcionTrabajo,
+      tarifaHoraSnapshot: tarifa.toFixed(2),
+      costoTotal: costoTotal.toFixed(2),
     });
     await this.tiempos.save(entry);
     if (!a.fechaInicioReal) {
@@ -1162,7 +1290,11 @@ export class ActivitiesService {
     return {
       id: entry.id,
       duracionSegundos: seg,
-      horas: Math.round((seg / 3600) * 100) / 100,
+      horas: Math.round(horas * 100) / 100,
+      descripcionSubactividad: entry.descripcionSubactividad,
+      descripcionTrabajo: entry.descripcionTrabajo,
+      tarifaHora: tarifa,
+      costoTotal: Math.round(costoTotal * 100) / 100,
     };
   }
 
@@ -1181,6 +1313,10 @@ export class ActivitiesService {
       inicioAt: t.inicioAt,
       finAt: t.finAt,
       duracionSegundos: t.duracionSegundos,
+      descripcionSubactividad: t.descripcionSubactividad,
+      descripcionTrabajo: t.descripcionTrabajo,
+      tarifaHora: t.tarifaHoraSnapshot,
+      costoTotal: t.costoTotal,
       horas:
         t.duracionSegundos != null
           ? Math.round((t.duracionSegundos / 3600) * 100) / 100

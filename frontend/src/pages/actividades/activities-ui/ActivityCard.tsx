@@ -1,10 +1,10 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import {
   useMemo,
-  useState,
   type Dispatch,
   type SetStateAction,
 } from 'react';
+import { ActHorasInline } from '../ActHorasInline';
 import { ActCronogramaColumn } from '../ActCronogramaInline';
 import { ActEquipoColumn } from '../ActEquipoInline';
 import { ActProyectoBadge } from '../../../components/ActProyectoBadge';
@@ -14,20 +14,20 @@ import {
 } from '../../../components/CreatableColorBadge';
 import { userIsActivityResponsable } from '../../../lib/actividadPermissions';
 import type { Actividad, ActividadPersona, PublicUser } from '../../../lib/api';
-import { formatCurrencyAmount } from '../../../lib/currency';
 import { crmCapabilities } from '../../../lib/crmCapabilities';
-import { canSeeCosts, type UserRole } from '../../../lib/roles';
+import { type UserRole } from '../../../lib/roles';
 import {
+  buildEstadoCodesForCombo,
   ESTADOS_SISTEMA_CODIGOS,
   mergeEstadoOptionsForRow,
 } from '../ActividadesTableTree';
 import {
-  activityExplicitCosto,
   isAtrasadaAct,
 } from '../activitiesDashboardSelectors';
+import { DateInfoPanel } from './DateInfoPanel';
 import { ProgressBar } from './ProgressBar';
-import { SubactivityList, SubactivitySummaryChips } from './SubactivityList';
-import { buildMockSubactivities, summarizeSubactivities } from './subactivityMock';
+import { RoleAvatars } from './RoleAvatars';
+import { SubactivitySection } from './SubactivitySection';
 import { TaskActionsMenu } from './TaskActionsMenu';
 
 const CARD_ACCENT: Record<string, string> = {
@@ -43,13 +43,6 @@ function parseH(n: string | number | undefined): number {
   if (n === undefined || n === null || n === '') return 0;
   const x = typeof n === 'string' ? parseFloat(n) : Number(n);
   return Number.isFinite(x) ? x : 0;
-}
-
-function fmtH(n: string | number | undefined): string {
-  if (n === undefined || n === null || n === '') return '0';
-  const x = typeof n === 'string' ? parseFloat(n) : Number(n);
-  if (!Number.isFinite(x)) return '0';
-  return x.toLocaleString('es-MX', { maximumFractionDigits: 2 });
 }
 
 function activityDeadlineIso(a: Actividad): string | null {
@@ -71,6 +64,15 @@ function isPastDueDate(iso: string): boolean {
   today.setHours(0, 0, 0, 0);
   d.setHours(0, 0, 0, 0);
   return d < today;
+}
+
+function dueInLabel(iso: string | null): string | null {
+  if (!iso) return null;
+  const days = daysFromToday(iso);
+  if (days === null) return null;
+  if (days < 0) return `Venció hace ${Math.abs(days)} día${Math.abs(days) === 1 ? '' : 's'}`;
+  if (days === 0) return 'Vence hoy';
+  return `En ${days} día${days === 1 ? '' : 's'}`;
 }
 
 function derivePriority(a: Actividad): {
@@ -140,6 +142,17 @@ export type ActivityCardProps = {
   hardDelete: { mutate: (id: string) => void };
   onOpenCollaboration?: (a: Actividad) => void;
   index?: number;
+  allActivitiesForSubactivities: Actividad[];
+  createSubactivityFromBase: {
+    mutateAsync: (p: {
+      projectId: string;
+      baseActivityId: string;
+      parentActivityId: string;
+      titulo: string;
+      idResponsable: string;
+    }) => Promise<unknown>;
+    isPending: boolean;
+  };
 };
 
 export function ActivityCard({
@@ -167,11 +180,25 @@ export function ActivityCard({
   hardDelete,
   onOpenCollaboration,
   index = 0,
+  allActivitiesForSubactivities,
+  createSubactivityFromBase,
 }: ActivityCardProps) {
-  const [subsOpen, setSubsOpen] = useState(false);
-  const mockSubs = useMemo(() => buildMockSubactivities(a), [a]);
-  const rollup = useMemo(() => summarizeSubactivities(mockSubs), [mockSubs]);
-
+  const realSubs = useMemo(() => {
+    if (!a.idProyecto) return [] as Actividad[];
+    return allActivitiesForSubactivities
+      .filter(
+      (x) =>
+        x.id !== a.id &&
+        x.activo &&
+        x.idProyecto === a.idProyecto &&
+        x.idActividadPadre === a.id,
+      )
+      .sort((x, y) => {
+        const xa = x.createdAt ?? '';
+        const ya = y.createdAt ?? '';
+        return xa.localeCompare(ya);
+      });
+  }, [a, allActivitiesForSubactivities]);
   const plan = parseH(a.duracionEstimadaHoras);
   const reg = a.horasRegistradas ?? 0;
   const showCombo =
@@ -179,13 +206,15 @@ export function ActivityCard({
     rol === 'SUPERVISOR' ||
     rol === 'DIRECCION' ||
     rol === 'SUPERADMIN';
-  const catalogCodes = opcionesEstado(rol);
-  const estadoOptionsList = catalogCodes.includes(a.estado)
-    ? catalogCodes
-    : [...catalogCodes, a.estado];
-  const rowEstadoOptions = mergeEstadoOptionsForRow(
-    estadoCatalog,
-    estadoOptionsList,
+  const showTimer =
+    rol === 'RESPONSABLE' && userIsActivityResponsable(a, userId);
+  const estadoOptionsList = useMemo(() => {
+    const sistema = opcionesEstado(rol);
+    return buildEstadoCodesForCombo(rol, sistema, a.estado, estadoCatalog);
+  }, [rol, a.estado, estadoCatalog, opcionesEstado]);
+  const rowEstadoOptions = useMemo(
+    () => mergeEstadoOptionsForRow(estadoCatalog, estadoOptionsList),
+    [estadoCatalog, estadoOptionsList],
   );
   const estadosSistemaValues = estadoCatalog
     .filter((o) => o.esSistema)
@@ -202,20 +231,17 @@ export function ActivityCard({
   else if (reg > 0) fillPct = 100;
   const pct =
     plan > 0 ? Math.min(999, Math.round((reg / plan) * 100)) : reg > 0 ? null : 0;
-  const cotizado = activityExplicitCosto(a);
-  const imputado =
-    cotizado !== null && plan > 0 && cotizado > 0
-      ? (reg / plan) * cotizado
-      : null;
-  const disponible =
-    cotizado !== null && imputado !== null ? cotizado - imputado : null;
 
   const atrasada = isAtrasadaAct(a);
+  const canManageSubactivities =
+    showCombo && !!a.idProyecto && !!a.idActividadBaseProyecto;
   const dueSoon =
     !atrasada &&
     activityDeadlineIso(a) &&
     daysFromToday(activityDeadlineIso(a)!) !== null &&
     (daysFromToday(activityDeadlineIso(a)!) ?? 99) <= 7;
+  const dueLabel = dueInLabel(activityDeadlineIso(a));
+  const supervisorPersona = a.supervisorVista ?? a.supervisorAsignador ?? null;
 
   return (
     <motion.article
@@ -224,7 +250,7 @@ export function ActivityCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: Math.min(index * 0.04, 0.35), duration: 0.28 }}
       whileHover={{ y: -2 }}
-      className={`group relative flex flex-col overflow-hidden rounded-2xl border bg-gradient-to-b from-slate-900/95 to-slate-950/98 shadow-[0_12px_40px_rgba(0,0,0,0.35)] ring-1 transition hover:ring-teal-500/25 ${
+      className={`group relative flex flex-col overflow-hidden rounded-3xl border bg-gradient-to-br from-[#071127]/95 via-[#0a142d]/95 to-[#060d20]/95 shadow-[0_14px_42px_rgba(2,6,23,0.62)] ring-1 transition hover:shadow-[0_20px_50px_rgba(8,145,178,0.14)] hover:ring-cyan-400/20 ${
         atrasada
           ? 'border-rose-500/35 ring-rose-500/15'
           : dueSoon
@@ -237,9 +263,14 @@ export function ActivityCard({
         className="absolute inset-x-0 top-0 h-0.5 bg-[var(--act-accent)] opacity-90"
         aria-hidden
       />
-      <div className="flex flex-1 flex-col gap-2.5 p-4 pt-3.5">
+      <div className="flex flex-1 flex-col gap-3 p-4 pt-3.5">
         <div className="flex items-start justify-between gap-2">
-          <ActProyectoBadge nombre={a.proyecto?.nombreProyecto} />
+          <div className="space-y-2">
+            <ActProyectoBadge nombre={a.proyecto?.nombreProyecto} />
+            <span className="max-w-full truncate rounded-full bg-slate-900/70 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300 ring-1 ring-slate-700/50">
+              {a.empresa?.razonSocial ?? 'Sin empresa'}
+            </span>
+          </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {showCombo ? (
               <CreatableColorBadge
@@ -282,9 +313,6 @@ export function ActivityCard({
         </div>
 
         <header className="flex flex-wrap items-center gap-2">
-          <span className="max-w-full truncate rounded-md bg-slate-800/70 px-2 py-1 text-[11px] font-medium text-slate-200 ring-1 ring-slate-600/50">
-            {a.empresa?.razonSocial ?? '—'}
-          </span>
           {atrasada && (
             <span className="rounded-md bg-rose-950/50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-200 ring-1 ring-rose-700/40">
               Atrasada
@@ -297,11 +325,25 @@ export function ActivityCard({
           )}
         </header>
 
-        <h3 className="text-base font-semibold leading-snug tracking-tight text-slate-50">
+        <h3 className="text-lg font-bold leading-snug tracking-tight text-slate-50">
           {a.titulo}
         </h3>
 
-        <div className="act-dash-card__equipo text-[13px] [&_.act-equipo-badge-name]:text-slate-300">
+        <RoleAvatars
+          responsable={a.responsable}
+          supervisor={supervisorPersona}
+        />
+
+        <div className="rounded-xl border border-slate-800/70 bg-slate-950/35 p-2.5">
+          <DateInfoPanel
+            inicio={a.inicioPlaneado}
+            revision={a.revisionHasta ?? a.revisionDesde}
+            vencimiento={activityDeadlineIso(a)}
+            vencimientoHint={dueLabel}
+          />
+        </div>
+
+        <div className="act-dash-card__equipo rounded-xl border border-slate-800/70 bg-slate-950/35 p-2.5 text-[13px] [&_.act-equipo-badge-name]:text-slate-300">
           <ActEquipoColumn
             a={a}
             rol={rol}
@@ -312,66 +354,39 @@ export function ActivityCard({
           />
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              Horas registradas / plan
-            </span>
-            <div className="mt-1 space-y-1">
-              <ProgressBar
-                value={fillPct}
-                ariaLabel="Consumo de horas vs plan"
-                trackClassName="bg-slate-800"
-              />
-              <div className="flex items-baseline justify-between text-[12px] text-slate-400">
-                <span className="tabular-nums text-slate-200">
-                  {fmtH(reg)}h / {fmtH(plan)}h
-                </span>
-                {pct !== null && (
-                  <span className="text-slate-500">{pct}%</span>
-                )}
-              </div>
-            </div>
+        <div className="rounded-xl border border-slate-800/70 bg-slate-950/55 p-2.5">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            Horas registradas / plan
+          </span>
+          <div className="mt-1 space-y-1">
+            <ProgressBar
+              value={fillPct}
+              ariaLabel="Consumo de horas vs plan"
+              trackClassName="bg-slate-800"
+            />
+            <ActHorasInline
+              reg={reg}
+              plan={plan}
+              pct={pct}
+              canEditPlan={showCombo}
+              canOpenRegisterHours={showTimer}
+              isPatching={patchActivityFields.isPending}
+              onPatchPlan={(duracionEstimadaHoras) =>
+                patchActivityFields.mutate({
+                  id: a.id,
+                  body: { duracionEstimadaHoras },
+                })
+              }
+              onOpenRegisterHours={() => {
+                setTimeModal(a.id);
+                setDiaTrabajo(new Date().toISOString().slice(0, 10));
+                setHorasManual(1);
+              }}
+            />
           </div>
-          {canSeeCosts(rol) && (
-            <div className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-2.5 text-[11px]">
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div>
-                  <div className="text-slate-500">Cotiz.</div>
-                  <div className="mt-0.5 font-medium text-slate-200">
-                    {cotizado !== null
-                      ? formatCurrencyAmount(String(cotizado), 'MXN')
-                      : '—'}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-slate-500">Imput.</div>
-                  <div className="mt-0.5 font-medium text-slate-200">
-                    {imputado !== null && Number.isFinite(imputado)
-                      ? formatCurrencyAmount(String(imputado), 'MXN')
-                      : '—'}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-slate-500">Disp.</div>
-                  <div
-                    className={`mt-0.5 font-medium ${
-                      disponible !== null && disponible < 0
-                        ? 'text-rose-300'
-                        : 'text-slate-200'
-                    }`}
-                  >
-                    {disponible !== null && Number.isFinite(disponible)
-                      ? formatCurrencyAmount(disponible, 'MXN')
-                      : '—'}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
-        <div className="rounded-xl border border-slate-800/70 bg-slate-950/35 p-2.5">
+        <div className="rounded-xl border border-slate-800/70 bg-slate-950/40 p-2.5">
           <ActCronogramaColumn
             a={a}
             canEdit={showCombo}
@@ -438,46 +453,45 @@ export function ActivityCard({
             )}
         </footer>
 
-        <div className="border-t border-slate-800/60 pt-2.5">
-          <button
-            type="button"
-            className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-800/90 bg-slate-950/40 px-2.5 py-2 text-left text-[12px] text-slate-300 transition hover:border-slate-600 hover:bg-slate-900/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400/60"
-            aria-expanded={subsOpen}
-            onClick={() => setSubsOpen((v) => !v)}
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                Subactividades (vista previa)
-              </span>
-              <span className="mt-0.5 block">
-                <SubactivitySummaryChips rollup={rollup} />
-              </span>
-            </span>
-            <motion.span
-              aria-hidden
-              animate={{ rotate: subsOpen ? 180 : 0 }}
-              className="shrink-0 text-slate-500"
-            >
-              ▾
-            </motion.span>
-          </button>
-          <AnimatePresence initial={false}>
-            {subsOpen && (
-              <motion.div
-                key="subs"
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
-                className="overflow-hidden"
-              >
-                <div className="mt-2">
-                  <SubactivityList items={mockSubs} rollup={rollup} dense />
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+        <SubactivitySection
+          parentActivity={a}
+          subactivities={realSubs}
+          canManage={canManageSubactivities}
+          canEditDates={showCombo}
+          patchDatesPending={patchActivityFields.isPending}
+          responsableOptions={responsableEquipoOptions}
+          isCreating={createSubactivityFromBase.isPending}
+          onUpdateSubactivityDates={(payload) =>
+            patchActivityFields.mutate({
+              id: payload.id,
+              body: {
+                ...(payload.inicioPlaneado !== undefined && {
+                  inicioPlaneado: payload.inicioPlaneado,
+                }),
+                ...(payload.revisionDesde !== undefined && {
+                  revisionDesde: payload.revisionDesde,
+                }),
+                ...(payload.revisionHasta !== undefined && {
+                  revisionHasta: payload.revisionHasta,
+                }),
+              },
+            })
+          }
+          onCreate={async ({ titulo, idResponsable }) => {
+            if (!a.idProyecto || !a.idActividadBaseProyecto) {
+              throw new Error(
+                'Esta actividad no esta vinculada a proyecto/actividad base.',
+              );
+            }
+            await createSubactivityFromBase.mutateAsync({
+              projectId: a.idProyecto,
+              baseActivityId: a.idActividadBaseProyecto,
+              parentActivityId: a.id,
+              titulo,
+              idResponsable,
+            });
+          }}
+        />
       </div>
     </motion.article>
   );

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { type FormEvent, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   Link,
   useNavigate,
@@ -22,10 +22,14 @@ import {
 } from 'recharts';
 import {
   apiFetch,
+  type ActivityCatalogItem,
   type Actividad,
   type Company,
   type Contact,
   type Project,
+  type ProjectActivityTemplate,
+  type ProjectBaseActivity,
+  type PublicUser,
 } from '../../lib/api';
 import { ProjectCollaborationPanel } from '../../components/collaboration/ProjectCollaborationPanel';
 import { MONEDAS_COTIZACION, formatCurrencyAmount } from '../../lib/currency';
@@ -133,6 +137,8 @@ export function CompanyDetailPage() {
   const puedeBorrarEmpresa = isSuperadmin(rol);
   const puedeEditarContactos = puedeGestionAlta;
   const verMontos = canSeeCosts(rol);
+  const puedeVerActividadesBase =
+    rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN';
 
   const setTab = (t: TabKey) => {
     setSearchParams(t === 'contactos' ? {} : { tab: t }, { replace: true });
@@ -164,6 +170,64 @@ export function CompanyDetailPage() {
       apiFetch<Project[]>(`/projects?companyId=${encodeURIComponent(id!)}`),
     enabled: !!id && !isError,
     staleTime: 60_000,
+  });
+
+  const { data: baseActivitiesByProject = {} } = useQuery({
+    queryKey: [
+      'projects',
+      'base-activities-by-project',
+      id,
+      user?.id,
+      rol,
+      projects.map((p) => p.id).join(','),
+    ],
+    queryFn: async () => {
+      const entries = await Promise.all(
+        projects.map(async (p) => {
+          if (
+            rol === 'SUPERVISOR' &&
+            p.idSupervisorAsignado &&
+            p.idSupervisorAsignado !== user?.id
+          ) {
+            return [p.id, [] as ProjectBaseActivity[]] as const;
+          }
+          try {
+            const rows = await apiFetch<ProjectBaseActivity[]>(
+              `/projects/${encodeURIComponent(p.id)}/base-activities`,
+            );
+            return [p.id, rows] as const;
+          } catch {
+            return [p.id, [] as ProjectBaseActivity[]] as const;
+          }
+        }),
+      );
+      return Object.fromEntries(entries) as Record<string, ProjectBaseActivity[]>;
+    },
+    enabled: !!id && !isError && !!projects.length && puedeVerActividadesBase,
+    staleTime: 20_000,
+  });
+
+  const { data: activityCatalog = [] } = useQuery({
+    queryKey: ['projects', 'activity-catalog'],
+    queryFn: () =>
+      apiFetch<ActivityCatalogItem[]>('/projects/catalog/activities'),
+    enabled: !!uid,
+    staleTime: 120_000,
+  });
+
+  const { data: activityTemplates = [] } = useQuery({
+    queryKey: ['projects', 'activity-templates'],
+    queryFn: () =>
+      apiFetch<ProjectActivityTemplate[]>('/projects/templates/activity-sets'),
+    enabled: !!uid,
+    staleTime: 120_000,
+  });
+
+  const { data: users = [] } = useQuery({
+    queryKey: ['users', uid, 'for-project-create'],
+    queryFn: () => apiFetch<PublicUser[]>('/users'),
+    enabled: !!uid && puedeGestionAlta,
+    staleTime: 120_000,
   });
 
   const { data: allActs = [] } = useQuery({
@@ -266,6 +330,8 @@ export function CompanyDetailPage() {
       estActividades: number;
       regActividades: number;
       esSinProyecto: boolean;
+      baseActivitiesCount: number;
+      baseActivitiesNames: string[];
     };
     const rows: Row[] = [];
 
@@ -288,6 +354,10 @@ export function CompanyDetailPage() {
         estActividades: est,
         regActividades: reg,
         esSinProyecto: false,
+        baseActivitiesCount: (baseActivitiesByProject[p.id] ?? []).length,
+        baseActivitiesNames: (baseActivitiesByProject[p.id] ?? [])
+          .slice(0, 3)
+          .map((x) => x.nombre),
       });
     }
 
@@ -310,11 +380,13 @@ export function CompanyDetailPage() {
         estActividades: est,
         regActividades: reg,
         esSinProyecto: true,
+        baseActivitiesCount: 0,
+        baseActivitiesNames: [],
       });
     }
 
     return rows;
-  }, [projects, companyActs]);
+  }, [projects, companyActs, baseActivitiesByProject]);
 
   const [nombre, setNombre] = useState('');
   const [correo, setCorreo] = useState('');
@@ -332,6 +404,13 @@ export function CompanyDetailPage() {
   const [npPresupuesto, setNpPresupuesto] = useState<number | ''>('');
   const [npMoneda, setNpMoneda] = useState('MXN');
   const [npHoras, setNpHoras] = useState<number | ''>('');
+  const [npSupervisorId, setNpSupervisorId] = useState('');
+  const [npSelectedCatalogIds, setNpSelectedCatalogIds] = useState<string[]>([]);
+  const [npTemplateId, setNpTemplateId] = useState('');
+  const [npSaveTemplateName, setNpSaveTemplateName] = useState('');
+  const [showCatalogEditor, setShowCatalogEditor] = useState(false);
+  const [newCatalogName, setNewCatalogName] = useState('');
+  const [newCatalogDescription, setNewCatalogDescription] = useState('');
   const [expandedProjectId, setExpandedProjectId] = useState<string | null>(
     null,
   );
@@ -363,6 +442,18 @@ export function CompanyDetailPage() {
     };
   }, [projects, companyActs]);
 
+  const supervisorOptions = useMemo(
+    () => users.filter((u) => u.activo && u.rol === 'SUPERVISOR'),
+    [users],
+  );
+
+  useEffect(() => {
+    if (!npTemplateId) return;
+    const tpl = activityTemplates.find((t) => t.id === npTemplateId);
+    if (!tpl) return;
+    setNpSelectedCatalogIds(tpl.catalogItemIds);
+  }, [npTemplateId, activityTemplates]);
+
   const addContact = useMutation({
     mutationFn: () =>
       apiFetch<Contact>(`/companies/${id}/contacts`, {
@@ -385,17 +476,16 @@ export function CompanyDetailPage() {
   });
 
   const setPrincipalContact = useMutation({
-    mutationFn: async (contactId: string) => {
-      const others = contacts.filter((c) => c.id !== contactId && c.esPrincipal);
-      for (const o of others) {
-        await apiFetch(`/companies/${id}/contacts/${o.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ esPrincipal: false }),
-        });
-      }
+    mutationFn: async ({
+      contactId,
+      esPrincipal,
+    }: {
+      contactId: string;
+      esPrincipal: boolean;
+    }) => {
       await apiFetch(`/companies/${id}/contacts/${contactId}`, {
         method: 'PATCH',
-        body: JSON.stringify({ esPrincipal: true }),
+        body: JSON.stringify({ esPrincipal }),
       });
     },
     onSuccess: () => {
@@ -452,6 +542,10 @@ export function CompanyDetailPage() {
           fechaInicio: npInicio,
           fechaFinPlan: npFin,
           monedaPresupuesto: npMoneda,
+          idSupervisorAsignado: npSupervisorId || undefined,
+          activityTemplateId: npTemplateId || undefined,
+          selectedActivityCatalogIds: npSelectedCatalogIds,
+          saveActivityTemplateName: npSaveTemplateName.trim() || undefined,
         }),
       }),
     onSuccess: () => {
@@ -465,7 +559,41 @@ export function CompanyDetailPage() {
       setNpPresupuesto('');
       setNpMoneda('MXN');
       setNpHoras('');
+      setNpSupervisorId('');
+      setNpTemplateId('');
+      setNpSelectedCatalogIds([]);
+      setNpSaveTemplateName('');
       setShowProjectForm(false);
+    },
+  });
+
+  const createCatalogActivity = useMutation({
+    mutationFn: () =>
+      apiFetch<ActivityCatalogItem>('/projects/catalog/activities', {
+        method: 'POST',
+        body: JSON.stringify({
+          nombre: newCatalogName.trim(),
+          descripcion: newCatalogDescription.trim() || undefined,
+        }),
+      }),
+    onSuccess: (created) => {
+      qc.invalidateQueries({ queryKey: ['projects', 'activity-catalog'] });
+      setNpSelectedCatalogIds((prev) =>
+        prev.includes(created.id) ? prev : [...prev, created.id],
+      );
+      setNewCatalogName('');
+      setNewCatalogDescription('');
+    },
+  });
+
+  const removeCatalogActivity = useMutation({
+    mutationFn: (activityId: string) =>
+      apiFetch(`/projects/catalog/activities/${activityId}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (_data, activityId) => {
+      qc.invalidateQueries({ queryKey: ['projects', 'activity-catalog'] });
+      setNpSelectedCatalogIds((prev) => prev.filter((x) => x !== activityId));
     },
   });
 
@@ -477,6 +605,9 @@ export function CompanyDetailPage() {
   function onSubmitProject(e: FormEvent) {
     e.preventDefault();
     if (!npNombre.trim() || !id) {
+      return;
+    }
+    if (!npTemplateId && npSelectedCatalogIds.length === 0) {
       return;
     }
     createProject.mutate();
@@ -873,7 +1004,7 @@ export function CompanyDetailPage() {
                         onChange={(e) => setMarcarPrincipal(e.target.checked)}
                         className="h-4 w-4 rounded border-slate-300 text-teal-600"
                       />
-                      Marcar como contacto principal
+                      Marcar como contacto estrella
                     </label>
                     <div className="mt-4 flex flex-wrap gap-2">
                       <motion.button
@@ -929,7 +1060,7 @@ export function CompanyDetailPage() {
                               </span>
                               {c.esPrincipal && (
                                 <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[0.65rem] font-bold uppercase tracking-wide text-teal-800">
-                                  Principal
+                                  Estrella
                                 </span>
                               )}
                             </div>
@@ -945,19 +1076,22 @@ export function CompanyDetailPage() {
                         </div>
                         {puedeEditarContactos && (
                           <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 sm:border-0 sm:pt-0">
-                            {!c.esPrincipal && (
-                              <motion.button
-                                type="button"
-                                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
-                                disabled={setPrincipalContact.isPending}
-                                whileTap={{ scale: 0.97 }}
-                                onClick={() =>
-                                  setPrincipalContact.mutate(c.id)
-                                }
-                              >
-                                Marcar principal
-                              </motion.button>
-                            )}
+                            <motion.button
+                              type="button"
+                              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                              disabled={setPrincipalContact.isPending}
+                              whileTap={{ scale: 0.97 }}
+                              onClick={() =>
+                                setPrincipalContact.mutate({
+                                  contactId: c.id,
+                                  esPrincipal: !c.esPrincipal,
+                                })
+                              }
+                            >
+                              {c.esPrincipal
+                                ? 'Quitar estrella'
+                                : 'Marcar estrella'}
+                            </motion.button>
                             <motion.button
                               type="button"
                               className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600"
@@ -1207,12 +1341,171 @@ export function CompanyDetailPage() {
                             required
                           />
                         </label>
+                        <label className="sm:col-span-2">
+                          <span className="text-xs font-semibold text-slate-700">
+                            Supervisor asignado
+                          </span>
+                          <select
+                            className={inputClass}
+                            value={npSupervisorId}
+                            onChange={(e) => setNpSupervisorId(e.target.value)}
+                          >
+                            <option value="">Sin asignar</option>
+                            {supervisorOptions.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.nombre} {s.apellido}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+
+                      <div className="mt-5 rounded-xl border border-slate-200 bg-white/80 p-4">
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                            Actividades base del proyecto
+                          </p>
+                          {puedeGestionAlta && (
+                            <button
+                              type="button"
+                              className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700"
+                              onClick={() => setShowCatalogEditor((v) => !v)}
+                            >
+                              {showCatalogEditor ? 'Ocultar editor' : 'Editar catálogo'}
+                            </button>
+                          )}
+                        </div>
+
+                        <label className="mb-3 block">
+                          <span className="text-xs font-semibold text-slate-700">
+                            Cargar plantilla guardada (opcional)
+                          </span>
+                          <select
+                            className={inputClass}
+                            value={npTemplateId}
+                            onChange={(e) => setNpTemplateId(e.target.value)}
+                          >
+                            <option value="">Sin plantilla</option>
+                            {activityTemplates.map((tpl) => (
+                              <option key={tpl.id} value={tpl.id}>
+                                {tpl.nombre}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        {showCatalogEditor && (
+                          <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                            <p className="mb-2 text-xs font-semibold text-slate-700">
+                              Editor rápido del catálogo (Dirección)
+                            </p>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <input
+                                className={inputClass}
+                                placeholder="Nueva actividad base"
+                                value={newCatalogName}
+                                onChange={(e) => setNewCatalogName(e.target.value)}
+                              />
+                              <input
+                                className={inputClass}
+                                placeholder="Descripción corta (opcional)"
+                                value={newCatalogDescription}
+                                onChange={(e) =>
+                                  setNewCatalogDescription(e.target.value)
+                                }
+                              />
+                            </div>
+                            <div className="mt-2">
+                              <button
+                                type="button"
+                                className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                                disabled={
+                                  createCatalogActivity.isPending ||
+                                  !newCatalogName.trim()
+                                }
+                                onClick={() => createCatalogActivity.mutate()}
+                              >
+                                Agregar al catálogo
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                          {activityCatalog.map((item) => {
+                            const checked = npSelectedCatalogIds.includes(item.id);
+                            return (
+                              <label
+                                key={item.id}
+                                className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                              >
+                                <input
+                                  type="checkbox"
+                                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-600"
+                                  checked={checked}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setNpSelectedCatalogIds((prev) =>
+                                        prev.includes(item.id)
+                                          ? prev
+                                          : [...prev, item.id],
+                                      );
+                                    } else {
+                                      setNpSelectedCatalogIds((prev) =>
+                                        prev.filter((x) => x !== item.id),
+                                      );
+                                    }
+                                  }}
+                                />
+                                <span className="min-w-0">
+                                  <span className="block text-xs font-semibold text-slate-800">
+                                    {item.nombre}
+                                  </span>
+                                  {item.descripcion ? (
+                                    <span className="block text-[11px] text-slate-500">
+                                      {item.descripcion}
+                                    </span>
+                                  ) : null}
+                                  {showCatalogEditor && (
+                                    <button
+                                      type="button"
+                                      className="mt-1 text-[11px] font-semibold text-rose-600"
+                                      onClick={() => removeCatalogActivity.mutate(item.id)}
+                                    >
+                                      Quitar del catálogo
+                                    </button>
+                                  )}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+
+                        <label className="mt-3 block">
+                          <span className="text-xs font-semibold text-slate-700">
+                            Guardar selección como plantilla (opcional)
+                          </span>
+                          <input
+                            className={inputClass}
+                            value={npSaveTemplateName}
+                            onChange={(e) => setNpSaveTemplateName(e.target.value)}
+                            placeholder="Ej. Auditoría pyme estándar"
+                          />
+                        </label>
                       </div>
                       <div className="mt-4">
+                        {!npTemplateId && npSelectedCatalogIds.length === 0 && (
+                          <p className="mb-2 text-xs text-amber-700">
+                            Selecciona al menos una actividad base o una plantilla para crear el proyecto.
+                          </p>
+                        )}
                         <motion.button
                           type="submit"
                           className="rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-                          disabled={createProject.isPending}
+                          disabled={
+                            createProject.isPending ||
+                            (!npTemplateId && npSelectedCatalogIds.length === 0)
+                          }
                           whileTap={{ scale: 0.98 }}
                         >
                           {createProject.isPending
@@ -1285,6 +1578,11 @@ export function CompanyDetailPage() {
                                   label: '—',
                                   tone: 'muted' as const,
                                 };
+                            const saludLabel =
+                              salud.label === 'Sin actividad' &&
+                              row.baseActivitiesCount > 0
+                                ? 'Base configurada'
+                                : salud.label;
                             const open = expandedProjectId === row.id;
                             return (
                               <motion.tr
@@ -1307,6 +1605,14 @@ export function CompanyDetailPage() {
                                       · {pRow.tipoFacturacion}
                                     </p>
                                   )}
+                                  {!row.esSinProyecto && row.baseActivitiesCount > 0 && (
+                                    <p className="mt-1 text-xs text-teal-700">
+                                      {row.baseActivitiesCount} actividades base
+                                      {row.baseActivitiesNames.length
+                                        ? `: ${row.baseActivitiesNames.join(', ')}${row.baseActivitiesCount > row.baseActivitiesNames.length ? '…' : ''}`
+                                        : ''}
+                                    </p>
+                                  )}
                                 </td>
                                 <td className="px-4 py-3 align-top">
                                   {pRow ? (
@@ -1320,7 +1626,7 @@ export function CompanyDetailPage() {
                                       }`}
                                     >
                                       {estadoProyectoLabel(pRow.estado)} ·{' '}
-                                      {salud.label}
+                                      {saludLabel}
                                     </span>
                                   ) : (
                                     '—'
@@ -1662,6 +1968,8 @@ export function CompanyDetailPage() {
                         <ul className="mt-4 space-y-4">
                           {projects.map((p) => {
                             const hp = projectHoursProgress(p.id, companyActs);
+                            const baseCount =
+                              (baseActivitiesByProject[p.id] ?? []).length;
                             const tp = timelineProgress(
                               p.fechaInicio,
                               p.fechaFinPlan,
@@ -1750,7 +2058,9 @@ export function CompanyDetailPage() {
                                     </div>
                                   ) : (
                                     <p className="mt-6 text-xs text-slate-400">
-                                      Sin actividades vinculadas a este proyecto.
+                                      {baseCount > 0
+                                        ? `Sin ejecución aún. Ya hay ${baseCount} actividades base configuradas en el proyecto.`
+                                        : 'Sin actividades vinculadas a este proyecto.'}
                                     </p>
                                   )}
                                 </div>

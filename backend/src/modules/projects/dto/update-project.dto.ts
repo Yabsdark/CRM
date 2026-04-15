@@ -4,6 +4,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Min,
 } from 'class-validator';
@@ -47,4 +48,8 @@ export class UpdateProjectDto {
     message: 'monedaPresupuesto debe ser un código ISO 4217 de 3 letras',
   })
   monedaPresupuesto?: string;
+
+  @IsOptional()
+  @IsUUID()
+  idSupervisorAsignado?: string | null;
 }

@@ -18,6 +18,7 @@ import { PasswordSetupPage } from './pages/PasswordSetupPage';
 import { UserProfilePage } from './pages/admin/UserProfilePage';
 import { AnalyticsHubPage } from './pages/analytics/AnalyticsHubPage';
 import { ApprovalsPage } from './pages/operacion/ApprovalsPage';
+import { ProjectBaseActivitiesBoardPage } from './pages/proyectos/ProjectBaseActivitiesBoardPage';
 
 function PrivateRoute({ children }: { children: ReactNode }) {
   const { token } = useAuth();
@@ -58,6 +59,14 @@ function AppRoutes() {
         <Route index element={<DashboardPage />} />
         <Route path="actividades" element={<ActividadesPage />} />
         <Route path="analitica" element={<AnalyticsHubPage />} />
+        <Route
+          path="proyectos/actividades-base"
+          element={
+            <RoleRoute roles={['SUPERVISOR', 'DIRECCION', 'SUPERADMIN']}>
+              <ProjectBaseActivitiesBoardPage />
+            </RoleRoute>
+          }
+        />
         <Route
           path="operacion/aprobaciones"
           element={

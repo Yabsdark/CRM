@@ -17,6 +17,14 @@ export class CreateActividadDto {
   @IsUUID()
   idProyecto?: string | null;
 
+  @IsOptional()
+  @IsUUID()
+  idActividadBaseProyecto?: string | null;
+
+  @IsOptional()
+  @IsUUID()
+  idActividadPadre?: string | null;
+
   @IsString()
   titulo: string;
 

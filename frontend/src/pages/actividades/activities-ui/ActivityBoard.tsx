@@ -1,7 +1,9 @@
 import { motion } from 'motion/react';
+import type { ColorBadgeOption } from '../../../components/CreatableColorBadge';
 import type { Actividad } from '../../../lib/api';
 import { ActProyectoBadge } from '../../../components/ActProyectoBadge';
 import { ActivityCard, type ActivityCardProps } from './ActivityCard';
+import { KanbanBoard } from './KanbanBoard';
 
 function groupActivitiesByProyecto(activities: Actividad[]) {
   const map = new Map<
@@ -31,52 +33,50 @@ type CardProps = Omit<ActivityCardProps, 'a' | 'index'>;
 export function ActivityBoard({
   activities,
   agruparPorProyecto,
+  estadoCatalog,
   cardProps,
 }: {
   activities: Actividad[];
   agruparPorProyecto: boolean;
+  estadoCatalog: ColorBadgeOption[];
   cardProps: CardProps;
 }) {
   const renderCard = (a: Actividad, index: number) => (
     <ActivityCard key={a.id} a={a} index={index} {...cardProps} />
   );
 
-  if (agruparPorProyecto) {
+  if (!agruparPorProyecto) {
     return (
-      <motion.div
-        className="flex flex-col gap-8"
-        layout
-        transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
-      >
-        {groupActivitiesByProyecto(activities).map((g) => (
-          <motion.section
-            key={g.key}
-            layout
-            aria-label={g.nombre ?? 'Sin proyecto'}
-            className="space-y-3"
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-slate-800/80 pb-2">
-              <ActProyectoBadge nombre={g.nombre} />
-              <span className="rounded-full bg-slate-800/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-400 ring-1 ring-slate-700/60">
-                {g.items.length}
-              </span>
-            </div>
-            <div className="act-dash-grid">
-              {g.items.map((a, i) => renderCard(a, i))}
-            </div>
-          </motion.section>
-        ))}
-      </motion.div>
+      <KanbanBoard
+        activities={activities}
+        estadoCatalog={estadoCatalog}
+        cardProps={cardProps}
+      />
     );
   }
 
   return (
     <motion.div
-      className="act-dash-grid"
+      className="flex flex-col gap-8"
       layout
       transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
     >
-      {activities.map((a, i) => renderCard(a, i))}
+      {groupActivitiesByProyecto(activities).map((g) => (
+        <motion.section
+          key={g.key}
+          layout
+          aria-label={g.nombre ?? 'Sin proyecto'}
+          className="space-y-3"
+        >
+          <div className="flex items-center justify-between gap-3 border-b border-slate-800/80 pb-2">
+            <ActProyectoBadge nombre={g.nombre} />
+            <span className="rounded-full bg-slate-800/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-400 ring-1 ring-slate-700/60">
+              {g.items.length}
+            </span>
+          </div>
+          <div className="act-dash-grid">{g.items.map((a, i) => renderCard(a, i))}</div>
+        </motion.section>
+      ))}
     </motion.div>
   );
 }

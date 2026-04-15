@@ -1,4 +1,5 @@
 import { motion } from 'motion/react';
+import { formatDecimalHoursAsHM } from '../../../lib/hoursFormat';
 import type { SubactivityMock } from './subactivityMock';
 import { ProgressBar } from './ProgressBar';
 import { StatusBadge } from './StatusBadge';
@@ -65,8 +66,8 @@ export function SubactivityRow({
         </div>
       </td>
       <td className="py-2 pr-3 text-right tabular-nums text-slate-400">
-        {s.horasReg.toLocaleString('es-MX', { maximumFractionDigits: 2 })}h /{' '}
-        {s.horasPlan.toLocaleString('es-MX', { maximumFractionDigits: 2 })}h
+        {formatDecimalHoursAsHM(s.horasReg)}h /{' '}
+        {formatDecimalHoursAsHM(s.horasPlan)}h
       </td>
     </motion.tr>
   );

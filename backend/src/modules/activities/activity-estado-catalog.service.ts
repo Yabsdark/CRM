@@ -69,6 +69,15 @@ export class ActivityEstadoCatalogService implements OnModuleInit {
     });
   }
 
+  /** Indica si el código existe en el catálogo (incluye estados de sistema y personalizados). */
+  async existsByCodigo(codigo: string): Promise<boolean> {
+    const row = await this.repo.findOne({
+      where: { codigo },
+      select: ['codigo'],
+    });
+    return !!row;
+  }
+
   async create(dto: CreateActivityEstadoDefDto): Promise<ActivityEstadoDef> {
     const dup = await this.repo.findOne({ where: { codigo: dto.codigo } });
     if (dup) {

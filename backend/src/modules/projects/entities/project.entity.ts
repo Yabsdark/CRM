@@ -8,6 +8,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { Company } from '../../crm/entities/company.entity';
+import { User } from '../../auth/entities/user.entity';
 
 @Entity('proyectos')
 export class Project {
@@ -26,6 +27,13 @@ export class Project {
 
   @Column({ name: 'nombre_proyecto', type: 'varchar', length: 180 })
   nombreProyecto: string;
+
+  @Column({ name: 'id_supervisor_asignado', type: 'uuid', nullable: true })
+  idSupervisorAsignado: string | null;
+
+  @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'id_supervisor_asignado' })
+  supervisorAsignado: User | null;
 
   @Column({ type: 'varchar', length: 30, default: 'PLANIFICADO' })
   estado: string;
