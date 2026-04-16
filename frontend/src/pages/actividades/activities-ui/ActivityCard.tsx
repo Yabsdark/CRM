@@ -25,9 +25,7 @@ import {
   isAtrasadaAct,
 } from '../activitiesDashboardSelectors';
 import { EditableTitle } from './EditableTitle';
-import { DateInfoPanel } from './DateInfoPanel';
 import { ProgressBar } from './ProgressBar';
-import { RoleAvatars } from './RoleAvatars';
 import { SubactivitySection } from './SubactivitySection';
 import { TaskActionsMenu } from './TaskActionsMenu';
 
@@ -65,15 +63,6 @@ function isPastDueDate(iso: string): boolean {
   today.setHours(0, 0, 0, 0);
   d.setHours(0, 0, 0, 0);
   return d < today;
-}
-
-function dueInLabel(iso: string | null): string | null {
-  if (!iso) return null;
-  const days = daysFromToday(iso);
-  if (days === null) return null;
-  if (days < 0) return `Venció hace ${Math.abs(days)} día${Math.abs(days) === 1 ? '' : 's'}`;
-  if (days === 0) return 'Vence hoy';
-  return `En ${days} día${days === 1 ? '' : 's'}`;
 }
 
 function derivePriority(a: Actividad): {
@@ -244,8 +233,6 @@ export function ActivityCard({
     activityDeadlineIso(a) &&
     daysFromToday(activityDeadlineIso(a)!) !== null &&
     (daysFromToday(activityDeadlineIso(a)!) ?? 99) <= 7;
-  const dueLabel = dueInLabel(activityDeadlineIso(a));
-  const supervisorPersona = a.supervisorVista ?? a.supervisorAsignador ?? null;
   const compact = layoutDensity === 'compact';
 
   return (
@@ -358,22 +345,6 @@ export function ActivityCard({
             }
           }}
         />
-
-        <RoleAvatars
-          responsable={a.responsable}
-          supervisor={supervisorPersona}
-        />
-
-        <div
-          className={`rounded-xl border border-slate-800/70 bg-slate-950/35 ${compact ? 'p-2' : 'p-2.5'}`}
-        >
-          <DateInfoPanel
-            inicio={a.inicioPlaneado}
-            revision={a.revisionHasta ?? a.revisionDesde}
-            vencimiento={activityDeadlineIso(a)}
-            vencimientoHint={dueLabel}
-          />
-        </div>
 
         <div
           className={`act-dash-card__equipo rounded-xl border border-slate-800/70 bg-slate-950/35 [&_.act-equipo-badge-name]:text-slate-300 ${

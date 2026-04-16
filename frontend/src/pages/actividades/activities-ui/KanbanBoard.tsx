@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { motion } from 'motion/react';
 import type { ColorBadgeOption } from '../../../components/CreatableColorBadge';
 import type { Actividad } from '../../../lib/api';
@@ -10,6 +17,11 @@ import {
   moveColumnEstadoInOrder,
   saveColumnOrder,
 } from './kanbanColumnOrder';
+import {
+  loadKanbanColumnWidthsMap,
+  loadLegacyKanbanUniformWidth,
+  saveKanbanColumnWidthsMap,
+} from './kanbanColumnWidth';
 import { KanbanColumn } from './KanbanColumn';
 
 type CardProps = Omit<ActivityCardProps, 'a' | 'index'>;
@@ -79,6 +91,17 @@ function accentForCustomEstado(estado: string): string {
     h = (h * 31 + estado.charCodeAt(i)) | 0;
   }
   return EXTRA_COLUMN_ACCENTS[Math.abs(h) % EXTRA_COLUMN_ACCENTS.length];
+}
+
+function columnWidthBounds(embedded: boolean): {
+  defaultW: number;
+  minW: number;
+  maxW: number;
+} {
+  if (embedded) {
+    return { defaultW: 288, minW: 220, maxW: 520 };
+  }
+  return { defaultW: 360, minW: 280, maxW: 560 };
 }
 
 /**
@@ -160,6 +183,72 @@ export function KanbanBoard({
     [columns, savedColumnOrder],
   );
 
+  const { defaultW, minW, maxW } = columnWidthBounds(embedded);
+  const [widthsByEstado, setWidthsByEstado] = useState<
+    Record<string, number>
+  >({});
+  const widthsRef = useRef(widthsByEstado);
+  widthsRef.current = widthsByEstado;
+  const embeddedModeRef = useRef(embedded);
+
+  const displayColumnEstadosKey = displayColumns.map((c) => c.estado).join('|');
+
+  useEffect(() => {
+    const modeSwitched = embeddedModeRef.current !== embedded;
+    embeddedModeRef.current = embedded;
+    const stored = loadKanbanColumnWidthsMap(embedded, minW, maxW);
+    const legacyUniform = loadLegacyKanbanUniformWidth(
+      embedded,
+      minW,
+      maxW,
+    );
+    setWidthsByEstado((prev) => {
+      const next: Record<string, number> = {};
+      for (const col of displayColumns) {
+        const e = col.estado;
+        const fromPrev = modeSwitched ? undefined : prev[e];
+        const fromStored = stored[e];
+        const base =
+          fromStored ?? fromPrev ?? legacyUniform ?? defaultW;
+        next[e] = Math.min(maxW, Math.max(minW, Math.round(base)));
+      }
+      return next;
+    });
+  }, [displayColumnEstadosKey, embedded, defaultW, minW, maxW]);
+
+  const startResizeColumn = useCallback(
+    (estado: string, event: React.MouseEvent) => {
+      event.preventDefault();
+      const startX = event.clientX;
+      const startW = Math.min(
+        maxW,
+        Math.max(minW, widthsRef.current[estado] ?? defaultW),
+      );
+      let currentW = startW;
+      let liveMap: Record<string, number> = { ...widthsRef.current };
+      const onMove = (ev: MouseEvent) => {
+        const dx = ev.clientX - startX;
+        currentW = Math.min(maxW, Math.max(minW, Math.round(startW + dx)));
+        liveMap = { ...liveMap, [estado]: currentW };
+        setWidthsByEstado(liveMap);
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        const merged = { ...liveMap, [estado]: currentW };
+        const pruned: Record<string, number> = {};
+        for (const c of displayColumns) {
+          pruned[c.estado] = merged[c.estado] ?? defaultW;
+        }
+        setWidthsByEstado(pruned);
+        saveKanbanColumnWidthsMap(pruned, embedded);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    },
+    [embedded, minW, maxW, defaultW, displayColumnEstadosKey],
+  );
+
   const byEstado = useMemo(() => {
     const m = new Map<string, Actividad[]>();
     for (const row of activities) {
@@ -194,8 +283,6 @@ export function KanbanBoard({
     [columns],
   );
 
-  const colWidthClass = embedded ? 'w-[min(288px,78vw)]' : 'w-[360px]';
-
   return (
     <div
       className={
@@ -213,6 +300,10 @@ export function KanbanBoard({
             <span className="font-medium text-slate-400">Columnas:</span>{' '}
             arrastra el asa en el encabezado → suelta sobre otra columna para
             reordenar (se guarda en este navegador).
+            <span className="mx-1.5 text-slate-600">·</span>
+            <span className="font-medium text-slate-400">Ancho:</span> arrastra
+            el separador a la derecha de una columna para cambiar solo esa
+            columna (se guarda en este navegador).
           </p>
           <button
             type="button"
@@ -226,31 +317,57 @@ export function KanbanBoard({
           </button>
         </div>
       )}
-      <motion.div
-        layout
-        className={`flex min-w-max ${embedded ? 'gap-2.5' : 'gap-3'}`}
-      >
+      <motion.div layout className="flex min-w-max items-stretch">
         {displayColumns.map((column) => (
-          <div key={column.estado} className={`${colWidthClass} shrink-0`}>
-            <KanbanColumn
-              estado={column.estado}
-              title={column.title}
-              subtitle={column.subtitle}
-              accentClassName={column.accentClassName}
-              items={byEstado.get(column.estado) ?? []}
-              cardProps={cardProps}
-              embedded={embedded}
-              dropTargetActive={
-                dropHoverEstado === column.estado &&
-                columnDragHoverEstado === null
-              }
-              onDragHoverColumn={() => setDropHoverEstado(column.estado)}
-              onMoveCardToColumn={moveCardToColumn}
-              columnHeaderDropActive={columnDragHoverEstado === column.estado}
-              onColumnDragHover={() => setColumnDragHoverEstado(column.estado)}
-              onReorderColumn={reorderColumn}
-            />
-          </div>
+          <Fragment key={column.estado}>
+            <div
+              className="shrink-0 min-w-0"
+              style={{
+                width: widthsByEstado[column.estado] ?? defaultW,
+              }}
+            >
+              <KanbanColumn
+                estado={column.estado}
+                title={column.title}
+                subtitle={column.subtitle}
+                accentClassName={column.accentClassName}
+                items={byEstado.get(column.estado) ?? []}
+                cardProps={cardProps}
+                embedded={embedded}
+                dropTargetActive={
+                  dropHoverEstado === column.estado &&
+                  columnDragHoverEstado === null
+                }
+                onDragHoverColumn={() => setDropHoverEstado(column.estado)}
+                onMoveCardToColumn={moveCardToColumn}
+                columnHeaderDropActive={
+                  columnDragHoverEstado === column.estado
+                }
+                onColumnDragHover={() =>
+                  setColumnDragHoverEstado(column.estado)
+                }
+                onReorderColumn={reorderColumn}
+              />
+            </div>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={`Redimensionar ancho de la columna ${column.title}`}
+              title={`Arrastra para cambiar solo el ancho de «${column.title}»`}
+              onMouseDown={(e) => startResizeColumn(column.estado, e)}
+              className="group/kres relative z-[2] flex w-2.5 shrink-0 cursor-col-resize select-none items-stretch justify-center self-stretch py-2"
+            >
+              <span className="pointer-events-none my-auto flex h-14 w-full flex-col items-center justify-center gap-0.5 rounded-full border border-slate-700/50 bg-slate-950/70 px-0.5 opacity-80 shadow-sm transition group-hover/kres:border-cyan-500/40 group-hover/kres:bg-slate-900/90 group-hover/kres:opacity-100">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <span
+                    key={i}
+                    className="h-0.5 w-0.5 rounded-full bg-slate-400 group-hover/kres:bg-cyan-200/80"
+                    aria-hidden
+                  />
+                ))}
+              </span>
+            </div>
+          </Fragment>
         ))}
       </motion.div>
     </div>

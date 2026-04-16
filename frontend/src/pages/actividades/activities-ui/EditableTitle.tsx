@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
 const VARIANT = {
   /** Subactividad / filas compactas */
@@ -20,11 +20,10 @@ const VARIANT = {
   },
 } as const;
 
-/** Transición más pausada (~2×) para que no se sienta brusca. */
-const TITLE_SPRING = {
-  type: 'spring' as const,
-  stiffness: 240,
-  damping: 46,
+/** Opacidad sola (sin scale) para evitar “rastro”/doble capa con overflow en tarjetas. */
+const TITLE_CROSSFADE = {
+  duration: 0.14,
+  ease: [0.4, 0, 0.2, 1] as const,
 };
 
 export type EditableTitleVariant = keyof typeof VARIANT;
@@ -41,7 +40,7 @@ export type EditableTitleProps = {
   onCommit: (next: string) => void;
   editable?: boolean;
   disabled?: boolean;
-  /** Identificador estable por fila (p. ej. id de actividad) para `layoutId` único. */
+  /** Identificador estable por fila (p. ej. id de actividad) para keys de animación. */
   instanceId: string;
   className?: string;
   /** `inline`: subactividades; `card`: titular de tarjeta de actividad. */
@@ -80,8 +79,6 @@ export function EditableTitle({
   variant = 'inline',
   allowWrap = false,
 }: EditableTitleProps) {
-  const reactId = useId().replace(/:/g, '');
-  const layoutId = `editable-title-${instanceId}-${reactId}`;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const v = VARIANT[variant];
@@ -135,18 +132,16 @@ export function EditableTitle({
   const editFieldClass = `${shell} border-0 bg-slate-800/45 ${v.inputText} shadow-none outline-none ring-0 transition-[background-color,box-shadow] placeholder:text-slate-500 focus:bg-slate-800/65 focus:ring-2 focus:ring-emerald-500/45`;
 
   return (
-    <div className={`relative min-w-0 ${className}`}>
-      <AnimatePresence mode="popLayout" initial={false}>
+    <div className={`relative min-w-0 isolation-isolate ${className}`}>
+      <AnimatePresence mode="wait" initial={false}>
         {editing ? (
           allowWrap ? (
             <motion.textarea
-              key="edit-area"
-              layout
-              layoutId={layoutId}
-              initial={{ opacity: 0.65, scale: 0.985 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0.65, scale: 0.985 }}
-              transition={TITLE_SPRING}
+              key={`${instanceId}-edit-area`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={TITLE_CROSSFADE}
               value={draft}
               rows={2}
               autoFocus
@@ -171,14 +166,12 @@ export function EditableTitle({
             />
           ) : (
             <motion.input
-              key="edit"
+              key={`${instanceId}-edit`}
               type="text"
-              layout
-              layoutId={layoutId}
-              initial={{ opacity: 0.65, scale: 0.985 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0.65, scale: 0.985 }}
-              transition={TITLE_SPRING}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={TITLE_CROSSFADE}
               value={draft}
               autoFocus
               autoComplete="off"
@@ -202,14 +195,12 @@ export function EditableTitle({
           )
         ) : (
           <motion.button
-            key="view"
+            key={`${instanceId}-view`}
             type="button"
-            layout
-            layoutId={layoutId}
-            initial={{ opacity: 0.65, scale: 0.985 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0.65, scale: 0.985 }}
-            transition={TITLE_SPRING}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={TITLE_CROSSFADE}
             disabled={disabled}
             title={value}
             onClick={(e) => {

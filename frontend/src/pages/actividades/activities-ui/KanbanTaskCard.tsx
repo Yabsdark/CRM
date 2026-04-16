@@ -19,13 +19,15 @@ export function KanbanTaskCard({
   index: number;
 }) {
   const compact = cardProps.layoutDensity === 'compact';
+  const stripClass = compact ? 'w-9' : 'w-11';
   return (
     <motion.div
       layout
       transition={{ layout: LAYOUT_SPRING }}
-      className="relative flex gap-0"
+      className="relative flex items-stretch gap-0"
     >
-      <div className={`relative shrink-0 ${compact ? 'w-7' : 'w-9'}`}>
+      {/* Toda la franja izquierda a la altura de la tarjeta = zona de arrastre usable */}
+      <div className={`relative flex shrink-0 flex-col self-stretch ${stripClass}`}>
         <div
           draggable
           onDragStart={(e) => {
@@ -33,8 +35,8 @@ export function KanbanTaskCard({
             e.dataTransfer.setData('text/plain', activity.id);
             e.dataTransfer.effectAllowed = 'move';
           }}
-          className="absolute left-0 top-1/2 z-20 flex -translate-y-1/2 cursor-grab flex-col items-center gap-0.5 rounded-lg border border-slate-700/60 bg-slate-950/90 px-1.5 py-2 text-slate-500 shadow-sm backdrop-blur-sm transition hover:border-cyan-500/35 hover:text-cyan-200/90 active:cursor-grabbing"
-          title="Arrastrar a otra columna"
+          className={`z-20 flex h-full min-h-[5rem] flex-1 cursor-grab touch-none flex-col items-center justify-center gap-1 rounded-l-2xl border-y border-l border-slate-700/60 bg-slate-950/90 px-1.5 py-2 text-slate-500 shadow-sm backdrop-blur-sm transition hover:border-cyan-500/40 hover:text-cyan-200/90 active:cursor-grabbing ${compact ? 'min-h-[4.5rem] rounded-l-xl' : ''}`}
+          title="Arrastrar desde aquí a otra columna"
           aria-label="Arrastrar tarjeta a otra columna"
           role="button"
           tabIndex={0}
