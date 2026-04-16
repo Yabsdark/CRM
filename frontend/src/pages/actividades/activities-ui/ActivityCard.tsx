@@ -144,6 +144,8 @@ export type ActivityCardProps = {
   onOpenCollaboration?: (a: Actividad) => void;
   index?: number;
   allActivitiesForSubactivities: Actividad[];
+  /** Tarjetas más densas (p. ej. Kanban dentro de la tabla). */
+  layoutDensity?: 'default' | 'compact';
   createSubactivityFromBase: {
     mutateAsync: (p: {
       projectId: string;
@@ -182,6 +184,7 @@ export function ActivityCard({
   onOpenCollaboration,
   index = 0,
   allActivitiesForSubactivities,
+  layoutDensity = 'default',
   createSubactivityFromBase,
 }: ActivityCardProps) {
   const realSubs = useMemo(() => {
@@ -243,6 +246,7 @@ export function ActivityCard({
     (daysFromToday(activityDeadlineIso(a)!) ?? 99) <= 7;
   const dueLabel = dueInLabel(activityDeadlineIso(a));
   const supervisorPersona = a.supervisorVista ?? a.supervisorAsignador ?? null;
+  const compact = layoutDensity === 'compact';
 
   return (
     <motion.article
@@ -250,8 +254,12 @@ export function ActivityCard({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: Math.min(index * 0.04, 0.35), duration: 0.28 }}
-      whileHover={{ y: -2 }}
-      className={`group relative flex flex-col overflow-hidden rounded-3xl border bg-gradient-to-br from-[#071127]/95 via-[#0a142d]/95 to-[#060d20]/95 shadow-[0_14px_42px_rgba(2,6,23,0.62)] ring-1 transition hover:shadow-[0_20px_50px_rgba(8,145,178,0.14)] hover:ring-cyan-400/20 ${
+      whileHover={compact ? { y: -1 } : { y: -2 }}
+      className={`group relative flex flex-col overflow-hidden border bg-gradient-to-br from-[#071127]/95 via-[#0a142d]/95 to-[#060d20]/95 ring-1 transition ${
+        compact
+          ? 'rounded-2xl shadow-[0_8px_28px_rgba(2,6,23,0.45)] hover:shadow-[0_12px_32px_rgba(8,145,178,0.1)] hover:ring-cyan-400/15'
+          : 'rounded-3xl shadow-[0_14px_42px_rgba(2,6,23,0.62)] hover:shadow-[0_20px_50px_rgba(8,145,178,0.14)] hover:ring-cyan-400/20'
+      } ${
         atrasada
           ? 'border-rose-500/35 ring-rose-500/15'
           : dueSoon
@@ -264,11 +272,19 @@ export function ActivityCard({
         className="absolute inset-x-0 top-0 h-0.5 bg-[var(--act-accent)] opacity-90"
         aria-hidden
       />
-      <div className="flex flex-1 flex-col gap-3 p-4 pt-3.5">
+      <div
+        className={`flex flex-1 flex-col ${compact ? 'gap-2 p-3 pt-2.5' : 'gap-3 p-4 pt-3.5'}`}
+      >
         <div className="flex items-start justify-between gap-2">
-          <div className="space-y-2">
+          <div className={compact ? 'space-y-1' : 'space-y-2'}>
             <ActProyectoBadge nombre={a.proyecto?.nombreProyecto} />
-            <span className="max-w-full truncate rounded-full bg-slate-900/70 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300 ring-1 ring-slate-700/50">
+            <span
+              className={`max-w-full truncate rounded-full bg-slate-900/70 font-semibold uppercase tracking-[0.14em] text-slate-300 ring-1 ring-slate-700/50 ${
+                compact
+                  ? 'px-2 py-0.5 text-[9px]'
+                  : 'px-2.5 py-1 text-[10px]'
+              }`}
+            >
               {a.empresa?.razonSocial ?? 'Sin empresa'}
             </span>
           </div>
@@ -328,7 +344,7 @@ export function ActivityCard({
 
         <EditableTitle
           variant="card"
-          className="min-w-0"
+          className={compact ? 'min-w-0 text-[0.82rem] leading-snug' : 'min-w-0'}
           instanceId={a.id}
           value={a.titulo}
           editable={showCombo}
@@ -348,7 +364,9 @@ export function ActivityCard({
           supervisor={supervisorPersona}
         />
 
-        <div className="rounded-xl border border-slate-800/70 bg-slate-950/35 p-2.5">
+        <div
+          className={`rounded-xl border border-slate-800/70 bg-slate-950/35 ${compact ? 'p-2' : 'p-2.5'}`}
+        >
           <DateInfoPanel
             inicio={a.inicioPlaneado}
             revision={a.revisionHasta ?? a.revisionDesde}
@@ -357,7 +375,11 @@ export function ActivityCard({
           />
         </div>
 
-        <div className="act-dash-card__equipo rounded-xl border border-slate-800/70 bg-slate-950/35 p-2.5 text-[13px] [&_.act-equipo-badge-name]:text-slate-300">
+        <div
+          className={`act-dash-card__equipo rounded-xl border border-slate-800/70 bg-slate-950/35 [&_.act-equipo-badge-name]:text-slate-300 ${
+            compact ? 'p-2 text-[11px]' : 'p-2.5 text-[13px]'
+          }`}
+        >
           <ActEquipoColumn
             a={a}
             rol={rol}
@@ -368,7 +390,9 @@ export function ActivityCard({
           />
         </div>
 
-        <div className="rounded-xl border border-slate-800/70 bg-slate-950/55 p-2.5">
+        <div
+          className={`rounded-xl border border-slate-800/70 bg-slate-950/55 ${compact ? 'p-2' : 'p-2.5'}`}
+        >
           <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
             Horas registradas / plan
           </span>
@@ -400,7 +424,9 @@ export function ActivityCard({
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-800/70 bg-slate-950/40 p-2.5">
+        <div
+          className={`rounded-xl border border-slate-800/70 bg-slate-950/40 ${compact ? 'p-2' : 'p-2.5'}`}
+        >
           <ActCronogramaColumn
             a={a}
             canEdit={showCombo}
@@ -425,7 +451,9 @@ export function ActivityCard({
           />
         </div>
 
-        <footer className="flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-2.5">
+        <footer
+          className={`flex flex-wrap items-center gap-2 border-t border-slate-800/80 ${compact ? 'pt-2' : 'pt-2.5'}`}
+        >
           <span
             className={`rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ${
               pr.tone === 'critical'
@@ -467,55 +495,57 @@ export function ActivityCard({
             )}
         </footer>
 
-        <SubactivitySection
-          parentActivity={a}
-          subactivities={realSubs}
-          canManage={canManageSubactivities}
-          rol={rol}
-          userId={userId}
-          opcionesEstado={opcionesEstado}
-          estadoCatalog={estadoCatalog}
-          onEstadoCatalogCreate={onEstadoCatalogCreate}
-          onEstadoCatalogUpdate={onEstadoCatalogUpdate}
-          onEstadoCatalogDelete={onEstadoCatalogDelete}
-          patchSubactivityFields={patchActivityFields}
-          misSupervisoresLocal={misSupervisoresEquipo}
-          canEditSubactivityFields={showCombo}
-          canEditDates={showCombo}
-          patchDatesPending={patchActivityFields.isPending}
-          responsableOptions={responsableEquipoOptions}
-          isCreating={createSubactivityFromBase.isPending}
-          onUpdateSubactivityDates={(payload) =>
-            patchActivityFields.mutate({
-              id: payload.id,
-              body: {
-                ...(payload.inicioPlaneado !== undefined && {
-                  inicioPlaneado: payload.inicioPlaneado,
-                }),
-                ...(payload.revisionDesde !== undefined && {
-                  revisionDesde: payload.revisionDesde,
-                }),
-                ...(payload.revisionHasta !== undefined && {
-                  revisionHasta: payload.revisionHasta,
-                }),
-              },
-            })
-          }
-          onCreate={async ({ titulo, idResponsable }) => {
-            if (!a.idProyecto || !a.idActividadBaseProyecto) {
-              throw new Error(
-                'Esta actividad no esta vinculada a proyecto/actividad base.',
-              );
+        {!compact && (
+          <SubactivitySection
+            parentActivity={a}
+            subactivities={realSubs}
+            canManage={canManageSubactivities}
+            rol={rol}
+            userId={userId}
+            opcionesEstado={opcionesEstado}
+            estadoCatalog={estadoCatalog}
+            onEstadoCatalogCreate={onEstadoCatalogCreate}
+            onEstadoCatalogUpdate={onEstadoCatalogUpdate}
+            onEstadoCatalogDelete={onEstadoCatalogDelete}
+            patchSubactivityFields={patchActivityFields}
+            misSupervisoresLocal={misSupervisoresEquipo}
+            canEditSubactivityFields={showCombo}
+            canEditDates={showCombo}
+            patchDatesPending={patchActivityFields.isPending}
+            responsableOptions={responsableEquipoOptions}
+            isCreating={createSubactivityFromBase.isPending}
+            onUpdateSubactivityDates={(payload) =>
+              patchActivityFields.mutate({
+                id: payload.id,
+                body: {
+                  ...(payload.inicioPlaneado !== undefined && {
+                    inicioPlaneado: payload.inicioPlaneado,
+                  }),
+                  ...(payload.revisionDesde !== undefined && {
+                    revisionDesde: payload.revisionDesde,
+                  }),
+                  ...(payload.revisionHasta !== undefined && {
+                    revisionHasta: payload.revisionHasta,
+                  }),
+                },
+              })
             }
-            await createSubactivityFromBase.mutateAsync({
-              projectId: a.idProyecto,
-              baseActivityId: a.idActividadBaseProyecto,
-              parentActivityId: a.id,
-              titulo,
-              idResponsable,
-            });
-          }}
-        />
+            onCreate={async ({ titulo, idResponsable }) => {
+              if (!a.idProyecto || !a.idActividadBaseProyecto) {
+                throw new Error(
+                  'Esta actividad no esta vinculada a proyecto/actividad base.',
+                );
+              }
+              await createSubactivityFromBase.mutateAsync({
+                projectId: a.idProyecto,
+                baseActivityId: a.idActividadBaseProyecto,
+                parentActivityId: a.id,
+                titulo,
+                idResponsable,
+              });
+            }}
+          />
+        )}
       </div>
     </motion.article>
   );

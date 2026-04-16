@@ -708,7 +708,43 @@ p {
   line-height: 1.5;
 }
 
-/* Actividades — tabla jerárquica + combobox estado */
+/* Actividades — jerarquía en CSS Grid (fila maestra + panel Kanban ancho completo) */
+.act-tree-table.act-tree-grid-shell {
+  display: block;
+  border-collapse: unset;
+}
+
+.act-tree-grid,
+.act-tree-grid-row {
+  display: grid;
+  grid-template-columns:
+    2.25rem
+    minmax(5rem, 0.95fr)
+    minmax(4.75rem, 0.68fr)
+    minmax(8rem, 1.45fr)
+    minmax(4.5rem, 0.58fr)
+    minmax(6.25rem, 0.92fr)
+    minmax(6.75rem, 0.82fr)
+    minmax(5.75rem, 0.72fr)
+    minmax(5.25rem, 0.62fr)
+    minmax(5rem, 0.62fr)
+    2.75rem;
+  column-gap: 0.2rem;
+  align-items: center;
+}
+
+.act-tree-grid-cell {
+  padding: 0.45rem 0.35rem;
+  border-bottom: 1px solid #f3f4f6;
+  min-width: 0;
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.act-tree-grid-header {
+  align-items: end;
+}
+
 .act-tree-table {
   width: 100%;
   min-width: 1180px;
@@ -716,31 +752,54 @@ p {
   border-spacing: 0;
 }
 
-.act-tree-table thead th {
+.act-tree-table thead th,
+.act-tree-grid-header > .act-tree-grid-cell {
   font-size: 0.68rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: #6b7280;
   font-weight: 600;
-  padding: 0.5rem 0.45rem;
+  padding: 0.5rem 0.35rem;
   border-bottom: 1px solid #e5e7eb;
   text-align: left;
   background: #fafafa;
 }
 
-.act-tree-parent-row td {
+.act-tree-parent-row td,
+.act-tree-parent-row > .act-tree-grid-cell {
   font-weight: 600;
   color: #111827;
   vertical-align: middle;
-  padding: 0.55rem 0.45rem;
+  padding: 0.55rem 0.35rem;
   border-bottom: 1px solid #e5e7eb;
 }
 
-.act-tree-child-row td {
+.act-tree-child-row td,
+.act-tree-child-row > .act-tree-grid-cell {
   vertical-align: middle;
-  padding: 0.45rem 0.45rem;
+  padding: 0.45rem 0.35rem;
   border-bottom: 1px solid #f3f4f6;
   font-size: 0.85rem;
+}
+
+.act-tree-row-bundle {
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.act-tree-row-bundle--open > .act-tree-grid-row > .act-tree-grid-cell {
+  border-bottom-color: transparent;
+}
+
+.act-tree-expand-kanban {
+  border-top: 1px solid #e5e7eb;
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 3px 0 0 0 rgba(5, 150, 105, 0.55);
+}
+
+.act-tree-expand-kanban__inner {
+  max-width: 100%;
 }
 
 .act-tree-child-row .act-tree-indent {
@@ -838,6 +897,9 @@ p {
   width: 2.25rem;
   padding-left: 0.25rem !important;
   vertical-align: middle;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
 }
 
 .act-tree-task-title {
@@ -3612,7 +3674,8 @@ select {
   margin-top: 0.5rem;
 }
 
-.act-table-view-shell .act-tree-table thead th {
+.act-table-view-shell .act-tree-table thead th,
+.act-table-view-shell .act-tree-grid-header > .act-tree-grid-cell {
   position: sticky;
   top: 0;
   z-index: 4;
@@ -3622,21 +3685,53 @@ select {
   box-shadow: 0 1px 0 rgba(15, 23, 42, 0.9);
 }
 
-.act-table-view-shell .act-tree-parent-row td {
+.act-table-view-shell .act-tree-parent-row td,
+.act-table-view-shell .act-tree-parent-row > .act-tree-grid-cell {
   color: #e2e8f0;
   border-bottom-color: rgba(148, 163, 184, 0.15);
   background: rgba(30, 41, 59, 0.55) !important;
 }
 
-.act-table-view-shell .act-tree-child-row td {
+.act-table-view-shell .act-tree-child-row td,
+.act-table-view-shell .act-tree-child-row > .act-tree-grid-cell {
   color: #cbd5e1;
   border-bottom-color: rgba(148, 163, 184, 0.12);
   background: rgba(15, 23, 42, 0.4);
 }
 
-.act-table-view-shell .act-tree-sub-row td {
-  background: rgba(2, 6, 23, 0.55);
+.act-table-view-shell .act-tree-grid-cell {
   border-bottom-color: rgba(148, 163, 184, 0.1);
+}
+
+.act-table-view-shell .act-tree-row-bundle {
+  border-bottom-color: rgba(148, 163, 184, 0.12);
+}
+
+.act-table-view-shell .act-tree-row-bundle--open {
+  background: rgba(6, 11, 22, 0.42);
+  box-shadow: inset 3px 0 0 0 rgba(52, 211, 153, 0.55);
+}
+
+.act-table-view-shell .act-tree-row-bundle--open > .act-tree-grid-row > .act-tree-grid-cell {
+  border-bottom-color: transparent;
+  background: rgba(10, 18, 32, 0.58);
+}
+
+.act-table-view-shell .act-tree-sub-row td,
+.act-table-view-shell .act-tree-expand-kanban {
+  border-bottom-color: rgba(148, 163, 184, 0.1);
+}
+
+.act-table-view-shell .act-tree-expand-kanban {
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  background: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0.52) 0%,
+    rgba(2, 6, 14, 0.9) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(148, 163, 184, 0.06),
+    inset 3px 0 0 0 rgba(52, 211, 153, 0.48);
 }
 
 .act-table-view-shell .act-col-prj .act-proyecto-badge {
@@ -4901,4 +4996,51 @@ select {
   -webkit-text-fill-color: rgb(241 245 249);
   -webkit-box-shadow: 0 0 0 1000px rgb(15 23 42 / 0.95) inset;
   transition: background-color 9999s ease-in-out 0s;
+}
+
+/* Kanban embebido en tabla actividades: scroll horizontal y columnas discretos */
+.act-kanban-embed-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(71, 85, 105, 0.65) rgba(15, 23, 42, 0.35);
+}
+
+.act-kanban-embed-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+
+.act-kanban-embed-scroll::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.45);
+  border-radius: 999px;
+}
+
+.act-kanban-embed-scroll::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.85);
+  border-radius: 999px;
+}
+
+.act-kanban-embed-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.95);
+}
+
+.act-kanban-column-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(71, 85, 105, 0.55) transparent;
+}
+
+.act-kanban-column-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.act-kanban-column-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.act-kanban-column-scroll::-webkit-scrollbar-thumb {
+  background: rgba(51, 65, 85, 0.75);
+  border-radius: 999px;
+}
+
+.act-kanban-column-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(71, 85, 105, 0.9);
 }

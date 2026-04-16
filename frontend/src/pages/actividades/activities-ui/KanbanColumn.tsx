@@ -20,6 +20,7 @@ export function KanbanColumn({
   accentClassName,
   items,
   cardProps,
+  embedded = false,
   dropTargetActive,
   onDragHoverColumn,
   onMoveCardToColumn,
@@ -33,6 +34,7 @@ export function KanbanColumn({
   accentClassName: string;
   items: Actividad[];
   cardProps: CardProps;
+  embedded?: boolean;
   dropTargetActive: boolean;
   onDragHoverColumn: () => void;
   onMoveCardToColumn: (activityId: string, targetEstado: string) => void;
@@ -46,7 +48,9 @@ export function KanbanColumn({
     <motion.section
       layout
       transition={{ layout: LAYOUT_SPRING }}
-      className={`flex min-h-[18rem] flex-col rounded-2xl border bg-slate-950/35 p-3.5 shadow-[0_8px_26px_rgba(0,0,0,0.28)] ring-1 transition-[box-shadow,background-color,border-color] duration-200 ${
+      className={`flex flex-col rounded-2xl border bg-slate-950/35 shadow-[0_8px_26px_rgba(0,0,0,0.28)] ring-1 transition-[box-shadow,background-color,border-color] duration-200 ${
+        embedded ? 'min-h-[14rem] p-2.5' : 'min-h-[18rem] p-3.5'
+      } ${
         dropTargetActive
           ? 'border-cyan-500/45 bg-cyan-950/25 ring-2 ring-cyan-400/35'
           : 'border-slate-800/70 ring-slate-800/40'
@@ -79,7 +83,9 @@ export function KanbanColumn({
       }}
     >
       <header
-        className={`mb-3 rounded-xl border px-2 py-2 ring-1 transition-[box-shadow] duration-200 ${
+        className={`rounded-xl border ring-1 transition-[box-shadow] duration-200 ${
+          embedded ? 'mb-2 px-1.5 py-1.5' : 'mb-3 px-2 py-2'
+        } ${
           columnHeaderDropActive
             ? `${accentClassName} ring-2 ring-violet-400/50 shadow-[0_0_20px_rgba(139,92,246,0.2)]`
             : accentClassName
@@ -125,8 +131,16 @@ export function KanbanColumn({
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="text-[12px] font-semibold text-slate-100">{title}</p>
-                <p className="text-[10px] text-slate-400">{subtitle}</p>
+                <p
+                  className={`font-semibold text-slate-100 ${embedded ? 'text-[11px]' : 'text-[12px]'}`}
+                >
+                  {title}
+                </p>
+                <p
+                  className={`text-slate-400 ${embedded ? 'text-[9px] leading-tight' : 'text-[10px]'}`}
+                >
+                  {subtitle}
+                </p>
               </div>
               <div className="flex items-center gap-2">
                 <ActivityStatusPill estado={estado} />
@@ -142,7 +156,11 @@ export function KanbanColumn({
       <motion.div
         layout
         transition={{ layout: LAYOUT_SPRING }}
-        className="flex min-h-[8rem] flex-1 flex-col gap-2.5"
+        className={`act-kanban-column-body flex min-h-[6rem] flex-1 flex-col ${
+          embedded
+            ? 'act-kanban-column-scroll max-h-[min(52vh,340px)] gap-2 overflow-y-auto overflow-x-hidden pr-0.5'
+            : 'min-h-[8rem] gap-2.5'
+        }`}
       >
         <AnimatePresence mode="popLayout">
           {items.map((activity, index) => (

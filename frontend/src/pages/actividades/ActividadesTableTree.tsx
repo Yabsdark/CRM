@@ -15,13 +15,9 @@ import {
   type ColorBadgeOption,
 } from '../../components/CreatableColorBadge';
 import { StatusBadge } from '../../components/StatusBadge';
-import {
-  SubactivityList,
-} from './activities-ui/SubactivityList';
-import {
-  buildMockSubactivities,
-  summarizeSubactivities,
-} from './activities-ui/subactivityMock';
+import { EmbeddedSubtasksKanban } from './activities-ui/EmbeddedSubtasksKanban';
+import type { ActivityCardProps } from './activities-ui/ActivityCard';
+import { isAtrasadaAct } from './activitiesDashboardSelectors';
 import { userIsActivityResponsable } from '../../lib/actividadPermissions';
 import type { Actividad, ActividadPersona, PublicUser } from '../../lib/api';
 import { formatCurrencyAmount } from '../../lib/currency';
@@ -172,6 +168,8 @@ function mergeAreaOptionsForRow(current: string | null | undefined): ColorBadgeO
   ];
 }
 
+const TREE_GRID_CELL = 'act-tree-grid-cell min-w-0';
+
 export type ActividadGroup =
   | {
       kind: 'project';
@@ -211,6 +209,41 @@ function aggregateProjectTasks(tasks: Actividad[]) {
   const leader =
     tasks[0].empresa?.socioResponsable ?? tasks[0].responsable ?? null;
   return { plan, reg, minStart, maxEnd: maxEnd || null, leader };
+}
+
+function buildRealSubactivitiesForParent(
+  parent: Actividad,
+  all: Actividad[],
+): Actividad[] {
+  if (!parent.id || !parent.idProyecto) return [];
+  return all
+    .filter(
+      (x) =>
+        x.id !== parent.id &&
+        x.activo !== false &&
+        x.idProyecto === parent.idProyecto &&
+        x.idActividadPadre === parent.id,
+    )
+    .sort((x, y) => {
+      const xa = x.createdAt ?? '';
+      const ya = y.createdAt ?? '';
+      return xa.localeCompare(ya);
+    });
+}
+
+function rollupFromSubactivities(subactivities: Actividad[]) {
+  let completadas = 0;
+  let atrasadas = 0;
+  for (const s of subactivities) {
+    if (s.estado === 'COMPLETADA') completadas += 1;
+    else if (isAtrasadaAct(s)) atrasadas += 1;
+  }
+  return {
+    total: subactivities.length,
+    completadas,
+    pendientes: subactivities.length - completadas,
+    atrasadas,
+  };
 }
 
 /** Horas presupuestadas del proyecto (API) o, si no hay, suma de estimaciones de tareas. */
@@ -518,6 +551,18 @@ export type ActividadesTableTreeProps = {
   setHorasManual: (n: number) => void;
   baja: { mutate: (id: string) => void };
   hardDelete: { mutate: (id: string) => void };
+  allActivities: Actividad[];
+  onOpenCollaboration?: (a: Actividad) => void;
+  createSubactivityFromBase: {
+    mutateAsync: (p: {
+      projectId: string;
+      baseActivityId: string;
+      parentActivityId: string;
+      titulo: string;
+      idResponsable: string;
+    }) => Promise<unknown>;
+    isPending: boolean;
+  };
 };
 
 type Props = ActividadesTableTreeProps;
@@ -685,6 +730,9 @@ function TaskRow({
   setHorasManual,
   baja,
   hardDelete,
+  allActivities,
+  onOpenCollaboration,
+  createSubactivityFromBase,
 }: {
   a: Actividad;
   indent: boolean;
@@ -721,6 +769,18 @@ function TaskRow({
   setHorasManual: (n: number) => void;
   baja: { mutate: (id: string) => void };
   hardDelete: { mutate: (id: string) => void };
+  allActivities: Actividad[];
+  onOpenCollaboration?: (a: Actividad) => void;
+  createSubactivityFromBase: {
+    mutateAsync: (p: {
+      projectId: string;
+      baseActivityId: string;
+      parentActivityId: string;
+      titulo: string;
+      idResponsable: string;
+    }) => Promise<unknown>;
+    isPending: boolean;
+  };
 }) {
   const plan = parseHNum(a.duracionEstimadaHoras);
   const reg = a.horasRegistradas ?? 0;
@@ -755,28 +815,95 @@ function TaskRow({
       : [...ESTADOS_SISTEMA_CODIGOS];
 
   const [subsOpen, setSubsOpen] = useState(false);
-  const mockSubs = useMemo(() => buildMockSubactivities(a), [a]);
-  const rollup = useMemo(() => summarizeSubactivities(mockSubs), [mockSubs]);
+  const realSubs = useMemo(
+    () => buildRealSubactivitiesForParent(a, allActivities),
+    [a, allActivities],
+  );
+  const rollup = useMemo(
+    () => rollupFromSubactivities(realSubs),
+    [realSubs],
+  );
+
+  const embedCardProps: Omit<ActivityCardProps, 'a' | 'index'> = useMemo(
+    () => ({
+      rol,
+      userId,
+      opcionesEstado,
+      estadoCatalog,
+      onEstadoCatalogCreate,
+      onEstadoCatalogUpdate,
+      onEstadoCatalogDelete,
+      patchEstado,
+      patchEquipo,
+      patchActivityFields,
+      responsableEquipoOptions,
+      misSupervisoresEquipo,
+      actMenuId,
+      setActMenuId,
+      startT,
+      stopT,
+      setTimeModal,
+      setDiaTrabajo,
+      setHorasManual,
+      baja,
+      hardDelete,
+      onOpenCollaboration,
+      allActivitiesForSubactivities: allActivities,
+      createSubactivityFromBase,
+      layoutDensity: 'compact' as const,
+    }),
+    [
+      rol,
+      userId,
+      opcionesEstado,
+      estadoCatalog,
+      onEstadoCatalogCreate,
+      onEstadoCatalogUpdate,
+      onEstadoCatalogDelete,
+      patchEstado,
+      patchEquipo,
+      patchActivityFields,
+      responsableEquipoOptions,
+      misSupervisoresEquipo,
+      actMenuId,
+      setActMenuId,
+      startT,
+      stopT,
+      setTimeModal,
+      setDiaTrabajo,
+      setHorasManual,
+      baja,
+      hardDelete,
+      onOpenCollaboration,
+      allActivities,
+      createSubactivityFromBase,
+    ],
+  );
 
   return (
-    <Fragment key={a.id}>
-      <motion.tr
-        className="act-tree-child-row"
+    <motion.div
+      layout={false}
+      className={`act-tree-row-bundle transition-[background-color,box-shadow] duration-300 ease-out ${
+        subsOpen ? 'act-tree-row-bundle--open' : 'hover:bg-slate-800/12'
+      }`}
+    >
+      <motion.div
+        role="row"
+        className="act-tree-grid act-tree-grid-row act-tree-child-row"
         initial={{ opacity: 0, y: -6 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -4 }}
         transition={{ duration: 0.26, ease: [0.4, 0, 0.2, 1] }}
       >
-        <td className="act-tree-chevron-cell" aria-hidden />
-        <td className="act-col-cli">
+        <div className={`${TREE_GRID_CELL} act-tree-chevron-cell`} aria-hidden />
+        <div className={`${TREE_GRID_CELL} act-col-cli`}>
           <span className="act-col-cli-text" title={a.empresa?.razonSocial ?? ''}>
             {a.empresa?.razonSocial ?? '—'}
           </span>
-        </td>
-        <td className="act-col-prj">
+        </div>
+        <div className={`${TREE_GRID_CELL} act-col-prj`}>
           <ActProyectoBadge nombre={a.proyecto?.nombreProyecto} />
-        </td>
-        <td>
+        </div>
+        <div className={TREE_GRID_CELL}>
           <div
             className={
               indent ? 'act-tree-indent act-tree-indent--branch' : undefined
@@ -815,8 +942,8 @@ function TaskRow({
               </span>
             </div>
           </div>
-        </td>
-      <td className="act-col-area">
+        </div>
+      <div className={`${TREE_GRID_CELL} act-col-area`}>
         {showCombo ? (
           <CreatableColorBadge
             value={areaValue}
@@ -848,8 +975,8 @@ function TaskRow({
         ) : (
           <span className="act-tree-muted">—</span>
         )}
-      </td>
-      <td>
+      </div>
+      <div className={TREE_GRID_CELL}>
         <ActEquipoColumn
           a={a}
           rol={rol}
@@ -858,8 +985,8 @@ function TaskRow({
           responsableOptions={responsableEquipoOptions}
           misSupervisoresLocal={misSupervisoresEquipo}
         />
-      </td>
-      <td className="act-date-cell">
+      </div>
+      <div className={`${TREE_GRID_CELL} act-date-cell`}>
         <ActCronogramaColumn
           a={a}
           canEdit={showCombo}
@@ -882,8 +1009,8 @@ function TaskRow({
             isPending: patchActivityFields.isPending,
           }}
         />
-      </td>
-      <td>
+      </div>
+      <div className={TREE_GRID_CELL}>
         <ActEstadoPrioridadBlock a={a}>
           {showCombo ? (
             <CreatableColorBadge
@@ -907,14 +1034,14 @@ function TaskRow({
             <StatusBadge estado={a.estado} />
           )}
         </ActEstadoPrioridadBlock>
-      </td>
-      <td>
+      </div>
+      <div className={TREE_GRID_CELL}>
         <ActHoursBar plan={plan} reg={reg} />
-      </td>
-      <td>
+      </div>
+      <div className={TREE_GRID_CELL}>
         <ActEconomicoColumn a={a} rol={rol} />
-      </td>
-        <td>
+      </div>
+        <div className={`${TREE_GRID_CELL} act-th-actions flex justify-end`}>
           <TaskActions
             a={a}
             rol={rol}
@@ -929,27 +1056,33 @@ function TaskRow({
             baja={baja}
             hardDelete={hardDelete}
           />
-        </td>
-      </motion.tr>
+        </div>
+      </motion.div>
       <AnimatePresence initial={false}>
         {subsOpen && (
-          <motion.tr
-            key={`${a.id}-subs`}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18, ease: [0.4, 0, 0.2, 1] }}
-            className="act-tree-sub-row"
+          <motion.div
+            key={`${a.id}-subs-kanban`}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{
+              height: { duration: 0.3, ease: 'easeInOut' },
+              opacity: { duration: 0.28, ease: 'easeInOut' },
+            }}
+            style={{ overflow: 'hidden' }}
+            className="act-tree-expand-kanban"
           >
-            <td colSpan={11} className="!p-0">
-              <div className="border-t border-slate-700/50 bg-slate-950/35 px-2 py-2">
-                <SubactivityList items={mockSubs} rollup={rollup} />
-              </div>
-            </td>
-          </motion.tr>
+            <div className="act-tree-expand-kanban__inner px-6 py-6 sm:px-8 sm:py-8">
+              <EmbeddedSubtasksKanban
+                subs={realSubs}
+                estadoCatalog={estadoCatalog}
+                cardProps={embedCardProps}
+              />
+            </div>
+          </motion.div>
         )}
       </AnimatePresence>
-    </Fragment>
+    </motion.div>
   );
 }
 
@@ -978,44 +1111,60 @@ export function ActividadesTableTree({
   setHorasManual,
   baja,
   hardDelete,
+  allActivities,
+  onOpenCollaboration,
+  createSubactivityFromBase,
 }: Props) {
   return (
     <div className="table-wrap act-table-wide">
-      <table className="data-table act-tree-table">
-        <thead>
-          <tr>
-            <th className="act-tree-chevron-cell" aria-hidden />
-            <th>Cliente</th>
-            <th>Proyecto</th>
-            <th>Actividad</th>
-            <th>
-              <span className="act-th-main">Área</span>
-              <span className="act-th-sub">Categoría</span>
-            </th>
-            <th>
-              <span className="act-th-main">Equipo</span>
-              <span className="act-th-sub">Resp. / Sup.</span>
-            </th>
-            <th>
-              <span className="act-th-main">Cronograma</span>
-              <span className="act-th-sub">Inicio · Revisión · Vence</span>
-            </th>
-            <th>
-              <span className="act-th-main">Estado</span>
-              <span className="act-th-sub">Prioridad · riesgo</span>
-            </th>
-            <th>
-              <span className="act-th-main">Horas</span>
-              <span className="act-th-sub">Reg. / plan · %</span>
-            </th>
-            <th>
-              <span className="act-th-main">Económico</span>
-              <span className="act-th-sub">Cotiz. · imput. · disp.</span>
-            </th>
-            <th className="act-th-actions">Acciones</th>
-          </tr>
-        </thead>
-        <tbody>
+      <div
+        className="data-table act-tree-table act-tree-grid-shell"
+        role="treegrid"
+        aria-label="Actividades por proyecto"
+      >
+        <div className="act-tree-grid act-tree-grid-header" role="row">
+          <div className={`${TREE_GRID_CELL} act-tree-chevron-cell`} aria-hidden />
+          <div className={TREE_GRID_CELL} role="columnheader">
+            Cliente
+          </div>
+          <div className={TREE_GRID_CELL} role="columnheader">
+            Proyecto
+          </div>
+          <div className={TREE_GRID_CELL} role="columnheader">
+            Actividad
+          </div>
+          <div className={TREE_GRID_CELL} role="columnheader">
+            <span className="act-th-main">Área</span>
+            <span className="act-th-sub">Categoría</span>
+          </div>
+          <div className={TREE_GRID_CELL} role="columnheader">
+            <span className="act-th-main">Equipo</span>
+            <span className="act-th-sub">Resp. / Sup.</span>
+          </div>
+          <div className={TREE_GRID_CELL} role="columnheader">
+            <span className="act-th-main">Cronograma</span>
+            <span className="act-th-sub">Inicio · Revisión · Vence</span>
+          </div>
+          <div className={TREE_GRID_CELL} role="columnheader">
+            <span className="act-th-main">Estado</span>
+            <span className="act-th-sub">Prioridad · riesgo</span>
+          </div>
+          <div className={TREE_GRID_CELL} role="columnheader">
+            <span className="act-th-main">Horas</span>
+            <span className="act-th-sub">Reg. / plan · %</span>
+          </div>
+          <div className={TREE_GRID_CELL} role="columnheader">
+            <span className="act-th-main">Económico</span>
+            <span className="act-th-sub">Cotiz. · imput. · disp.</span>
+          </div>
+          <div
+            className={`${TREE_GRID_CELL} act-th-actions text-right`}
+            role="columnheader"
+          >
+            Acciones
+          </div>
+        </div>
+        <div className="act-tree-grid-body" role="rowgroup">
           {grouped.map((g) => {
             if (g.kind === 'orphan') {
               const a = g.task;
@@ -1045,6 +1194,9 @@ export function ActividadesTableTree({
                   setHorasManual={setHorasManual}
                   baja={baja}
                   hardDelete={hardDelete}
+                  allActivities={allActivities}
+                  onOpenCollaboration={onOpenCollaboration}
+                  createSubactivityFromBase={createSubactivityFromBase}
                 />
               );
             }
@@ -1063,8 +1215,11 @@ export function ActividadesTableTree({
 
             return (
               <Fragment key={g.projectId}>
-                <tr className="act-tree-parent-row">
-                  <td className="act-tree-chevron-cell">
+                <div
+                  role="row"
+                  className="act-tree-grid act-tree-grid-row act-tree-parent-row"
+                >
+                  <div className={`${TREE_GRID_CELL} act-tree-chevron-cell`}>
                     <button
                       type="button"
                       className="act-tree-chevron"
@@ -1090,22 +1245,22 @@ export function ActividadesTableTree({
                         ›
                       </motion.span>
                     </button>
-                  </td>
-                  <td className="act-col-cli">
+                  </div>
+                  <div className={`${TREE_GRID_CELL} act-col-cli`}>
                     <span className="act-col-cli-text" title={empresaLabel}>
                       {empresaLabel}
                     </span>
-                  </td>
-                  <td className="act-col-prj">
+                  </div>
+                  <div className={`${TREE_GRID_CELL} act-col-prj`}>
                     <ActProyectoBadge nombre={g.proyecto.nombreProyecto} />
-                  </td>
-                  <td>
+                  </div>
+                  <div className={TREE_GRID_CELL}>
                     <span className="act-parent-task-hint muted small">
                       {g.tasks.length} tarea{g.tasks.length !== 1 ? 's' : ''}
                     </span>
-                  </td>
-                  <td className="act-tree-muted">—</td>
-                  <td>
+                  </div>
+                  <div className={`${TREE_GRID_CELL} act-tree-muted`}>—</div>
+                  <div className={TREE_GRID_CELL}>
                     {leader ? (
                       <div className="act-equipo-col act-equipo-col--parent">
                         <span className="act-equipo-k">Ref.</span>
@@ -1122,20 +1277,24 @@ export function ActividadesTableTree({
                     ) : (
                       <span className="act-tree-muted">—</span>
                     )}
-                  </td>
-                  <td className="act-date-cell">
+                  </div>
+                  <div className={`${TREE_GRID_CELL} act-date-cell`}>
                     <ParentPlanVencimiento
                       minStart={agg.minStart}
                       maxEnd={agg.maxEnd}
                     />
-                  </td>
-                  <td className="act-tree-muted">—</td>
-                  <td>
+                  </div>
+                  <div className={`${TREE_GRID_CELL} act-tree-muted`}>—</div>
+                  <div className={TREE_GRID_CELL}>
                     <ProjectHoursBar reg={agg.reg} budgetHours={budgetH} />
-                  </td>
-                  <td className="muted small act-col-econ-parent">{presupuesto}</td>
-                  <td className="act-tree-muted">—</td>
-                </tr>
+                  </div>
+                  <div
+                    className={`${TREE_GRID_CELL} muted small act-col-econ-parent`}
+                  >
+                    {presupuesto}
+                  </div>
+                  <div className={`${TREE_GRID_CELL} act-tree-muted`}>—</div>
+                </div>
                 <AnimatePresence initial={false}>
                   {expanded &&
                     g.tasks.map((a) => (
@@ -1164,14 +1323,19 @@ export function ActividadesTableTree({
                         setHorasManual={setHorasManual}
                         baja={baja}
                         hardDelete={hardDelete}
+                        allActivities={allActivities}
+                        onOpenCollaboration={onOpenCollaboration}
+                        createSubactivityFromBase={
+                          createSubactivityFromBase
+                        }
                       />
                     ))}
                 </AnimatePresence>
               </Fragment>
             );
           })}
-        </tbody>
-      </table>
+        </div>
+      </div>
     </div>
   );
 }

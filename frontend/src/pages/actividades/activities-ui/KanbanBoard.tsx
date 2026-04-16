@@ -125,10 +125,13 @@ export function KanbanBoard({
   activities,
   estadoCatalog,
   cardProps,
+  embedded = false,
 }: {
   activities: Actividad[];
   estadoCatalog: ColorBadgeOption[];
   cardProps: CardProps;
+  /** Tablero dentro de fila expandida: columnas más estrechas, sin ayuda superior. */
+  embedded?: boolean;
 }) {
   const [dropHoverEstado, setDropHoverEstado] = useState<string | null>(null);
   const [columnDragHoverEstado, setColumnDragHoverEstado] = useState<
@@ -191,31 +194,44 @@ export function KanbanBoard({
     [columns],
   );
 
+  const colWidthClass = embedded ? 'w-[min(288px,78vw)]' : 'w-[360px]';
+
   return (
-    <div className="overflow-x-auto pb-2">
-      <div className="mb-2.5 flex flex-wrap items-start justify-between gap-2">
-        <p className="max-w-xl text-[11px] text-slate-500">
-          <span className="font-medium text-slate-400">Tarjetas:</span> asa
-          izquierda → suelta en la columna.
-          <span className="mx-1.5 text-slate-600">·</span>
-          <span className="font-medium text-slate-400">Columnas:</span> asa en
-          el encabezado → suelta sobre otra columna para reordenar (se guarda en
-          este navegador).
-        </p>
-        <button
-          type="button"
-          className="shrink-0 rounded-lg border border-slate-700/70 bg-slate-900/70 px-2.5 py-1 text-[10px] font-medium text-slate-400 transition hover:border-slate-500/60 hover:text-slate-200"
-          onClick={() => {
-            clearSavedColumnOrder();
-            setSavedColumnOrder(null);
-          }}
-        >
-          Orden de columnas por defecto
-        </button>
-      </div>
-      <motion.div layout className="flex min-w-max gap-3">
+    <div
+      className={
+        embedded
+          ? 'act-kanban-embed-scroll pb-1.5'
+          : 'overflow-x-auto pb-2'
+      }
+    >
+      {!embedded && (
+        <div className="mb-2.5 flex flex-wrap items-start justify-between gap-2">
+          <p className="max-w-xl text-[11px] text-slate-500">
+            <span className="font-medium text-slate-400">Tarjetas:</span>{' '}
+            Arrastra desde la izquierda → suelta en la columna.
+            <span className="mx-1.5 text-slate-600">·</span>
+            <span className="font-medium text-slate-400">Columnas:</span>{' '}
+            arrastra el asa en el encabezado → suelta sobre otra columna para
+            reordenar (se guarda en este navegador).
+          </p>
+          <button
+            type="button"
+            className="shrink-0 rounded-lg border border-slate-700/70 bg-slate-900/70 px-2.5 py-1 text-[10px] font-medium text-slate-400 transition hover:border-slate-500/60 hover:text-slate-200"
+            onClick={() => {
+              clearSavedColumnOrder();
+              setSavedColumnOrder(null);
+            }}
+          >
+            Orden de columnas por defecto
+          </button>
+        </div>
+      )}
+      <motion.div
+        layout
+        className={`flex min-w-max ${embedded ? 'gap-2.5' : 'gap-3'}`}
+      >
         {displayColumns.map((column) => (
-          <div key={column.estado} className="w-[360px] shrink-0">
+          <div key={column.estado} className={`${colWidthClass} shrink-0`}>
             <KanbanColumn
               estado={column.estado}
               title={column.title}
@@ -223,6 +239,7 @@ export function KanbanBoard({
               accentClassName={column.accentClassName}
               items={byEstado.get(column.estado) ?? []}
               cardProps={cardProps}
+              embedded={embedded}
               dropTargetActive={
                 dropHoverEstado === column.estado &&
                 columnDragHoverEstado === null

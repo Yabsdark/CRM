@@ -1575,6 +1575,12 @@ export function ActividadesPage() {
             setHorasManual={setHorasManual}
             baja={baja}
             hardDelete={hardDelete}
+            allActivities={liveItems}
+            onOpenCollaboration={(a) => setCollabActivity(a)}
+            createSubactivityFromBase={{
+              mutateAsync: createSubactivityFromBase.mutateAsync,
+              isPending: createSubactivityFromBase.isPending,
+            }}
           />
           {!liveLoading && liveRootItems.length === 0 && !liveError && (
             <p className="act-dash-empty act-dash-empty--subtle">

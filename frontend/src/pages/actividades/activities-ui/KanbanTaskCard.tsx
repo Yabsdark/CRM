@@ -18,13 +18,14 @@ export function KanbanTaskCard({
   cardProps: CardProps;
   index: number;
 }) {
+  const compact = cardProps.layoutDensity === 'compact';
   return (
     <motion.div
       layout
       transition={{ layout: LAYOUT_SPRING }}
       className="relative flex gap-0"
     >
-      <div className="relative w-9 shrink-0">
+      <div className={`relative shrink-0 ${compact ? 'w-7' : 'w-9'}`}>
         <div
           draggable
           onDragStart={(e) => {
