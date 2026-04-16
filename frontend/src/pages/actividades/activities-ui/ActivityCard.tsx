@@ -24,6 +24,7 @@ import {
 import {
   isAtrasadaAct,
 } from '../activitiesDashboardSelectors';
+import { EditableTitle } from './EditableTitle';
 import { DateInfoPanel } from './DateInfoPanel';
 import { ProgressBar } from './ProgressBar';
 import { RoleAvatars } from './RoleAvatars';
@@ -325,9 +326,22 @@ export function ActivityCard({
           )}
         </header>
 
-        <h3 className="text-lg font-bold leading-snug tracking-tight text-slate-50">
-          {a.titulo}
-        </h3>
+        <EditableTitle
+          variant="card"
+          className="min-w-0"
+          instanceId={a.id}
+          value={a.titulo}
+          editable={showCombo}
+          disabled={patchActivityFields.isPending}
+          onCommit={(next) => {
+            if (next !== a.titulo) {
+              patchActivityFields.mutate({
+                id: a.id,
+                body: { titulo: next },
+              });
+            }
+          }}
+        />
 
         <RoleAvatars
           responsable={a.responsable}
@@ -458,13 +472,14 @@ export function ActivityCard({
           subactivities={realSubs}
           canManage={canManageSubactivities}
           rol={rol}
+          userId={userId}
           opcionesEstado={opcionesEstado}
           estadoCatalog={estadoCatalog}
           onEstadoCatalogCreate={onEstadoCatalogCreate}
           onEstadoCatalogUpdate={onEstadoCatalogUpdate}
           onEstadoCatalogDelete={onEstadoCatalogDelete}
           patchSubactivityFields={patchActivityFields}
-          supervisorOptions={misSupervisoresEquipo}
+          misSupervisoresLocal={misSupervisoresEquipo}
           canEditSubactivityFields={showCombo}
           canEditDates={showCombo}
           patchDatesPending={patchActivityFields.isPending}

@@ -75,6 +75,7 @@ export function SubactivitySection({
   subactivities,
   canManage,
   rol,
+  userId,
   opcionesEstado,
   estadoCatalog,
   onEstadoCatalogCreate,
@@ -82,7 +83,7 @@ export function SubactivitySection({
   onEstadoCatalogDelete,
   patchSubactivityFields,
   responsableOptions,
-  supervisorOptions,
+  misSupervisoresLocal,
   isCreating,
   onCreate,
   canEditSubactivityFields = false,
@@ -94,6 +95,7 @@ export function SubactivitySection({
   subactivities: Actividad[];
   canManage: boolean;
   rol: UserRole | undefined;
+  userId: string | undefined;
   opcionesEstado: (r: UserRole | undefined) => string[];
   estadoCatalog: ColorBadgeOption[];
   onEstadoCatalogCreate: (opt: ColorBadgeOption) => Promise<void>;
@@ -104,7 +106,7 @@ export function SubactivitySection({
     isPending: boolean;
   };
   responsableOptions: PublicUser[];
-  supervisorOptions: ActividadPersona[];
+  misSupervisoresLocal: ActividadPersona[];
   isCreating: boolean;
   onCreate: (payload: SubactivityFormSubmit) => Promise<void>;
   canEditSubactivityFields?: boolean;
@@ -181,6 +183,7 @@ export function SubactivitySection({
                         activity={sub}
                         index={index}
                         rol={rol}
+                        userId={userId}
                         opcionesEstado={opcionesEstado}
                         estadoCatalog={estadoCatalog}
                         onEstadoCatalogCreate={onEstadoCatalogCreate}
@@ -189,7 +192,7 @@ export function SubactivitySection({
                         onPatchFields={patchSubactivityFields.mutate}
                         patchFieldsPending={patchSubactivityFields.isPending}
                         responsableOptions={responsableOptions}
-                        supervisorOptions={supervisorOptions}
+                        misSupervisoresLocal={misSupervisoresLocal}
                         canEditFields={canEditSubactivityFields}
                         canEditDates={canEditDates}
                         patchDatesPending={patchDatesPending}
