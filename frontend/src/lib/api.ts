@@ -6,6 +6,8 @@ export type ActividadPersona = {
   nombre: string;
   apellido: string;
   rol: UserRole;
+  /** Tarifa de honorarios por hora (configuración de usuario), si aplica. */
+  tarifaHonorariosHora?: string | null;
 };
 
 const API_BASE = '/api/v1';

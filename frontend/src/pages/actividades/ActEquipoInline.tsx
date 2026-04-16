@@ -272,13 +272,16 @@ export function ActEquipoColumn({
   responsableOptions,
   misSupervisoresLocal,
 }: ActEquipoColumnProps) {
+  const isSubactividad = Boolean(a.idActividadPadre);
   const canEditResponsable =
     rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN';
   const canEditSupervisor =
-    (rol === 'RESPONSABLE' && userIsActivityResponsable(a, userId)) ||
     rol === 'SUPERVISOR' ||
     rol === 'DIRECCION' ||
-    rol === 'SUPERADMIN';
+    rol === 'SUPERADMIN' ||
+    (rol === 'RESPONSABLE' &&
+      isSubactividad &&
+      userIsActivityResponsable(a, userId));
 
   const [picker, setPicker] = useState<PickerKind | null>(null);
   const [search, setSearch] = useState('');

@@ -66,6 +66,9 @@ export class TeamService {
     supervisorId: string,
     responsableId: string,
   ) {
+    if (supervisorId === responsableId) {
+      return;
+    }
     const row = await this.links.findOne({
       where: { idSupervisor: supervisorId, idResponsable: responsableId },
     });
@@ -96,8 +99,28 @@ export class TeamService {
   async assertAssignableAsSupervisor(
     responsableId: string,
     supervisorId: string,
+    assigner?: User,
   ) {
+    if (responsableId === supervisorId) {
+      return;
+    }
     const sup = await this.findUser(supervisorId);
+    if (
+      assigner &&
+      (assigner.rol === UserRole.DIRECCION ||
+        assigner.rol === UserRole.SUPERADMIN)
+    ) {
+      if (
+        sup.rol === UserRole.SUPERVISOR ||
+        sup.rol === UserRole.DIRECCION ||
+        sup.rol === UserRole.SUPERADMIN
+      ) {
+        return;
+      }
+      throw new BadRequestException(
+        'El usuario indicado no puede asignarse como supervisor de esta actividad',
+      );
+    }
     if (sup.rol === UserRole.DIRECCION || sup.rol === UserRole.SUPERADMIN) {
       return;
     }
@@ -152,6 +175,29 @@ export class TeamService {
     );
   }
 
+  /**
+   * Candidatos globales para picker de supervisor (dirección / superadmin).
+   * Sin filtrar por vínculos de equipo.
+   */
+  async listGlobalSupervisorPickerCandidates(): Promise<
+    { id: string; nombre: string; apellido: string; rol: UserRole }[]
+  > {
+    const rows = await this.users.find({
+      where: {
+        activo: true,
+        rol: In([UserRole.SUPERVISOR, UserRole.DIRECCION, UserRole.SUPERADMIN]),
+      },
+      select: ['id', 'nombre', 'apellido', 'rol'],
+      order: { apellido: 'ASC', nombre: 'ASC' },
+    });
+    return rows.map((u) => ({
+      id: u.id,
+      nombre: u.nombre,
+      apellido: u.apellido,
+      rol: u.rol,
+    }));
+  }
+
   async findUser(id: string) {
     const u = await this.users.findOne({ where: { id } });
     if (!u) {
@@ -201,10 +247,7 @@ export class TeamService {
 
   /** Lista supervisores vinculados a un responsable; el llamador debe autorizar al viewer. */
   async listSupervisoresForViewer(viewer: User, responsableId: string) {
-    const res = await this.findUser(responsableId);
-    if (res.rol !== UserRole.RESPONSABLE) {
-      throw new BadRequestException('El usuario no es responsable');
-    }
+    await this.findUser(responsableId);
     if (viewer.rol === UserRole.RESPONSABLE && viewer.id !== responsableId) {
       throw new ForbiddenException();
     }
@@ -218,6 +261,12 @@ export class TeamService {
       viewer.rol !== UserRole.SUPERADMIN
     ) {
       throw new ForbiddenException();
+    }
+    if (
+      viewer.rol === UserRole.DIRECCION ||
+      viewer.rol === UserRole.SUPERADMIN
+    ) {
+      return this.listGlobalSupervisorPickerCandidates();
     }
     return this.getSupervisionCandidatesForResponsable(responsableId);
   }

@@ -30,6 +30,10 @@ import {
 import { useActivitiesLive } from '../../hooks/useActivitiesLive';
 import { crmCapabilities } from '../../lib/crmCapabilities';
 import { buildCsv, downloadCsv } from '../../lib/exportCsv';
+import {
+  formatDecimalHoursAsHM,
+  parseHoursInputToDecimal,
+} from '../../lib/hoursFormat';
 import { canSeeCosts, type UserRole } from '../../lib/roles';
 import { ActividadesDashboard } from './ActividadesDashboard';
 import {
@@ -130,8 +134,14 @@ export function ActividadesPage() {
   const [diaTrabajo, setDiaTrabajo] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
-  const [horasManual, setHorasManual] = useState(1);
-  const [descripcionSubactividad, setDescripcionSubactividad] = useState('');
+  const [horasManualText, setHorasManualText] = useState('1:00');
+  const setHorasManual = useCallback((decimalHours: number) => {
+    setHorasManualText(formatDecimalHoursAsHM(decimalHours));
+  }, []);
+  const horasManualParsed = useMemo(
+    () => parseHoursInputToDecimal(horasManualText),
+    [horasManualText],
+  );
   const [descripcionTrabajo, setDescripcionTrabajo] = useState('');
   const [timeValidationError, setTimeValidationError] = useState('');
   const [viewMode, setViewMode] = useState<'board' | 'table' | 'flow'>('board');
@@ -169,7 +179,6 @@ export function ActividadesPage() {
 
   useEffect(() => {
     if (!timeModal) {
-      setDescripcionSubactividad('');
       setDescripcionTrabajo('');
       setTimeValidationError('');
     }
@@ -338,22 +347,22 @@ export function ActividadesPage() {
       return [] as PublicUser[];
     }
     const responsables = publicUsers.filter((u) => u.rol === 'RESPONSABLE');
-    const selfRow: PublicUser = {
-      id: user.id,
-      emailLogin: '',
-      nombre: 'Yo',
-      apellido: '(ejecuto la actividad)',
-      rol: user.rol as PublicUser['rol'],
-      activo: true,
-    };
     if (rol === 'SUPERVISOR') {
+      const selfRow: PublicUser = {
+        id: user.id,
+        emailLogin: '',
+        nombre: 'Yo',
+        apellido: '(ejecuto la actividad)',
+        rol: user.rol as PublicUser['rol'],
+        activo: true,
+      };
       const ids = new Set(teamIds?.ids ?? []);
       const team = responsables.filter((u) => ids.has(u.id));
       return [selfRow, ...team];
     }
     if (rol === 'DIRECCION' || rol === 'SUPERADMIN') {
       const others = responsables.filter((u) => u.id !== user.id);
-      return [selfRow, ...others];
+      return others;
     }
     return [];
   }, [user, publicUsers, rol, teamIds]);
@@ -693,13 +702,12 @@ export function ActividadesPage() {
   });
 
   const addManualTime = useMutation({
-    mutationFn: () =>
+    mutationFn: (horasDecimal: number) =>
       apiFetch(`/activities/${timeModal}/tiempo-manual`, {
         method: 'POST',
         body: JSON.stringify({
           fecha: diaTrabajo,
-          horas: horasManual,
-          descripcionSubactividad: descripcionSubactividad.trim(),
+          horas: horasDecimal,
           descripcionTrabajo: descripcionTrabajo.trim(),
         }),
       }),
@@ -707,8 +715,8 @@ export function ActividadesPage() {
       void qc.invalidateQueries({ queryKey: qkActivities });
       bumpLive();
       setTimeModal(null);
-      setDescripcionSubactividad('');
       setDescripcionTrabajo('');
+      setHorasManualText('1:00');
       setTimeValidationError('');
     },
     onError: (err: Error) => {
@@ -1083,20 +1091,31 @@ export function ActividadesPage() {
               className="stack-tight"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!descripcionSubactividad.trim()) {
-                  setTimeValidationError(
-                    'La descripción de la sub-actividad es obligatoria.',
-                  );
-                  return;
-                }
                 if (!descripcionTrabajo.trim()) {
                   setTimeValidationError(
                     'La descripción del trabajo realizado es obligatoria.',
                   );
                   return;
                 }
+                const parsed = parseHoursInputToDecimal(horasManualText);
+                if (parsed === null) {
+                  setTimeValidationError(
+                    'Indica las horas en formato H:MM (ej. 1:30).',
+                  );
+                  return;
+                }
+                if (parsed <= 0) {
+                  setTimeValidationError('Las horas deben ser mayores que 0.');
+                  return;
+                }
+                if (parsed > 24) {
+                  setTimeValidationError(
+                    'Las horas no pueden superar 24 por registro.',
+                  );
+                  return;
+                }
                 setTimeValidationError('');
-                addManualTime.mutate();
+                addManualTime.mutate(parsed);
               }}
             >
               <label>
@@ -1109,26 +1128,19 @@ export function ActividadesPage() {
                 />
               </label>
               <label>
-                Horas
+                Horas (H:MM)
                 <input
-                  type="number"
-                  min={0.05}
-                  max={24}
-                  step={0.25}
-                  value={horasManual}
-                  onChange={(e) => setHorasManual(Number(e.target.value))}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="1:30"
+                  value={horasManualText}
+                  onChange={(e) => setHorasManualText(e.target.value)}
                   required
                 />
-              </label>
-              <label>
-                Descripción de la sub-actividad
-                <textarea
-                  value={descripcionSubactividad}
-                  onChange={(e) => setDescripcionSubactividad(e.target.value)}
-                  placeholder="Ej. Conciliación bancaria del periodo"
-                  rows={3}
-                  required
-                />
+                <span className="muted small">
+                  Formato horas:minutos (ej. 0:15, 2:00).
+                </span>
               </label>
               <label>
                 Trabajo realizado
@@ -1161,8 +1173,10 @@ export function ActividadesPage() {
                   className="btn-primary"
                   disabled={
                     addManualTime.isPending ||
-                    !descripcionSubactividad.trim() ||
-                    !descripcionTrabajo.trim()
+                    !descripcionTrabajo.trim() ||
+                    horasManualParsed === null ||
+                    horasManualParsed <= 0 ||
+                    horasManualParsed > 24
                   }
                 >
                   Guardar
@@ -1575,7 +1589,7 @@ export function ActividadesPage() {
             setHorasManual={setHorasManual}
             baja={baja}
             hardDelete={hardDelete}
-            allActivities={liveItems}
+            allActivities={finalFilteredActivities}
             onOpenCollaboration={(a) => setCollabActivity(a)}
             createSubactivityFromBase={{
               mutateAsync: createSubactivityFromBase.mutateAsync,

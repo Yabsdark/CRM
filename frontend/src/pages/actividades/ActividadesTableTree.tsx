@@ -1,12 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import {
-  Fragment,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ActCronogramaColumn } from './ActCronogramaInline';
 import { ActEquipoColumn } from './ActEquipoInline';
 import { ActProyectoBadge } from '../../components/ActProyectoBadge';
@@ -14,11 +7,16 @@ import {
   CreatableColorBadge,
   type ColorBadgeOption,
 } from '../../components/CreatableColorBadge';
-import { StatusBadge } from '../../components/StatusBadge';
 import { EmbeddedSubtasksKanban } from './activities-ui/EmbeddedSubtasksKanban';
 import type { ActivityCardProps } from './activities-ui/ActivityCard';
+import { SubactivityForm } from './activities-ui/SubactivityForm';
+import { SubtasksProgressDonut } from './activities-ui/SubtasksProgressDonut';
 import { isAtrasadaAct } from './activitiesDashboardSelectors';
-import { userIsActivityResponsable } from '../../lib/actividadPermissions';
+import {
+  canEditActividadOperativa,
+  canEditActividadPadreComoGestor,
+  userIsActivityResponsable,
+} from '../../lib/actividadPermissions';
 import type { Actividad, ActividadPersona, PublicUser } from '../../lib/api';
 import { formatCurrencyAmount } from '../../lib/currency';
 import { formatDecimalHoursAsHM } from '../../lib/hoursFormat';
@@ -189,6 +187,110 @@ function parseHNum(n: string | number | undefined): number {
   return Number.isFinite(x) ? x : 0;
 }
 
+function parseTarifaHora(s?: string | null): number | null {
+  if (s == null || s === '') return null;
+  const n = parseFloat(String(s));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Tarifa del responsable principal; si no, promedio de co-responsables con tarifa. */
+function tarifaHoraResponsableActividad(a: Actividad): number | null {
+  const primary = parseTarifaHora(a.responsable?.tarifaHonorariosHora);
+  if (primary != null) return primary;
+  const rates = (a.responsables ?? [])
+    .map((p) => parseTarifaHora(p.tarifaHonorariosHora))
+    .filter((x): x is number => x != null);
+  if (rates.length === 0) return null;
+  return rates.reduce((sum, x) => sum + x, 0) / rates.length;
+}
+
+function imputadoCostoForActividad(a: Actividad): {
+  imputado: number | null;
+  imputadoTitle: string;
+} {
+  const cotRaw = a.costoEstimado;
+  const cotizado =
+    cotRaw != null && cotRaw !== '' ? parseFloat(String(cotRaw)) : null;
+  const plan = parseHNum(a.duracionEstimadaHoras);
+  const reg = a.horasRegistradas ?? 0;
+  const tarifa = tarifaHoraResponsableActividad(a);
+
+  if (tarifa != null) {
+    if (reg > 0) {
+      return {
+        imputado: reg * tarifa,
+        imputadoTitle: `Horas registradas (${fmtH(reg)} h) × tarifa (${tarifa}/h)`,
+      };
+    }
+    return {
+      imputado: 0,
+      imputadoTitle: 'Sin horas registradas; imputado por honorarios = $0',
+    };
+  }
+
+  if (cotizado !== null && Number.isFinite(cotizado) && plan > 0) {
+    return {
+      imputado: (reg / plan) * cotizado,
+      imputadoTitle:
+        reg > 0
+          ? 'Proporción del costo estimado de la actividad (horas registradas / horas planeadas)'
+          : 'Sin horas registradas sobre el costo estimado',
+    };
+  }
+
+  return {
+    imputado: null,
+    imputadoTitle:
+      reg > 0
+        ? 'Configura tarifa del responsable o costo estimado de la actividad para ver imputado'
+        : 'Sin tarifa ni costo estimado para calcular imputado',
+  };
+}
+
+function imputadoCostoForProject(
+  tasks: Actividad[],
+  aggReg: number,
+  cotizadoProyecto: number | null,
+  budgetH: number,
+): { imputado: number | null; imputadoTitle: string } {
+  let sumTarifa = 0;
+  let anyHours = false;
+  let missingTarifaWithHours = false;
+  for (const t of tasks) {
+    const r = t.horasRegistradas ?? 0;
+    if (r <= 0) continue;
+    anyHours = true;
+    const tar = tarifaHoraResponsableActividad(t);
+    if (tar == null) {
+      missingTarifaWithHours = true;
+      break;
+    }
+    sumTarifa += r * tar;
+  }
+
+  if (anyHours && !missingTarifaWithHours) {
+    return {
+      imputado: sumTarifa,
+      imputadoTitle:
+        'Suma de (horas × tarifa del responsable) por cada actividad raíz del proyecto',
+    };
+  }
+
+  if (cotizadoProyecto !== null && budgetH > 0) {
+    return {
+      imputado: (aggReg / budgetH) * cotizadoProyecto,
+      imputadoTitle: missingTarifaWithHours
+        ? 'Reparto proporcional al presupuesto (hay actividades con horas y sin tarifa en responsable)'
+        : 'Reparto proporcional al presupuesto (horas del proyecto / horas planeadas)',
+    };
+  }
+
+  return {
+    imputado: null,
+    imputadoTitle: 'Sin presupuesto o horas planeadas del proyecto para calcular imputado',
+  };
+}
+
 function personLabel(p?: { nombre: string; apellido: string } | null): string {
   if (!p) return '—';
   return `${p.nombre} ${p.apellido}`.trim();
@@ -241,7 +343,7 @@ function rollupFromSubactivities(subactivities: Actividad[]) {
   return {
     total: subactivities.length,
     completadas,
-    pendientes: subactivities.length - completadas,
+    pendientes: Math.max(0, subactivities.length - completadas - atrasadas),
     atrasadas,
   };
 }
@@ -264,61 +366,6 @@ function formatDateShort(iso: string | null | undefined): string {
   const d = new Date(`${iso}T12:00:00`);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
-}
-
-function isPastDueDate(iso: string): boolean {
-  const d = new Date(`${iso}T12:00:00`);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  d.setHours(0, 0, 0, 0);
-  return d < today;
-}
-
-function activityDeadlineIso(a: Actividad): string | null {
-  return a.revisionHasta ?? a.revisionDesde ?? null;
-}
-
-/** Días hasta la fecha (negativo = atraso). */
-function daysFromToday(iso: string): number | null {
-  const d = new Date(`${iso}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return null;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  d.setHours(0, 0, 0, 0);
-  return Math.round((d.getTime() - today.getTime()) / 86400000);
-}
-
-/** Prioridad operativa derivada de plazo (sin campo en API). */
-function derivePriority(a: Actividad): {
-  code: string;
-  label: string;
-  tone: 'critical' | 'warning' | 'neutral' | 'muted';
-} {
-  if (a.estado === 'COMPLETADA' || a.estado === 'DADA_BAJA') {
-    return { code: 'P4', label: 'Cerrada', tone: 'muted' };
-  }
-  const due = activityDeadlineIso(a);
-  if (!due) {
-    return { code: 'P3', label: 'Normal', tone: 'neutral' };
-  }
-  const days = daysFromToday(due);
-  if (days === null) return { code: 'P3', label: 'Normal', tone: 'neutral' };
-  if (days < 0) return { code: 'P1', label: 'Atrasada', tone: 'critical' };
-  if (days <= 3) return { code: 'P1', label: 'Urgente', tone: 'critical' };
-  if (days <= 7) return { code: 'P2', label: 'Próxima', tone: 'warning' };
-  return { code: 'P3', label: 'Normal', tone: 'neutral' };
-}
-
-function riskSummary(a: Actividad): { text: string; tone: 'ok' | 'warn' | 'bad' } {
-  if (a.estado === 'COMPLETADA' || a.estado === 'DADA_BAJA') {
-    return { text: '—', tone: 'ok' };
-  }
-  const due = activityDeadlineIso(a);
-  if (!due) return { text: 'Sin riesgo fecha', tone: 'ok' };
-  if (isPastDueDate(due)) return { text: 'Incumplida', tone: 'bad' };
-  const days = daysFromToday(due);
-  if (days !== null && days <= 3) return { text: 'Alto', tone: 'warn' };
-  return { text: 'Controlado', tone: 'ok' };
 }
 
 function ParentPlanVencimiento({
@@ -373,11 +420,27 @@ function ActHoursBar({ plan, reg }: { plan: number; reg: number }) {
     fillColor = '#f59e0b';
   }
   const pct =
-    plan > 0 ? Math.min(999, Math.round((reg / plan) * 100)) : reg > 0 ? null : 0;
+    plan > 0 ? Math.min(999, Math.round((reg / plan) * 100)) : null;
   const overPlan = plan > 0 && reg > plan;
   return (
-    <div className="act-hours-stack">
-      <div className="act-hours-bar-track act-hours-bar-track--task">
+    <div className="act-hours-metric-card">
+      <div className="act-hours-metric-card__head">
+        <span className="act-hours-metric-card__title">Horas</span>
+        {pct !== null && (
+          <span
+            className={`act-hours-metric-card__pill${overPlan ? ' act-hours-metric-card__pill--over' : ''}`}
+            title={
+              overPlan
+                ? `${pct}% del plan — por encima del presupuestado`
+                : `${pct}% del plan presupuestado`
+            }
+          >
+            {pct}%{overPlan ? ' · +' : ''}
+          </span>
+        )}
+      </div>
+      <p className="act-hours-metric-card__subtitle">Registradas / presupuestadas</p>
+      <div className="act-hours-metric-card__track">
         <motion.div
           className="act-hours-bar-fill"
           initial={false}
@@ -385,19 +448,83 @@ function ActHoursBar({ plan, reg }: { plan: number; reg: number }) {
           transition={{ duration: 0.35, ease: [0.4, 0, 0.2, 1] }}
         />
       </div>
-      <div className="act-hours-meta">
-        <span className="act-hours-strong">
+      <div className="act-hours-metric-card__values">
+        <span className="act-hours-metric-card__pair">
           {fmtH(reg)}h / {fmtH(plan)}h
         </span>
-        {pct !== null && (
-          <span
-            className={`act-hours-pct${overPlan ? ' act-hours-pct--over' : ''}`}
-          >
-            {pct}%
-            {overPlan ? ' · sobre plan' : ''}
-          </span>
-        )}
       </div>
+    </div>
+  );
+}
+
+function EconomicSummaryCard({
+  cotizado,
+  imputado,
+  disponible,
+  moneda,
+  label = 'Económico',
+  imputadoTitle,
+}: {
+  cotizado: number | null;
+  imputado: number | null;
+  disponible: number | null;
+  moneda?: string | null;
+  label?: string;
+  imputadoTitle?: string;
+}) {
+  const consumoPct =
+    cotizado !== null && cotizado > 0 && imputado !== null
+      ? Math.max(0, Math.round((imputado / cotizado) * 100))
+      : null;
+  const consumoPctVisual = consumoPct !== null ? Math.min(consumoPct, 100) : 0;
+  const tone =
+    consumoPct === null ? 'idle' : consumoPct > 100 ? 'danger' : consumoPct >= 85 ? 'warn' : 'ok';
+
+  return (
+    <div className="act-econ-card">
+      <div className="act-econ-card__head">
+        <span className="act-econ-card__title">{label}</span>
+        <span className={`act-econ-badge act-econ-badge--${tone}`}>
+          {consumoPct !== null ? `${consumoPct}% usado` : 'Sin base'}
+        </span>
+      </div>
+      <div className="act-econ-bar" aria-hidden>
+        <div
+          className={`act-econ-bar__fill act-econ-bar__fill--${tone}`}
+          style={{ width: `${consumoPctVisual}%` }}
+        />
+      </div>
+      <dl className="act-econ-grid">
+        <div className="act-econ-metric">
+          <dt className="act-econ-metric__k">Cotizado</dt>
+          <dd className="act-econ-metric__v">
+            {cotizado !== null && Number.isFinite(cotizado)
+              ? formatCurrencyAmount(cotizado, moneda)
+              : '—'}
+          </dd>
+        </div>
+        <div className="act-econ-metric">
+          <dt className="act-econ-metric__k">Imputado</dt>
+          <dd
+            className="act-econ-metric__v"
+            title={imputadoTitle ?? 'Costo imputado según horas y tarifa o reparto presupuestal'}
+          >
+            {imputado !== null && Number.isFinite(imputado)
+              ? formatCurrencyAmount(imputado, moneda)
+              : '—'}
+          </dd>
+        </div>
+        <div
+          className={`act-econ-metric${disponible !== null && disponible < 0 ? ' act-econ-metric--neg' : ''}`}
+        >
+          <dt className="act-econ-metric__k">Disponible</dt>
+          <dd className="act-econ-metric__v">
+            {disponible !== null && Number.isFinite(disponible)
+              ? formatCurrencyAmount(disponible, moneda)
+              : '—'}
+          </dd>
+        </div>
+      </dl>
     </div>
   );
 }
@@ -409,69 +536,18 @@ function ActEconomicoColumn({ a, rol }: { a: Actividad; rol: UserRole | undefine
   const cotRaw = a.costoEstimado;
   const cotizado =
     cotRaw != null && cotRaw !== '' ? parseFloat(String(cotRaw)) : null;
-  const plan = parseHNum(a.duracionEstimadaHoras);
-  const reg = a.horasRegistradas ?? 0;
-  const imputado =
-    cotizado !== null && Number.isFinite(cotizado) && plan > 0
-      ? (reg / plan) * cotizado
-      : null;
+  const moneda = a.proyecto?.monedaPresupuesto ?? 'MXN';
+  const { imputado, imputadoTitle } = imputadoCostoForActividad(a);
   const disponible =
     cotizado !== null && imputado !== null ? cotizado - imputado : null;
   return (
-    <div className="act-econ-col">
-      <div className="act-econ-line">
-        <span className="act-econ-k">Cotiz.</span>
-        <span className="act-econ-v">
-          {cotizado !== null && Number.isFinite(cotizado)
-            ? formatCurrencyAmount(String(cotizado), 'MXN')
-            : '—'}
-        </span>
-      </div>
-      <div className="act-econ-line">
-        <span className="act-econ-k">Imput.</span>
-        <span className="act-econ-v" title="Proporcional a horas registradas / plan">
-          {imputado !== null && Number.isFinite(imputado)
-            ? formatCurrencyAmount(imputado, 'MXN')
-            : '—'}
-        </span>
-      </div>
-      <div
-        className={`act-econ-line${disponible !== null && disponible < 0 ? ' act-econ-line--neg' : ''}`}
-      >
-        <span className="act-econ-k">Disp.</span>
-        <span className="act-econ-v">
-          {disponible !== null && Number.isFinite(disponible)
-            ? formatCurrencyAmount(disponible, 'MXN')
-            : '—'}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function ActEstadoPrioridadBlock({
-  a,
-  children,
-}: {
-  a: Actividad;
-  children: ReactNode;
-}) {
-  const pr = derivePriority(a);
-  const rk = riskSummary(a);
-  return (
-    <div className="act-estado-block">
-      <div className="act-estado-row">{children}</div>
-      <div className="act-meta-chips">
-        <span className={`act-prio act-prio--${pr.tone}`} title="Prioridad derivada del plazo">
-          {pr.code} {pr.label}
-        </span>
-        {rk.text !== '—' && (
-          <span className={`act-risk act-risk--${rk.tone}`} title="Riesgo de plazo">
-            {rk.text}
-          </span>
-        )}
-      </div>
-    </div>
+    <EconomicSummaryCard
+      cotizado={cotizado}
+      imputado={imputado}
+      disponible={disponible}
+      moneda={moneda}
+      imputadoTitle={imputadoTitle}
+    />
   );
 }
 
@@ -492,9 +568,30 @@ function ProjectHoursBar({
     fillPct = 100;
     fillColor = '#f59e0b';
   }
+  const pct =
+    budgetHours > 0
+      ? Math.min(999, Math.round((reg / budgetHours) * 100))
+      : null;
+  const overPlan = budgetHours > 0 && reg > budgetHours;
   return (
-    <div>
-      <div className="act-hours-bar-track act-hours-bar-track--wide">
+    <div className="act-hours-metric-card act-hours-metric-card--project">
+      <div className="act-hours-metric-card__head">
+        <span className="act-hours-metric-card__title">Horas</span>
+        {pct !== null && (
+          <span
+            className={`act-hours-metric-card__pill${overPlan ? ' act-hours-metric-card__pill--over' : ''}`}
+            title={
+              overPlan
+                ? `${pct}% del plan — por encima del presupuestado`
+                : `${pct}% del plan presupuestado`
+            }
+          >
+            {pct}%{overPlan ? ' · +' : ''}
+          </span>
+        )}
+      </div>
+      <p className="act-hours-metric-card__subtitle">Registradas / presupuestadas</p>
+      <div className="act-hours-metric-card__track act-hours-metric-card__track--wide">
         <motion.div
           className="act-hours-bar-fill"
           initial={false}
@@ -502,11 +599,10 @@ function ProjectHoursBar({
           transition={{ duration: 0.35, ease: [0.4, 0, 0.2, 1] }}
         />
       </div>
-      <div className="act-hours-bar-label">
-        <span className="act-hours-bar-strong">
+      <div className="act-hours-metric-card__values">
+        <span className="act-hours-metric-card__pair">
           {fmtH(reg)}h / {fmtH(budgetHours)}h
         </span>
-        <span className="act-hours-bar-sub">Registradas / presupuestadas</span>
       </div>
     </div>
   );
@@ -665,22 +761,24 @@ function TaskActions({
                 </button>
               </>
             )}
-            <button
-              type="button"
-              className="danger"
-              onClick={() => {
-                if (
-                  confirm(
-                    '¿Dar de baja esta actividad? (no se elimina del sistema)',
-                  )
-                ) {
-                  baja.mutate(a.id);
-                }
-                setActMenuId(null);
-              }}
-            >
-              Dar de baja
-            </button>
+            {canEditActividadPadreComoGestor(rol) ? (
+              <button
+                type="button"
+                className="danger"
+                onClick={() => {
+                  if (
+                    confirm(
+                      '¿Dar de baja esta actividad? (no se elimina del sistema)',
+                    )
+                  ) {
+                    baja.mutate(a.id);
+                  }
+                  setActMenuId(null);
+                }}
+              >
+                Dar de baja
+              </button>
+            ) : null}
             {isSuperadmin(rol) && (
               <button
                 type="button"
@@ -784,37 +882,13 @@ function TaskRow({
 }) {
   const plan = parseHNum(a.duracionEstimadaHoras);
   const reg = a.horasRegistradas ?? 0;
-  const showCombo =
-    (rol === 'RESPONSABLE' && userIsActivityResponsable(a, userId)) ||
-    rol === 'SUPERVISOR' ||
-    rol === 'DIRECCION' ||
-    rol === 'SUPERADMIN';
+  const showCombo = canEditActividadOperativa(rol, a, userId);
 
   const rowAreaOptions = mergeAreaOptionsForRow(a.area);
   const areaValue = (a.area ?? '').trim();
 
-  const catalogCodes = opcionesEstado(rol);
-  const estadoOptionsList = buildEstadoCodesForCombo(
-    rol,
-    catalogCodes,
-    a.estado,
-    estadoCatalog,
-  );
-
-  const rowEstadoOptions = mergeEstadoOptionsForRow(
-    estadoCatalog,
-    estadoOptionsList,
-  );
-
-  const estadosSistemaValues = estadoCatalog
-    .filter((o) => o.esSistema)
-    .map((o) => o.value);
-  const protectedEstadoValues =
-    estadosSistemaValues.length > 0
-      ? estadosSistemaValues
-      : [...ESTADOS_SISTEMA_CODIGOS];
-
   const [subsOpen, setSubsOpen] = useState(false);
+  const [addSubRowOpen, setAddSubRowOpen] = useState(false);
   const realSubs = useMemo(
     () => buildRealSubactivitiesForParent(a, allActivities),
     [a, allActivities],
@@ -823,6 +897,17 @@ function TaskRow({
     () => rollupFromSubactivities(realSubs),
     [realSubs],
   );
+  const isParentMacroRow = !a.idActividadPadre;
+  const canManageSubactivities =
+    isParentMacroRow &&
+    !!a.idProyecto &&
+    !!a.idActividadBaseProyecto &&
+    (canEditActividadPadreComoGestor(rol) ||
+      (rol === 'RESPONSABLE' && userIsActivityResponsable(a, userId)));
+  const forceCreateSubResponsableId =
+    rol === 'RESPONSABLE' && !canEditActividadPadreComoGestor(rol) && userId
+      ? userId
+      : undefined;
 
   const embedCardProps: Omit<ActivityCardProps, 'a' | 'index'> = useMemo(
     () => ({
@@ -851,6 +936,7 @@ function TaskRow({
       allActivitiesForSubactivities: allActivities,
       createSubactivityFromBase,
       layoutDensity: 'compact' as const,
+      hideCardProjectContext: true,
     }),
     [
       rol,
@@ -884,7 +970,9 @@ function TaskRow({
     <motion.div
       layout={false}
       className={`act-tree-row-bundle transition-[background-color,box-shadow] duration-300 ease-out ${
-        subsOpen ? 'act-tree-row-bundle--open' : 'hover:bg-slate-800/12'
+        subsOpen
+          ? 'act-tree-row-bundle--open act-tree-nested-bundle'
+          : 'hover:bg-slate-800/12'
       }`}
     >
       <motion.div
@@ -930,7 +1018,9 @@ function TaskRow({
                   ›
                 </motion.span>
               </button>
-              <strong className="act-tree-task-title">{a.titulo}</strong>
+              <strong className="act-tree-task-title act-tree-task-title--child">
+                {a.titulo}
+              </strong>
               {a.autoAsignada && (
                 <span className="pill tiny" style={{ marginLeft: 6 }}>
                   auto
@@ -940,43 +1030,55 @@ function TaskRow({
                 {rollup.total} sub · {rollup.completadas} ok · {rollup.atrasadas}{' '}
                 atras.
               </span>
+              {canManageSubactivities ? (
+                <button
+                  type="button"
+                  className="shrink-0 rounded-md border border-cyan-700/45 bg-cyan-950/25 px-2 py-0.5 text-[10px] font-semibold text-cyan-100 transition hover:border-cyan-500/50 hover:bg-cyan-900/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400/50"
+                  onClick={() => setAddSubRowOpen((v) => !v)}
+                >
+                  {addSubRowOpen ? 'Cerrar' : 'Añadir subactividad'}
+                </button>
+              ) : null}
             </div>
           </div>
         </div>
       <div className={`${TREE_GRID_CELL} act-col-area`}>
-        {showCombo ? (
-          <CreatableColorBadge
-            value={areaValue}
-            options={rowAreaOptions}
-            onChange={(v) =>
-              patchActivityFields.mutate({
-                id: a.id,
-                body: { area: v ? v : null },
-              })
-            }
-            normalizeNewValue={(label) => {
-              const s = label.trim().toUpperCase().replace(/\s+/g, '_');
-              return s.replace(/[^A-Z0-9_]/g, '') || 'AREA_NUEVA';
-            }}
-            persistKey="crm-actividad-area-styles"
-            allowDelete
-            allowCreate
-            allowEditColors
-            searchPlaceholder="Buscar o crear área…"
-            placeholder="Área"
-            disabled={patchActivityFields.isPending}
-            footerHint="La categoría de área se guarda en la actividad. Colores extra se recuerdan en este equipo."
-          />
-        ) : areaValue ? (
-          <span className="act-area-read" title={areaValue}>
-            {rowAreaOptions.find((o) => o.value === areaValue)?.label ??
-              areaValue.replace(/_/g, ' ')}
-          </span>
-        ) : (
-          <span className="act-tree-muted">—</span>
-        )}
+        <div className="act-area-cell-surface">
+          {showCombo ? (
+            <CreatableColorBadge
+              value={areaValue}
+              options={rowAreaOptions}
+              wrapClassName="act-area-badge-wrap"
+              onChange={(v) =>
+                patchActivityFields.mutate({
+                  id: a.id,
+                  body: { area: v ? v : null },
+                })
+              }
+              normalizeNewValue={(label) => {
+                const s = label.trim().toUpperCase().replace(/\s+/g, '_');
+                return s.replace(/[^A-Z0-9_]/g, '') || 'AREA_NUEVA';
+              }}
+              persistKey="crm-actividad-area-styles"
+              allowDelete
+              allowCreate
+              allowEditColors
+              searchPlaceholder="Buscar o crear área…"
+              placeholder="Área"
+              disabled={patchActivityFields.isPending}
+              footerHint="La categoría de área se guarda en la actividad. Colores extra se recuerdan en este equipo."
+            />
+          ) : areaValue ? (
+            <span className="act-area-read" title={areaValue}>
+              {rowAreaOptions.find((o) => o.value === areaValue)?.label ??
+                areaValue.replace(/_/g, ' ')}
+            </span>
+          ) : (
+            <span className="act-tree-muted">—</span>
+          )}
+        </div>
       </div>
-      <div className={TREE_GRID_CELL}>
+      <div className={`${TREE_GRID_CELL} act-col-equipo`}>
         <ActEquipoColumn
           a={a}
           rol={rol}
@@ -1010,35 +1112,25 @@ function TaskRow({
           }}
         />
       </div>
-      <div className={TREE_GRID_CELL}>
-        <ActEstadoPrioridadBlock a={a}>
-          {showCombo ? (
-            <CreatableColorBadge
-              value={a.estado}
-              options={rowEstadoOptions}
-              onChange={(estado) => patchEstado.mutate({ id: a.id, estado })}
-              onCreate={onEstadoCatalogCreate}
-              onOptionUpdate={onEstadoCatalogUpdate}
-              onOptionDelete={onEstadoCatalogDelete}
-              normalizeNewValue={(label) => {
-                const s = label.trim().toUpperCase().replace(/\s+/g, '_');
-                const code = s.replace(/[^A-Z0-9_]/g, '');
-                return code || 'ESTADO_NUEVO';
-              }}
-              protectedValues={protectedEstadoValues}
-              allowDelete
-              searchPlaceholder="Buscar o crear estado…"
-              footerHint="Nombre y colores del catálogo se guardan en el servidor para todo el equipo."
+      <div className={`${TREE_GRID_CELL} act-col-estado`}>
+        {rollup.total > 0 ? (
+          <div className="act-estado-row act-estado-row--parent-subs-only">
+            <SubtasksProgressDonut
+              totalTasks={rollup.total}
+              completedTasks={rollup.completadas}
+              delayedTasks={rollup.atrasadas}
             />
-          ) : (
-            <StatusBadge estado={a.estado} />
-          )}
-        </ActEstadoPrioridadBlock>
+          </div>
+        ) : (
+          <span className="act-tree-muted" title="El estado operativo se gestiona en cada subactividad">
+            —
+          </span>
+        )}
       </div>
-      <div className={TREE_GRID_CELL}>
+      <div className={`${TREE_GRID_CELL} act-col-horas`}>
         <ActHoursBar plan={plan} reg={reg} />
       </div>
-      <div className={TREE_GRID_CELL}>
+      <div className={`${TREE_GRID_CELL} act-col-econ`}>
         <ActEconomicoColumn a={a} rol={rol} />
       </div>
         <div className={`${TREE_GRID_CELL} act-th-actions flex justify-end`}>
@@ -1058,6 +1150,32 @@ function TaskRow({
           />
         </div>
       </motion.div>
+      {addSubRowOpen && canManageSubactivities ? (
+        <div className="border-t border-slate-800/55 bg-slate-950/40 px-6 py-4 sm:px-8">
+          <SubactivityForm
+            responsableOptions={responsableEquipoOptions}
+            defaultResponsableId={a.idResponsable}
+            isSubmitting={createSubactivityFromBase.isPending}
+            forceResponsableId={forceCreateSubResponsableId}
+            onSubmit={async ({ titulo, idResponsable }) => {
+              if (!a.idProyecto || !a.idActividadBaseProyecto) {
+                throw new Error(
+                  'Esta actividad no esta vinculada a proyecto/actividad base.',
+                );
+              }
+              await createSubactivityFromBase.mutateAsync({
+                projectId: a.idProyecto,
+                baseActivityId: a.idActividadBaseProyecto,
+                parentActivityId: a.id,
+                titulo,
+                idResponsable,
+              });
+              setAddSubRowOpen(false);
+              setSubsOpen(true);
+            }}
+          />
+        </div>
+      ) : null}
       <AnimatePresence initial={false}>
         {subsOpen && (
           <motion.div
@@ -1146,12 +1264,12 @@ export function ActividadesTableTree({
             <span className="act-th-sub">Inicio · Revisión · Vence</span>
           </div>
           <div className={TREE_GRID_CELL} role="columnheader">
-            <span className="act-th-main">Estado</span>
-            <span className="act-th-sub">Prioridad · riesgo</span>
+            <span className="act-th-main">Subtareas</span>
+            <span className="act-th-sub">Progreso (estado en Kanban)</span>
           </div>
           <div className={TREE_GRID_CELL} role="columnheader">
             <span className="act-th-main">Horas</span>
-            <span className="act-th-sub">Reg. / plan · %</span>
+            <span className="act-th-sub">Registradas / presupuestadas</span>
           </div>
           <div className={TREE_GRID_CELL} role="columnheader">
             <span className="act-th-main">Económico</span>
@@ -1204,13 +1322,18 @@ export function ActividadesTableTree({
             const budgetH = projectBudgetHours(g.proyecto, g.tasks);
             const expanded = treeExpanded[g.projectId] ?? false;
             const leader = agg.leader;
-            const presupuesto =
-              canSeeCosts(rol) && g.proyecto.presupuestoVenta != null
-                ? formatCurrencyAmount(
-                    g.proyecto.presupuestoVenta,
-                    g.proyecto.monedaPresupuesto,
-                  )
-                : '—';
+            const presupuestoProyecto = canSeeCosts(rol)
+              ? parseFloat(String(g.proyecto.presupuestoVenta ?? ''))
+              : NaN;
+            const cotizadoProyecto = Number.isFinite(presupuestoProyecto)
+              ? presupuestoProyecto
+              : null;
+            const { imputado: imputadoProyecto, imputadoTitle: imputadoProyectoTitle } =
+              imputadoCostoForProject(g.tasks, agg.reg, cotizadoProyecto, budgetH);
+            const disponibleProyecto =
+              cotizadoProyecto !== null && imputadoProyecto !== null
+                ? cotizadoProyecto - imputadoProyecto
+                : null;
             const empresaLabel = g.tasks[0].empresa?.razonSocial ?? '—';
 
             return (
@@ -1285,13 +1408,22 @@ export function ActividadesTableTree({
                     />
                   </div>
                   <div className={`${TREE_GRID_CELL} act-tree-muted`}>—</div>
-                  <div className={TREE_GRID_CELL}>
+                  <div className={`${TREE_GRID_CELL} act-col-horas`}>
                     <ProjectHoursBar reg={agg.reg} budgetHours={budgetH} />
                   </div>
-                  <div
-                    className={`${TREE_GRID_CELL} muted small act-col-econ-parent`}
-                  >
-                    {presupuesto}
+                  <div className={`${TREE_GRID_CELL} act-col-econ act-col-econ-parent`}>
+                    {canSeeCosts(rol) ? (
+                      <EconomicSummaryCard
+                        label="Proyecto"
+                        cotizado={cotizadoProyecto}
+                        imputado={imputadoProyecto}
+                        disponible={disponibleProyecto}
+                        moneda={g.proyecto.monedaPresupuesto}
+                        imputadoTitle={imputadoProyectoTitle}
+                      />
+                    ) : (
+                      <span className="act-tree-muted act-econ-na">—</span>
+                    )}
                   </div>
                   <div className={`${TREE_GRID_CELL} act-tree-muted`}>—</div>
                 </div>

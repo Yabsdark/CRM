@@ -17,8 +17,10 @@ export function EmbeddedSubtasksKanban({
   if (subs.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-slate-700/55 bg-slate-950/40 px-4 py-10 text-center text-[12px] leading-relaxed text-slate-500">
-        Sin subactividades aún. Puedes crearlas desde la vista de tarjetas o el
-        detalle de la actividad.
+        Sin subactividades en este listado. Si ya existen, revisa filtros
+        (estado, búsqueda, proyecto); deben coincidir con el padre. También
+        puedes crearlas con «Añadir subactividad» en la fila del padre o en la
+        tarjeta (vista tablero).
       </div>
     );
   }

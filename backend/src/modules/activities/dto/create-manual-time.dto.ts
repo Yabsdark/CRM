@@ -19,11 +19,6 @@ export class CreateManualTimeDto {
   @Max(24)
   horas: number;
 
-  /** Contexto técnico de la sub-actividad al momento del registro. */
-  @IsString()
-  @IsNotEmpty()
-  descripcionSubactividad: string;
-
   /** Trabajo puntual realizado durante este bloque de horas. */
   @IsString()
   @IsNotEmpty()

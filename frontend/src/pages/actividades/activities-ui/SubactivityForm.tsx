@@ -178,14 +178,19 @@ export function SubactivityForm({
   defaultResponsableId,
   isSubmitting,
   onSubmit,
+  forceResponsableId,
 }: {
   responsableOptions: PublicUser[];
   defaultResponsableId: string;
   isSubmitting: boolean;
   onSubmit: (payload: SubactivityFormSubmit) => Promise<void>;
+  /** Si se define, no se elige otro responsable (flujo responsable → solo yo). */
+  forceResponsableId?: string;
 }) {
   const [titulo, setTitulo] = useState('');
-  const [idResponsable, setIdResponsable] = useState(defaultResponsableId);
+  const [idResponsable, setIdResponsable] = useState(
+    forceResponsableId ?? defaultResponsableId,
+  );
   const [error, setError] = useState('');
 
   const responsableRows = useMemo(
@@ -202,13 +207,14 @@ export function SubactivityForm({
       setError('Escribe un titulo para la subactividad.');
       return;
     }
-    if (!idResponsable) {
+    const rid = forceResponsableId ?? idResponsable;
+    if (!rid) {
       setError('Selecciona un responsable.');
       return;
     }
     setError('');
     try {
-      await onSubmit({ titulo: cleanTitle, idResponsable });
+      await onSubmit({ titulo: cleanTitle, idResponsable: rid });
       setTitulo('');
     } catch (err) {
       setError(
@@ -235,11 +241,17 @@ export function SubactivityForm({
       </label>
 
       <div className="grid grid-cols-1 gap-2.5">
-        <AssigneeSelect
-          options={responsableRows}
-          value={idResponsable}
-          onChange={setIdResponsable}
-        />
+        {forceResponsableId ? (
+          <p className="rounded-xl border border-slate-700/60 bg-slate-900/70 px-3 py-2 text-[12px] text-slate-300">
+            Responsable: <span className="font-semibold text-slate-100">tú</span>
+          </p>
+        ) : (
+          <AssigneeSelect
+            options={responsableRows}
+            value={idResponsable}
+            onChange={setIdResponsable}
+          />
+        )}
         <PrimaryActionButton
           onClick={submit}
           loading={isSubmitting}

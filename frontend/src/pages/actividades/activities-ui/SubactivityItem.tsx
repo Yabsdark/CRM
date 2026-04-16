@@ -47,6 +47,7 @@ export function SubactivityItem({
   canEditDates = false,
   patchDatesPending = false,
   onUpdateDates,
+  onOpenRegisterHours,
 }: {
   activity: Actividad;
   index: number;
@@ -70,6 +71,7 @@ export function SubactivityItem({
     revisionDesde?: string | null;
     revisionHasta?: string | null;
   }) => void;
+  onOpenRegisterHours?: (activityId: string) => void;
 }) {
   const plan = parseH(activity.duracionEstimadaHoras);
   const reg = activity.horasRegistradas ?? 0;
@@ -91,6 +93,7 @@ export function SubactivityItem({
     estadosSistemaValues.length > 0
       ? estadosSistemaValues
       : [...ESTADOS_SISTEMA_CODIGOS];
+  const canRegisterHours = Boolean(onOpenRegisterHours);
 
   const commitPlan = () => {
     const parsed = parseHoursInputToDecimal(planDraft);
@@ -221,6 +224,18 @@ export function SubactivityItem({
           )}
           <span className="text-slate-500">plan</span>
         </span>
+        {canRegisterHours && onOpenRegisterHours && (
+          <button
+            type="button"
+            className="rounded-md border border-emerald-700/45 bg-emerald-950/25 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 transition hover:border-emerald-500/55 hover:bg-emerald-900/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400/55"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenRegisterHours(activity.id);
+            }}
+          >
+            Registrar horas…
+          </button>
+        )}
       </div>
       <div className="mt-2 rounded-xl border border-slate-800/70 bg-slate-950/40 p-2.5">
         <ActCronogramaColumn

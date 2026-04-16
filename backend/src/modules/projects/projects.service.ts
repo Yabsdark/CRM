@@ -22,7 +22,6 @@ import { UpdateActivityCatalogItemDto } from './dto/update-activity-catalog-item
 import { CreateProjectActivityTemplateDto } from './dto/create-project-activity-template.dto';
 import { SetProjectBaseActivitiesDto } from './dto/set-project-base-activities.dto';
 import { AssignProjectBaseActivityDto } from './dto/assign-project-base-activity.dto';
-import { TimeEntry } from '../activities/entities/time-entry.entity';
 import { CreateBaseActivitySubactivityDto } from './dto/create-base-activity-subactivity.dto';
 
 const DEFAULT_ACTIVITY_CATALOG: Array<{ nombre: string; descripcion: string }> = [
@@ -55,8 +54,6 @@ export class ProjectsService {
     private readonly projectBaseActivities: Repository<ProjectBaseActivity>,
     @InjectRepository(Actividad)
     private readonly actividades: Repository<Actividad>,
-    @InjectRepository(TimeEntry)
-    private readonly timeEntries: Repository<TimeEntry>,
   ) {}
 
   private assertCanManageCatalog(user: User) {
@@ -73,6 +70,37 @@ export class ProjectsService {
     return p;
   }
 
+  /** Horas registradas (segundos → horas con 2 decimales) por actividad, incluyendo subactividades. */
+  private async registeredHoursByActivityTree(
+    activityIds: string[],
+  ): Promise<Map<string, number>> {
+    const map = new Map<string, number>();
+    if (!activityIds.length) {
+      return map;
+    }
+    const rows = await this.actividades.manager.query(
+      `
+      WITH RECURSIVE edges AS (
+        SELECT id AS root, id AS node FROM unnest($1::uuid[]) AS u(id)
+        UNION ALL
+        SELECT e.root, a.id FROM actividades a
+        INNER JOIN edges e ON a.id_actividad_padre = e.node
+      )
+      SELECT e.root::text AS id, COALESCE(SUM(t.duracion_segundos), 0)::bigint AS segundos
+      FROM edges e
+      LEFT JOIN registro_tiempo_actividad t ON t.id_actividad = e.node AND t.fin_at IS NOT NULL
+      GROUP BY e.root
+      `,
+      [activityIds],
+    );
+    for (const r of rows as { id: string; segundos: string | number }[]) {
+      const sec =
+        typeof r.segundos === 'string' ? parseInt(r.segundos, 10) : Number(r.segundos);
+      map.set(r.id, Math.round((sec / 3600) * 100) / 100);
+    }
+    return map;
+  }
+
   private async assertProjectSupervisorOrDirection(user: User, project: Project) {
     if (user.rol === UserRole.DIRECCION || user.rol === UserRole.SUPERADMIN) {
       return;
@@ -87,6 +115,13 @@ export class ProjectsService {
     throw new ForbiddenException(
       'Solo Dirección o el supervisor asignado pueden gestionar actividades del proyecto',
     );
+  }
+
+  private coResponsableOnActividad(a: Actividad, userId: string): boolean {
+    if (a.responsablesIds?.length) {
+      return a.responsablesIds.includes(userId);
+    }
+    return a.idResponsable === userId;
   }
 
   private async buildProjectBaseActivities(
@@ -501,7 +536,6 @@ export class ProjectsService {
     user: User,
   ) {
     const project = await this.loadProject(projectId);
-    await this.assertProjectSupervisorOrDirection(user, project);
     const baseActivity = await this.projectBaseActivities.findOne({
       where: { id: baseActivityId, idProyecto: projectId, activo: true },
     });
@@ -541,12 +575,41 @@ export class ProjectsService {
         order: { createdAt: 'ASC' },
       });
     }
+    if (!parentActivity) {
+      throw new BadRequestException(
+        'No hay actividad operativa padre para esta base; asigna primero la actividad al proyecto.',
+      );
+    }
+
+    const esGestor =
+      user.rol === UserRole.DIRECCION ||
+      user.rol === UserRole.SUPERADMIN ||
+      (user.rol === UserRole.SUPERVISOR &&
+        !!project.idSupervisorAsignado &&
+        project.idSupervisorAsignado === user.id);
+
+    if (esGestor) {
+      await this.assertProjectSupervisorOrDirection(user, project);
+    } else if (user.rol === UserRole.RESPONSABLE) {
+      if (!this.coResponsableOnActividad(parentActivity, user.id)) {
+        throw new ForbiddenException(
+          'Solo puedes crear subactividades bajo actividades donde eres responsable.',
+        );
+      }
+      if (dto.idResponsable !== user.id) {
+        throw new BadRequestException(
+          'Como responsable solo puedes asignarte a ti en nuevas subactividades.',
+        );
+      }
+    } else {
+      throw new ForbiddenException();
+    }
     const today = new Date().toISOString().slice(0, 10);
     const actividad = this.actividades.create({
       idEmpresa: project.idEmpresa,
       idProyecto: project.id,
       idActividadBaseProyecto: baseActivity.id,
-      idActividadPadre: parentActivity?.id ?? null,
+      idActividadPadre: parentActivity.id,
       titulo: dto.titulo.trim(),
       descripcion: dto.descripcion?.trim() ?? null,
       idResponsable: responsable.id,
@@ -613,19 +676,7 @@ export class ProjectsService {
     });
 
     const subIds = subacts.map((s) => s.id);
-    const timeRows = subIds.length
-      ? await this.timeEntries
-          .createQueryBuilder('t')
-          .select('t.id_actividad', 'idActividad')
-          .addSelect('COALESCE(SUM(t.duracion_segundos),0)', 'segundos')
-          .where('t.id_actividad IN (:...ids)', { ids: subIds })
-          .andWhere('t.fin_at IS NOT NULL')
-          .groupBy('t.id_actividad')
-          .getRawMany<{ idActividad: string; segundos: string }>()
-      : [];
-    const hoursByActivity = new Map<string, number>(
-      timeRows.map((r) => [r.idActividad, Math.round((parseInt(r.segundos, 10) / 3600) * 100) / 100]),
-    );
+    const hoursByActivity = await this.registeredHoursByActivityTree(subIds);
 
     const byBase = new Map<string, typeof subacts>();
     for (const s of subacts) {

@@ -1,6 +1,7 @@
 import { motion } from 'motion/react';
 import {
   useMemo,
+  useState,
   type Dispatch,
   type SetStateAction,
 } from 'react';
@@ -12,7 +13,11 @@ import {
   CreatableColorBadge,
   type ColorBadgeOption,
 } from '../../../components/CreatableColorBadge';
-import { userIsActivityResponsable } from '../../../lib/actividadPermissions';
+import {
+  canEditActividadOperativa,
+  canEditActividadPadreComoGestor,
+  userIsActivityResponsable,
+} from '../../../lib/actividadPermissions';
 import type { Actividad, ActividadPersona, PublicUser } from '../../../lib/api';
 import { crmCapabilities } from '../../../lib/crmCapabilities';
 import { type UserRole } from '../../../lib/roles';
@@ -26,6 +31,7 @@ import {
 } from '../activitiesDashboardSelectors';
 import { EditableTitle } from './EditableTitle';
 import { ProgressBar } from './ProgressBar';
+import { SubactivityForm } from './SubactivityForm';
 import { SubactivitySection } from './SubactivitySection';
 import { TaskActionsMenu } from './TaskActionsMenu';
 
@@ -135,6 +141,8 @@ export type ActivityCardProps = {
   allActivitiesForSubactivities: Actividad[];
   /** Tarjetas más densas (p. ej. Kanban dentro de la tabla). */
   layoutDensity?: 'default' | 'compact';
+  /** Kanban embebido bajo la actividad: oculta cliente/proyecto en la tarjeta (ya visibles arriba). */
+  hideCardProjectContext?: boolean;
   createSubactivityFromBase: {
     mutateAsync: (p: {
       projectId: string;
@@ -174,8 +182,11 @@ export function ActivityCard({
   index = 0,
   allActivitiesForSubactivities,
   layoutDensity = 'default',
+  hideCardProjectContext = false,
   createSubactivityFromBase,
 }: ActivityCardProps) {
+  const [addSubCompactOpen, setAddSubCompactOpen] = useState(false);
+  const [subsSectionOpen, setSubsSectionOpen] = useState(false);
   const realSubs = useMemo(() => {
     if (!a.idProyecto) return [] as Actividad[];
     return allActivitiesForSubactivities
@@ -194,12 +205,8 @@ export function ActivityCard({
   }, [a, allActivitiesForSubactivities]);
   const plan = parseH(a.duracionEstimadaHoras);
   const reg = a.horasRegistradas ?? 0;
-  const showCombo =
-    (rol === 'RESPONSABLE' && userIsActivityResponsable(a, userId)) ||
-    rol === 'SUPERVISOR' ||
-    rol === 'DIRECCION' ||
-    rol === 'SUPERADMIN';
-  const showTimer =
+  const showCombo = canEditActividadOperativa(rol, a, userId);
+  const canRegistrarseHoras =
     rol === 'RESPONSABLE' && userIsActivityResponsable(a, userId);
   const estadoOptionsList = useMemo(() => {
     const sistema = opcionesEstado(rol);
@@ -226,8 +233,17 @@ export function ActivityCard({
     plan > 0 ? Math.min(999, Math.round((reg / plan) * 100)) : reg > 0 ? null : 0;
 
   const atrasada = isAtrasadaAct(a);
+  const isParentMacroRow = !a.idActividadPadre;
   const canManageSubactivities =
-    showCombo && !!a.idProyecto && !!a.idActividadBaseProyecto;
+    isParentMacroRow &&
+    !!a.idProyecto &&
+    !!a.idActividadBaseProyecto &&
+    (canEditActividadPadreComoGestor(rol) ||
+      (rol === 'RESPONSABLE' && userIsActivityResponsable(a, userId)));
+  const forceCreateSubResponsableId =
+    rol === 'RESPONSABLE' && !canEditActividadPadreComoGestor(rol) && userId
+      ? userId
+      : undefined;
   const dueSoon =
     !atrasada &&
     activityDeadlineIso(a) &&
@@ -262,19 +278,30 @@ export function ActivityCard({
       <div
         className={`flex flex-1 flex-col ${compact ? 'gap-2 p-3 pt-2.5' : 'gap-3 p-4 pt-3.5'}`}
       >
-        <div className="flex items-start justify-between gap-2">
-          <div className={compact ? 'space-y-1' : 'space-y-2'}>
-            <ActProyectoBadge nombre={a.proyecto?.nombreProyecto} />
-            <span
-              className={`max-w-full truncate rounded-full bg-slate-900/70 font-semibold uppercase tracking-[0.14em] text-slate-300 ring-1 ring-slate-700/50 ${
-                compact
-                  ? 'px-2 py-0.5 text-[9px]'
-                  : 'px-2.5 py-1 text-[10px]'
-              }`}
-            >
+        <div
+          className={`flex items-start gap-2 ${
+            hideCardProjectContext ? 'justify-end' : 'justify-between'
+          }`}
+        >
+          {!hideCardProjectContext ? (
+            <div className={compact ? 'space-y-1' : 'space-y-2'}>
+              <ActProyectoBadge nombre={a.proyecto?.nombreProyecto} />
+              <span
+                className={`max-w-full truncate rounded-full bg-slate-900/70 font-semibold uppercase tracking-[0.14em] text-slate-300 ring-1 ring-slate-700/50 ${
+                  compact
+                    ? 'px-2 py-0.5 text-[9px]'
+                    : 'px-2.5 py-1 text-[10px]'
+                }`}
+              >
+                {a.empresa?.razonSocial ?? 'Sin empresa'}
+              </span>
+            </div>
+          ) : (
+            <span className="sr-only">
+              {a.proyecto?.nombreProyecto ?? ''} ·{' '}
               {a.empresa?.razonSocial ?? 'Sin empresa'}
             </span>
-          </div>
+          )}
           <div className="flex shrink-0 items-center gap-1.5">
             {showCombo ? (
               <CreatableColorBadge
@@ -378,7 +405,7 @@ export function ActivityCard({
               plan={plan}
               pct={pct}
               canEditPlan={showCombo}
-              canOpenRegisterHours={showTimer}
+              canOpenRegisterHours={canRegistrarseHoras}
               isPatching={patchActivityFields.isPending}
               onPatchPlan={(duracionEstimadaHoras) =>
                 patchActivityFields.mutate({
@@ -451,6 +478,20 @@ export function ActivityCard({
               {rk.text}
             </span>
           )}
+          {canRegistrarseHoras ? (
+            <button
+              type="button"
+              className="rounded-md border border-emerald-700/45 bg-emerald-950/25 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 transition hover:border-emerald-500/55 hover:bg-emerald-900/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400/55"
+              onClick={(e) => {
+                e.stopPropagation();
+                setTimeModal(a.id);
+                setDiaTrabajo(new Date().toISOString().slice(0, 10));
+                setHorasManual(1);
+              }}
+            >
+              Registrar horas…
+            </button>
+          ) : null}
           {crmCapabilities.collaboration.commentActivity(rol) &&
             onOpenCollaboration && (
               <button
@@ -464,13 +505,63 @@ export function ActivityCard({
                 Colaborar
               </button>
             )}
+          {canManageSubactivities ? (
+            <button
+              type="button"
+              className="rounded-md border border-cyan-700/45 bg-cyan-950/20 px-2 py-0.5 text-[10px] font-semibold text-cyan-100 transition hover:border-cyan-500/50 hover:bg-cyan-900/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400/50"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (compact) {
+                  setAddSubCompactOpen((v) => !v);
+                } else {
+                  setSubsSectionOpen((v) => !v);
+                }
+              }}
+            >
+              {compact
+                ? addSubCompactOpen
+                  ? 'Cerrar subactividad'
+                  : 'Añadir subactividad'
+                : subsSectionOpen
+                  ? 'Ocultar subactividades'
+                  : 'Añadir subactividad'}
+            </button>
+          ) : null}
         </footer>
+
+        {compact && canManageSubactivities && addSubCompactOpen ? (
+          <div className="space-y-2 border-t border-slate-800/80 pt-2">
+            <SubactivityForm
+              responsableOptions={responsableEquipoOptions}
+              defaultResponsableId={a.idResponsable}
+              isSubmitting={createSubactivityFromBase.isPending}
+              forceResponsableId={forceCreateSubResponsableId}
+              onSubmit={async ({ titulo, idResponsable }) => {
+                if (!a.idProyecto || !a.idActividadBaseProyecto) {
+                  throw new Error(
+                    'Esta actividad no esta vinculada a proyecto/actividad base.',
+                  );
+                }
+                await createSubactivityFromBase.mutateAsync({
+                  projectId: a.idProyecto,
+                  baseActivityId: a.idActividadBaseProyecto,
+                  parentActivityId: a.id,
+                  titulo,
+                  idResponsable,
+                });
+                setAddSubCompactOpen(false);
+              }}
+            />
+          </div>
+        ) : null}
 
         {!compact && (
           <SubactivitySection
             parentActivity={a}
             subactivities={realSubs}
             canManage={canManageSubactivities}
+            expanded={subsSectionOpen}
+            onExpandedChange={setSubsSectionOpen}
             rol={rol}
             userId={userId}
             opcionesEstado={opcionesEstado}
@@ -480,11 +571,18 @@ export function ActivityCard({
             onEstadoCatalogDelete={onEstadoCatalogDelete}
             patchSubactivityFields={patchActivityFields}
             misSupervisoresLocal={misSupervisoresEquipo}
-            canEditSubactivityFields={showCombo}
-            canEditDates={showCombo}
             patchDatesPending={patchActivityFields.isPending}
             responsableOptions={responsableEquipoOptions}
             isCreating={createSubactivityFromBase.isPending}
+            onOpenRegisterHours={
+              canRegistrarseHoras
+                ? (activityId) => {
+                    setTimeModal(activityId);
+                    setDiaTrabajo(new Date().toISOString().slice(0, 10));
+                    setHorasManual(1);
+                  }
+                : undefined
+            }
             onUpdateSubactivityDates={(payload) =>
               patchActivityFields.mutate({
                 id: payload.id,
@@ -515,6 +613,7 @@ export function ActivityCard({
                 idResponsable,
               });
             }}
+            forceCreateSubResponsableId={forceCreateSubResponsableId}
           />
         )}
       </div>

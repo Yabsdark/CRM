@@ -51,6 +51,8 @@ export type CreatableColorBadgeProps = {
   protectedValues?: readonly string[];
   placeholder?: string;
   className?: string;
+  /** Clase en el contenedor raíz (p. ej. ancho máximo en celdas de tabla). */
+  wrapClassName?: string;
   style?: CSSProperties;
   allowCreate?: boolean;
   allowEditColors?: boolean;
@@ -160,6 +162,7 @@ export function CreatableColorBadge(props: CreatableColorBadgeProps) {
     protectedValues,
     placeholder,
     className,
+    wrapClassName,
     style,
     allowCreate = true,
     allowEditColors = true,
@@ -278,6 +281,7 @@ export function CreatableColorBadge(props: CreatableColorBadgeProps) {
       : colorForIndex(i);
     return (
       <span
+        className="ccb-trigger-pill"
         style={{
           display: 'inline-flex',
           alignItems: 'center',
@@ -597,7 +601,11 @@ export function CreatableColorBadge(props: CreatableColorBadgeProps) {
   );
 
   return (
-    <div ref={wrapRef} style={{ position: 'relative', display: 'inline-block' }}>
+    <div
+      ref={wrapRef}
+      className={wrapClassName}
+      style={{ position: 'relative', display: 'inline-block' }}
+    >
       {allowEditColors && selected ? (
         <div className={className ?? 'btn-ghost'} style={triggerShellStyle}>
           <motion.button

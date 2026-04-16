@@ -139,17 +139,13 @@ export class ActivitiesService {
     return this.effectiveResponsablesIds(a).includes(userId);
   }
 
-  private userToActividadPersona(u: {
-    id: string;
-    nombre: string;
-    apellido: string;
-    rol: UserRole;
-  }) {
+  private userToActividadPersona(u: User) {
     return {
       id: u.id,
       nombre: u.nombre,
       apellido: u.apellido,
       rol: u.rol,
+      tarifaHonorariosHora: u.tarifaHonorariosHora ?? null,
     };
   }
 
@@ -171,14 +167,27 @@ export class ActivitiesService {
     return out;
   }
 
+  /**
+   * Suma segundos registrados en esta actividad y en todas sus subactividades (árbol).
+   */
   private async totalSecondsForActivity(idActividad: string): Promise<number> {
-    const rows = await this.tiempos
-      .createQueryBuilder('t')
-      .select('COALESCE(SUM(t.duracion_segundos), 0)', 's')
-      .where('t.id_actividad = :id', { id: idActividad })
-      .andWhere('t.fin_at IS NOT NULL')
-      .getRawOne<{ s: string }>();
-    return parseInt(rows?.s ?? '0', 10);
+    const rows = await this.actividades.manager.query(
+      `
+      WITH RECURSIVE subtree AS (
+        SELECT id FROM actividades WHERE id = $1
+        UNION ALL
+        SELECT a.id FROM actividades a
+        INNER JOIN subtree st ON a.id_actividad_padre = st.id
+      )
+      SELECT COALESCE(SUM(t.duracion_segundos), 0)::bigint AS s
+      FROM registro_tiempo_actividad t
+      WHERE t.fin_at IS NOT NULL
+        AND t.id_actividad IN (SELECT id FROM subtree)
+      `,
+      [idActividad],
+    );
+    const v = rows?.[0]?.s;
+    return typeof v === 'string' ? parseInt(v, 10) : Number(v ?? 0);
   }
 
   private normalizeRequiredText(value: string | null | undefined, label: string): string {
@@ -187,6 +196,28 @@ export class ActivitiesService {
       throw new BadRequestException(`${label} es obligatoria`);
     }
     return text;
+  }
+
+  private canAssignAsResponsable(
+    target: User,
+    supervisorIds: string[],
+    activity: Actividad,
+  ): boolean {
+    if (target.rol === UserRole.RESPONSABLE) {
+      return true;
+    }
+    if (target.rol === UserRole.SUPERVISOR) {
+      if (supervisorIds.includes(target.id)) {
+        return true;
+      }
+      const wasSupervisorOnActivity =
+        activity.idSupervisorAsignador === target.id ||
+        (activity.supervisoresIds?.includes(target.id) ?? false);
+      if (wasSupervisorOnActivity) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private async assertActivityAllowsTimeEntry(a: Actividad, fecha: string) {
@@ -344,21 +375,11 @@ export class ActivitiesService {
       responsables,
       supervisores,
       responsable: a.responsable
-        ? {
-            id: a.responsable.id,
-            nombre: a.responsable.nombre,
-            apellido: a.responsable.apellido,
-            rol: a.responsable.rol,
-          }
+        ? this.userToActividadPersona(a.responsable)
         : undefined,
       idSupervisorAsignador: a.idSupervisorAsignador,
       supervisorAsignador: a.supervisorAsignador
-        ? {
-            id: a.supervisorAsignador.id,
-            nombre: a.supervisorAsignador.nombre,
-            apellido: a.supervisorAsignador.apellido,
-            rol: a.supervisorAsignador.rol,
-          }
+        ? this.userToActividadPersona(a.supervisorAsignador)
         : undefined,
       supervisorVista,
       supervisorBVista,
@@ -546,13 +567,22 @@ export class ActivitiesService {
           .getRawOne<{ s: string }>();
         hPlan = parseFloat(hp?.s ?? '0');
 
-        const hr = await this.tiempos
-          .createQueryBuilder('t')
-          .select('COALESCE(SUM(t.duracion_segundos),0)/3600.0', 's')
-          .where('t.id_actividad IN (:...ids)', { ids })
-          .andWhere('t.fin_at IS NOT NULL')
-          .getRawOne<{ s: string }>();
-        hReg = parseFloat(hr?.s ?? '0');
+        const hrRows = await this.actividades.manager.query(
+          `
+          WITH RECURSIVE expand AS (
+            SELECT x.id FROM unnest($1::uuid[]) AS x(id)
+            UNION
+            SELECT a.id FROM actividades a
+            INNER JOIN expand e ON a.id_actividad_padre = e.id
+          )
+          SELECT (COALESCE(SUM(t.duracion_segundos), 0)::float / 3600.0) AS s
+          FROM registro_tiempo_actividad t
+          WHERE t.fin_at IS NOT NULL
+            AND t.id_actividad IN (SELECT DISTINCT id FROM expand)
+          `,
+          [ids],
+        );
+        hReg = parseFloat(String(hrRows?.[0]?.s ?? '0'));
       }
     } catch {
       hPlan = 0;
@@ -665,7 +695,18 @@ export class ActivitiesService {
         break;
       case 'horas_reg':
         qb.addSelect(
-          '(SELECT COALESCE(SUM(t.duracion_segundos),0)/3600.0 FROM registro_tiempo_actividad t WHERE t.id_actividad = a.id AND t.fin_at IS NOT NULL)',
+          `(SELECT COALESCE(SUM(t.duracion_segundos),0)/3600.0
+            FROM registro_tiempo_actividad t
+            WHERE t.fin_at IS NOT NULL
+              AND t.id_actividad IN (
+                WITH RECURSIVE subtree AS (
+                  SELECT a2.id FROM actividades a2 WHERE a2.id = a.id
+                  UNION ALL
+                  SELECT c.id FROM actividades c
+                  INNER JOIN subtree st ON c.id_actividad_padre = st.id
+                )
+                SELECT id FROM subtree
+              ))`,
           'act_ord_hreg',
         );
         qb.addOrderBy('act_ord_hreg', ord);
@@ -783,6 +824,7 @@ export class ActivitiesService {
         await this.team.assertAssignableAsSupervisor(
           user.id,
           dto.idSupervisorAsignador,
+          user,
         );
         idSupervisorAsignador = dto.idSupervisorAsignador;
       } else {
@@ -871,6 +913,14 @@ export class ActivitiesService {
       throw new NotFoundException('Actividad no encontrada');
     }
     await this.assertCanEdit(user, a);
+    if (
+      user.rol === UserRole.RESPONSABLE &&
+      !a.idActividadPadre
+    ) {
+      throw new ForbiddenException(
+        'Solo supervisión o dirección pueden editar la actividad principal; puedes editar subactividades donde participas.',
+      );
+    }
     if (dto.titulo !== undefined) {
       a.titulo = dto.titulo;
     }
@@ -1164,6 +1214,11 @@ export class ActivitiesService {
       return { deleted: true, mode: 'hard' };
     }
     await this.assertCanEdit(user, a);
+    if (user.rol === UserRole.RESPONSABLE && !a.idActividadPadre) {
+      throw new ForbiddenException(
+        'Solo supervisión o dirección pueden dar de baja la actividad principal.',
+      );
+    }
     a.activo = false;
     a.estado = ActivityEstado.DADA_BAJA;
     await this.actividades.save(a);
@@ -1250,10 +1305,6 @@ export class ActivitiesService {
     if (!this.userIsCoResponsable(a, user.id)) {
       throw new ForbiddenException('Solo el responsable puede registrar tiempo');
     }
-    const descripcionSubactividad = this.normalizeRequiredText(
-      dto.descripcionSubactividad,
-      'La descripción de sub-actividad',
-    );
     const descripcionTrabajo = this.normalizeRequiredText(
       dto.descripcionTrabajo,
       'La descripción del trabajo realizado',
@@ -1274,7 +1325,6 @@ export class ActivitiesService {
       inicioAt: inicio,
       finAt: fin,
       duracionSegundos: seg,
-      descripcionSubactividad,
       descripcionTrabajo,
       tarifaHoraSnapshot: tarifa.toFixed(2),
       costoTotal: costoTotal.toFixed(2),
@@ -1291,7 +1341,6 @@ export class ActivitiesService {
       id: entry.id,
       duracionSegundos: seg,
       horas: Math.round(horas * 100) / 100,
-      descripcionSubactividad: entry.descripcionSubactividad,
       descripcionTrabajo: entry.descripcionTrabajo,
       tarifaHora: tarifa,
       costoTotal: Math.round(costoTotal * 100) / 100,
@@ -1313,7 +1362,6 @@ export class ActivitiesService {
       inicioAt: t.inicioAt,
       finAt: t.finAt,
       duracionSegundos: t.duracionSegundos,
-      descripcionSubactividad: t.descripcionSubactividad,
       descripcionTrabajo: t.descripcionTrabajo,
       tarifaHora: t.tarifaHoraSnapshot,
       costoTotal: t.costoTotal,
@@ -1450,6 +1498,34 @@ export class ActivitiesService {
     dto: UpdateActividadDto,
   ) {
     const canRespEdit = this.userIsCoResponsable(a, user.id);
+    /** Supervisores efectivos tras este PATCH (alinea con el auto-reset al cambiar responsables). */
+    const nextSupervisorIds = (() => {
+      if (dto.supervisoresIds !== undefined) {
+        return [...new Set(dto.supervisoresIds)];
+      }
+      if (dto.idSupervisorAsignador !== undefined) {
+        return dto.idSupervisorAsignador ? [dto.idSupervisorAsignador] : [];
+      }
+      const responsablesChanging =
+        dto.responsablesIds !== undefined ||
+        (dto.idResponsable !== undefined && dto.idResponsable !== a.idResponsable);
+      if (responsablesChanging) {
+        if (user.rol === UserRole.SUPERVISOR) {
+          return [user.id];
+        }
+        if (
+          user.rol === UserRole.DIRECCION ||
+          user.rol === UserRole.SUPERADMIN
+        ) {
+          return [];
+        }
+      }
+      return a.supervisoresIds?.length
+        ? [...a.supervisoresIds]
+        : a.idSupervisorAsignador
+          ? [a.idSupervisorAsignador]
+          : [];
+    })();
 
     if (dto.responsablesIds !== undefined) {
       if (user.rol === UserRole.RESPONSABLE) {
@@ -1461,7 +1537,7 @@ export class ActivitiesService {
       }
       for (const rid of uniq) {
         const target = await this.team.findUser(rid);
-        if (target.rol !== UserRole.RESPONSABLE) {
+        if (!this.canAssignAsResponsable(target, nextSupervisorIds, a)) {
           throw new BadRequestException('Todos los integrantes deben ser responsables');
         }
       }
@@ -1495,7 +1571,7 @@ export class ActivitiesService {
         throw new ForbiddenException('No puedes cambiar el responsable');
       }
       const target = await this.team.findUser(dto.idResponsable);
-      if (target.rol !== UserRole.RESPONSABLE) {
+      if (!this.canAssignAsResponsable(target, nextSupervisorIds, a)) {
         throw new BadRequestException('El usuario debe ser responsable');
       }
       if (user.rol === UserRole.SUPERVISOR) {
@@ -1535,7 +1611,7 @@ export class ActivitiesService {
       const list = [...new Set(dto.supervisoresIds)];
       const primary = a.idResponsable;
       for (const sid of list) {
-        await this.team.assertAssignableAsSupervisor(primary, sid);
+        await this.team.assertAssignableAsSupervisor(primary, sid, user);
       }
       a.supervisoresIds = list;
       a.idSupervisorAsignador = list[0] ?? null;
@@ -1558,6 +1634,7 @@ export class ActivitiesService {
         await this.team.assertAssignableAsSupervisor(
           a.idResponsable,
           dto.idSupervisorAsignador,
+          user,
         );
         if (user.rol === UserRole.RESPONSABLE && !canRespEdit) {
           throw new ForbiddenException();

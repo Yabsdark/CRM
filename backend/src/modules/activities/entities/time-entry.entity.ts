@@ -38,10 +38,6 @@ export class TimeEntry {
   @Column({ name: 'duracion_segundos', type: 'int', nullable: true })
   duracionSegundos: number | null;
 
-  /** Descripción técnica de la sub-actividad capturada al registrar horas. */
-  @Column({ name: 'descripcion_subactividad', type: 'text', nullable: true })
-  descripcionSubactividad: string | null;
-
   /** Descripción específica del trabajo realizado en el bloque registrado. */
   @Column({ name: 'descripcion_trabajo', type: 'text', nullable: true })
   descripcionTrabajo: string | null;

@@ -1,6 +1,10 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import type { ColorBadgeOption } from '../../../components/CreatableColorBadge';
+import {
+  canEditActividadOperativa,
+  userIsActivityResponsable,
+} from '../../../lib/actividadPermissions';
 import type { Actividad, ActividadPersona, PublicUser } from '../../../lib/api';
 import type { UserRole } from '../../../lib/roles';
 import { isAtrasadaAct } from '../activitiesDashboardSelectors';
@@ -86,16 +90,23 @@ export function SubactivitySection({
   misSupervisoresLocal,
   isCreating,
   onCreate,
-  canEditSubactivityFields = false,
-  canEditDates = false,
   patchDatesPending = false,
   onUpdateSubactivityDates,
+  onOpenRegisterHours,
+  forceCreateSubResponsableId,
+  /** Acordeón controlado (p. ej. botón «Añadir subactividad» en el pie de la tarjeta Kanban). */
+  expanded,
+  onExpandedChange,
 }: {
   parentActivity: Actividad;
   subactivities: Actividad[];
   canManage: boolean;
   rol: UserRole | undefined;
   userId: string | undefined;
+  /** Si viene, la nueva subactividad solo puede asignarse a este usuario (API lo exige). */
+  forceCreateSubResponsableId?: string;
+  expanded?: boolean;
+  onExpandedChange?: (open: boolean) => void;
   opcionesEstado: (r: UserRole | undefined) => string[];
   estadoCatalog: ColorBadgeOption[];
   onEstadoCatalogCreate: (opt: ColorBadgeOption) => Promise<void>;
@@ -109,8 +120,6 @@ export function SubactivitySection({
   misSupervisoresLocal: ActividadPersona[];
   isCreating: boolean;
   onCreate: (payload: SubactivityFormSubmit) => Promise<void>;
-  canEditSubactivityFields?: boolean;
-  canEditDates?: boolean;
   patchDatesPending?: boolean;
   onUpdateSubactivityDates?: (payload: {
     id: string;
@@ -118,8 +127,15 @@ export function SubactivitySection({
     revisionDesde?: string | null;
     revisionHasta?: string | null;
   }) => void;
+  onOpenRegisterHours?: (activityId: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const controlled = typeof onExpandedChange === 'function';
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlled ? Boolean(expanded) : internalOpen;
+  const setOpen = (next: boolean) => {
+    if (controlled) onExpandedChange!(next);
+    else setInternalOpen(next);
+  };
   const rollup = useMemo(() => subactivityRollup(subactivities), [subactivities]);
 
   return (
@@ -128,7 +144,7 @@ export function SubactivitySection({
         type="button"
         className="flex w-full items-center justify-between gap-2 rounded-2xl border border-slate-800/80 bg-gradient-to-r from-[#0a1430]/70 to-[#071125]/70 px-3.5 py-2.5 text-left ring-1 ring-slate-800/35 transition hover:border-slate-700/80 hover:bg-slate-900/55"
         aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => setOpen(!open)}
       >
         <span className="min-w-0 flex-1">
           <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
@@ -170,6 +186,7 @@ export function SubactivitySection({
                   defaultResponsableId={parentActivity.idResponsable}
                   isSubmitting={isCreating}
                   onSubmit={onCreate}
+                  forceResponsableId={forceCreateSubResponsableId}
                 />
               )}
               <AnimatePresence mode="popLayout" initial={false}>
@@ -177,28 +194,42 @@ export function SubactivitySection({
                   <SubactivityEmptyState />
                 ) : (
                   <motion.div key="subactivities-list" layout className="space-y-2">
-                    {subactivities.map((sub, index) => (
-                      <SubactivityItem
-                        key={sub.id}
-                        activity={sub}
-                        index={index}
-                        rol={rol}
-                        userId={userId}
-                        opcionesEstado={opcionesEstado}
-                        estadoCatalog={estadoCatalog}
-                        onEstadoCatalogCreate={onEstadoCatalogCreate}
-                        onEstadoCatalogUpdate={onEstadoCatalogUpdate}
-                        onEstadoCatalogDelete={onEstadoCatalogDelete}
-                        onPatchFields={patchSubactivityFields.mutate}
-                        patchFieldsPending={patchSubactivityFields.isPending}
-                        responsableOptions={responsableOptions}
-                        misSupervisoresLocal={misSupervisoresLocal}
-                        canEditFields={canEditSubactivityFields}
-                        canEditDates={canEditDates}
-                        patchDatesPending={patchDatesPending}
-                        onUpdateDates={onUpdateSubactivityDates}
-                      />
-                    ))}
+                    {subactivities.map((sub, index) => {
+                      const canEditThis = canEditActividadOperativa(
+                        rol,
+                        sub,
+                        userId,
+                      );
+                      return (
+                        <SubactivityItem
+                          key={sub.id}
+                          activity={sub}
+                          index={index}
+                          rol={rol}
+                          userId={userId}
+                          opcionesEstado={opcionesEstado}
+                          estadoCatalog={estadoCatalog}
+                          onEstadoCatalogCreate={onEstadoCatalogCreate}
+                          onEstadoCatalogUpdate={onEstadoCatalogUpdate}
+                          onEstadoCatalogDelete={onEstadoCatalogDelete}
+                          onPatchFields={patchSubactivityFields.mutate}
+                          patchFieldsPending={patchSubactivityFields.isPending}
+                          responsableOptions={responsableOptions}
+                          misSupervisoresLocal={misSupervisoresLocal}
+                          canEditFields={canEditThis}
+                          canEditDates={canEditThis}
+                          patchDatesPending={patchDatesPending}
+                          onUpdateDates={onUpdateSubactivityDates}
+                          onOpenRegisterHours={
+                            onOpenRegisterHours &&
+                            rol === 'RESPONSABLE' &&
+                            userIsActivityResponsable(sub, userId)
+                              ? onOpenRegisterHours
+                              : undefined
+                          }
+                        />
+                      );
+                    })}
                   </motion.div>
                 )}
               </AnimatePresence>

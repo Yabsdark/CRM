@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from '../auth/entities/user.entity';
 import { Actividad } from '../activities/entities/actividad.entity';
-import { TimeEntry } from '../activities/entities/time-entry.entity';
 import { Company } from '../crm/entities/company.entity';
 import { Project } from './entities/project.entity';
 import { ActivityCatalogItem } from './entities/activity-catalog-item.entity';
@@ -18,7 +17,6 @@ import { ProjectsService } from './projects.service';
       Company,
       User,
       Actividad,
-      TimeEntry,
       ActivityCatalogItem,
       ProjectActivityTemplate,
       ProjectBaseActivity,

@@ -119,7 +119,12 @@ export class ProjectsController {
   }
 
   @Post(':id/base-activities/:baseActivityId/subactivities')
-  @Roles(UserRole.DIRECCION, UserRole.SUPERADMIN, UserRole.SUPERVISOR)
+  @Roles(
+    UserRole.DIRECCION,
+    UserRole.SUPERADMIN,
+    UserRole.SUPERVISOR,
+    UserRole.RESPONSABLE,
+  )
   createBaseActivitySubactivity(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('baseActivityId', ParseUUIDPipe) baseActivityId: string,
