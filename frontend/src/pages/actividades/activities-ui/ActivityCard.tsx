@@ -457,6 +457,15 @@ export function ActivityCard({
           parentActivity={a}
           subactivities={realSubs}
           canManage={canManageSubactivities}
+          rol={rol}
+          opcionesEstado={opcionesEstado}
+          estadoCatalog={estadoCatalog}
+          onEstadoCatalogCreate={onEstadoCatalogCreate}
+          onEstadoCatalogUpdate={onEstadoCatalogUpdate}
+          onEstadoCatalogDelete={onEstadoCatalogDelete}
+          patchSubactivityFields={patchActivityFields}
+          supervisorOptions={misSupervisoresEquipo}
+          canEditSubactivityFields={showCombo}
           canEditDates={showCombo}
           patchDatesPending={patchActivityFields.isPending}
           responsableOptions={responsableEquipoOptions}

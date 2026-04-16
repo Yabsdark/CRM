@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useMemo, useState } from 'react';
-import type { Actividad, PublicUser } from '../../../lib/api';
+import type { ColorBadgeOption } from '../../../components/CreatableColorBadge';
+import type { Actividad, ActividadPersona, PublicUser } from '../../../lib/api';
+import type { UserRole } from '../../../lib/roles';
 import { isAtrasadaAct } from '../activitiesDashboardSelectors';
 import { SubactivityForm, type SubactivityFormSubmit } from './SubactivityForm';
 import { SubactivityItem } from './SubactivityItem';
@@ -72,9 +74,18 @@ export function SubactivitySection({
   parentActivity,
   subactivities,
   canManage,
+  rol,
+  opcionesEstado,
+  estadoCatalog,
+  onEstadoCatalogCreate,
+  onEstadoCatalogUpdate,
+  onEstadoCatalogDelete,
+  patchSubactivityFields,
   responsableOptions,
+  supervisorOptions,
   isCreating,
   onCreate,
+  canEditSubactivityFields = false,
   canEditDates = false,
   patchDatesPending = false,
   onUpdateSubactivityDates,
@@ -82,9 +93,21 @@ export function SubactivitySection({
   parentActivity: Actividad;
   subactivities: Actividad[];
   canManage: boolean;
+  rol: UserRole | undefined;
+  opcionesEstado: (r: UserRole | undefined) => string[];
+  estadoCatalog: ColorBadgeOption[];
+  onEstadoCatalogCreate: (opt: ColorBadgeOption) => Promise<void>;
+  onEstadoCatalogUpdate: (opt: ColorBadgeOption) => Promise<void>;
+  onEstadoCatalogDelete: (codigo: string) => Promise<void>;
+  patchSubactivityFields: {
+    mutate: (p: { id: string; body: Record<string, unknown> }) => void;
+    isPending: boolean;
+  };
   responsableOptions: PublicUser[];
+  supervisorOptions: ActividadPersona[];
   isCreating: boolean;
   onCreate: (payload: SubactivityFormSubmit) => Promise<void>;
+  canEditSubactivityFields?: boolean;
   canEditDates?: boolean;
   patchDatesPending?: boolean;
   onUpdateSubactivityDates?: (payload: {
@@ -157,6 +180,17 @@ export function SubactivitySection({
                         key={sub.id}
                         activity={sub}
                         index={index}
+                        rol={rol}
+                        opcionesEstado={opcionesEstado}
+                        estadoCatalog={estadoCatalog}
+                        onEstadoCatalogCreate={onEstadoCatalogCreate}
+                        onEstadoCatalogUpdate={onEstadoCatalogUpdate}
+                        onEstadoCatalogDelete={onEstadoCatalogDelete}
+                        onPatchFields={patchSubactivityFields.mutate}
+                        patchFieldsPending={patchSubactivityFields.isPending}
+                        responsableOptions={responsableOptions}
+                        supervisorOptions={supervisorOptions}
+                        canEditFields={canEditSubactivityFields}
                         canEditDates={canEditDates}
                         patchDatesPending={patchDatesPending}
                         onUpdateDates={onUpdateSubactivityDates}

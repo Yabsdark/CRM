@@ -20,6 +20,7 @@ Checklist operativo para cerrar puntos ciegos antes y durante implementación.
   - filtro en `Actividades` por `Actividad base` (además de empresa/proyecto/estado) con soporte backend real.
   - al crear proyecto con supervisor + checklist, se generan automáticamente tareas semilla para el supervisor.
   - en tarjetas de `Actividades`, la sección de subactividades usa datos reales y jerarquía padre/hija explícita (`idActividadPadre`), con UI modular (`SubactivitySection`, `SubactivityItem`, `SubactivityForm`) y animaciones sutiles.
+  - edición inline en subactividades (manteniendo diseño visual de tarjetas) para: `titulo`, `estado`, `responsable`, `supervisor` y `duracionEstimadaHoras` (formato `H:MM` en UI).
 - Pendiente inmediato:
   - exigir las dos descripciones también en flujo `timer stop` con UX dedicada;
   - formalizar histórico de tarifas por vigencia (`hourly_rates`) en vez de una sola tarifa por usuario.
