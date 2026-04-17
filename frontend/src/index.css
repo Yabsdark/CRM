@@ -3975,18 +3975,99 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
+/* Actividades dashboard: paleta central en frontend/src/config/actividadesTheme.ts */
+.act-page--dashboard {
+  background-color: var(--act-page-bg, transparent);
+  transition: background-color 0.2s ease;
+}
+
+.act-page--dashboard .act-dashboard-header {
+  margin-bottom: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-radius: 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--act-h-border);
+  background: linear-gradient(
+    to right,
+    var(--act-h-from),
+    var(--act-h-via),
+    var(--act-h-to)
+  );
+  box-shadow: var(--act-h-shadow), 0 0 0 1px var(--act-h-ring);
+}
+
+.act-page--dashboard .act-dash-kicker {
+  color: var(--act-kicker);
+}
+
+.act-page--dashboard .act-dash-title {
+  color: var(--act-title);
+}
+
+.act-page--dashboard .act-dash-sub {
+  color: var(--act-sub);
+}
+
+.act-page--dashboard .act-dash-theme-toggle {
+  border-color: var(--act-toggle-border);
+  background-color: var(--act-toggle-bg);
+  color: var(--act-toggle-text);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.act-page--dashboard .act-dash-theme-toggle:hover {
+  border-color: var(--act-toggle-hover-border);
+  color: var(--act-toggle-hover-text);
+}
+
+.act-page--dashboard .act-dash-primary-cta {
+  border-color: var(--act-cta-border);
+  background: linear-gradient(to right, var(--act-cta-from), var(--act-cta-to));
+  color: var(--act-cta-text);
+  box-shadow: var(--act-cta-shadow), 0 0 0 1px var(--act-cta-ring);
+}
+
+.act-page--dashboard .act-dash-primary-cta:hover {
+  filter: brightness(1.06);
+}
+
+.act-page--dashboard .act-activities-filters {
+  border-color: var(--act-filters-border);
+  background: var(--act-filters-bg);
+  box-shadow: var(--act-filters-shadow), 0 0 0 1px var(--act-filters-ring);
+}
+
+.act-page--dashboard .act-activities-filters .act-filter-field-label {
+  color: var(--act-filters-label);
+}
+
+.act-page--dashboard .act-activities-filters input[type='search'],
+.act-page--dashboard .act-activities-filters input[type='text'],
+.act-page--dashboard .act-activities-filters select {
+  border-color: var(--act-filters-input-border);
+  background-color: var(--act-filters-input-bg);
+  color: var(--act-filters-input-text);
+}
+
 .act-table-view-shell {
   margin-top: 0.5rem;
   padding: 0.75rem 0.85rem 1rem;
   border-radius: 14px;
-  background: linear-gradient(165deg, #141824 0%, #10131c 100%);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: var(
+    --act-table-shell-bg,
+    linear-gradient(165deg, #141824 0%, #10131c 100%)
+  );
+  border: 1px solid var(--act-table-shell-border, rgba(148, 163, 184, 0.14));
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
 }
 
 .act-table-view-shell .table-wrap {
-  background: rgba(15, 23, 42, 0.45);
-  border-color: rgba(148, 163, 184, 0.18);
+  background: var(--act-table-wrap-bg, rgba(15, 23, 42, 0.45));
+  border-color: var(--act-table-wrap-border, rgba(148, 163, 184, 0.18));
   margin-top: 0.5rem;
 }
 
@@ -4034,12 +4115,28 @@ select {
   border-bottom-color: rgba(148, 163, 184, 0.12);
 }
 
+/* Actividades bajo cabecera de proyecto (lista expandida, con o sin Kanban) */
+.act-table-view-shell .act-tree-bundle-under-project {
+  padding-left: 1.75rem;
+  margin-left: 0.125rem;
+  border-radius: 0 12px 12px 0;
+  border-left: 3px solid rgba(45, 212, 191, 0.32);
+  background: rgba(7, 12, 24, 0.55);
+  box-shadow:
+    inset 3px 0 0 0 rgba(52, 211, 153, 0.38),
+    inset 0 1px 0 rgba(148, 163, 184, 0.05);
+}
+
+.act-table-view-shell .act-tree-bundle-under-project > .act-tree-grid-row > .act-tree-grid-cell {
+  background: rgba(10, 18, 32, 0.52);
+}
+
 .act-table-view-shell .act-tree-row-bundle--open {
   background: rgba(6, 11, 22, 0.42);
   box-shadow: inset 3px 0 0 0 rgba(52, 211, 153, 0.55);
 }
 
-/* Fila actividad + Kanban: anidación visual (hija del bloque proyecto) */
+/* Fila actividad + Kanban: refuerzo cuando el panel está abierto */
 .act-table-view-shell .act-tree-row-bundle--open.act-tree-nested-bundle {
   padding-left: 2.5rem;
   margin-left: 0.125rem;
@@ -4115,6 +4212,24 @@ select {
   letter-spacing: -0.01em;
 }
 
+/* Cliente/proyecto repetidos: sustituidos por marca sutil (dato en title + sr-only) */
+.act-table-view-shell .act-tree-cell-same-as-project {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.25rem;
+  font-size: 1.15rem;
+  line-height: 1;
+  color: rgba(100, 116, 139, 0.55);
+  letter-spacing: 0.2em;
+  user-select: none;
+}
+
+.act-table-view-shell .act-proyecto-badge-replaced {
+  width: 100%;
+  max-width: 100%;
+}
+
 .act-table-view-shell .act-col-prj .act-proyecto-badge {
   max-width: 100%;
 }
@@ -4122,14 +4237,15 @@ select {
 /* Más espacio para tarjetas Horas + Económico (evita solapamiento de textos) */
 .act-table-view-shell .act-tree-grid,
 .act-table-view-shell .act-tree-grid-row {
-  /* Col. Área (5): mínimo ~150px para que el combobox no invada Equipo; col. Equipo (6): espacio para Resp/Sup */
+  column-gap: 0.5rem;
+  /* Col. Área / Equipo: mínimos más altos para evitar solape del combobox */
   grid-template-columns:
     2.25rem
     minmax(5rem, 0.95fr)
     minmax(4.75rem, 0.68fr)
     minmax(8rem, 1.35fr)
-    minmax(150px, 0.72fr)
-    minmax(168px, 1.05fr)
+    minmax(11.75rem, 0.78fr)
+    minmax(11rem, 1.08fr)
     minmax(6.75rem, 0.82fr)
     minmax(5.75rem, 0.72fr)
     minmax(7.25rem, 0.78fr)
@@ -4154,8 +4270,10 @@ select {
 /* Área / Equipo: contención y filas alineadas (vista oscura) */
 .act-table-view-shell .act-col-area {
   /* Sobreescribe min-w-0 del grid: piso explícito para que la pista no colapse */
-  min-width: 150px;
+  min-width: 11.5rem;
+  max-width: 100%;
   overflow: hidden;
+  overflow: clip;
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -4163,6 +4281,8 @@ select {
   padding-inline: 0.65rem;
   position: relative;
   z-index: 0;
+  isolation: isolate;
+  contain: layout;
 }
 
 .act-table-view-shell .act-area-cell-surface {
@@ -4219,14 +4339,18 @@ select {
 }
 
 .act-table-view-shell .act-col-equipo {
-  min-width: 168px;
+  min-width: 11rem;
+  max-width: 100%;
   overflow: hidden;
+  overflow: clip;
   display: flex;
   align-items: center;
   justify-content: flex-start;
   box-sizing: border-box;
   position: relative;
   z-index: 1;
+  isolation: isolate;
+  contain: layout;
 }
 
 .act-table-view-shell .act-col-equipo .act-equipo-inline {

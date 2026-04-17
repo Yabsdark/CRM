@@ -831,6 +831,7 @@ function TaskRow({
   allActivities,
   onOpenCollaboration,
   createSubactivityFromBase,
+  bundleContext = 'standalone',
 }: {
   a: Actividad;
   indent: boolean;
@@ -879,6 +880,8 @@ function TaskRow({
     }) => Promise<unknown>;
     isPending: boolean;
   };
+  /** Fila de actividad bajo la cabecera de proyecto (indentación / jerarquía). */
+  bundleContext?: 'standalone' | 'underProject';
 }) {
   const plan = parseHNum(a.duracionEstimadaHoras);
   const reg = a.horasRegistradas ?? 0;
@@ -970,6 +973,8 @@ function TaskRow({
     <motion.div
       layout={false}
       className={`act-tree-row-bundle transition-[background-color,box-shadow] duration-300 ease-out ${
+        bundleContext === 'underProject' ? 'act-tree-bundle-under-project' : ''
+      } ${
         subsOpen
           ? 'act-tree-row-bundle--open act-tree-nested-bundle'
           : 'hover:bg-slate-800/12'
@@ -984,12 +989,32 @@ function TaskRow({
       >
         <div className={`${TREE_GRID_CELL} act-tree-chevron-cell`} aria-hidden />
         <div className={`${TREE_GRID_CELL} act-col-cli`}>
-          <span className="act-col-cli-text" title={a.empresa?.razonSocial ?? ''}>
-            {a.empresa?.razonSocial ?? '—'}
-          </span>
+          {bundleContext === 'underProject' ? (
+            <span
+              className="act-col-cli-text act-tree-cell-same-as-project"
+              title={a.empresa?.razonSocial ?? 'Mismo cliente que la fila de proyecto'}
+            >
+              <span className="sr-only">{a.empresa?.razonSocial ?? '—'}</span>
+              <span aria-hidden>·</span>
+            </span>
+          ) : (
+            <span className="act-col-cli-text" title={a.empresa?.razonSocial ?? ''}>
+              {a.empresa?.razonSocial ?? '—'}
+            </span>
+          )}
         </div>
         <div className={`${TREE_GRID_CELL} act-col-prj`}>
-          <ActProyectoBadge nombre={a.proyecto?.nombreProyecto} />
+          {bundleContext === 'underProject' ? (
+            <span
+              className="act-tree-cell-same-as-project act-proyecto-badge-replaced"
+              title={a.proyecto?.nombreProyecto ?? 'Mismo proyecto que la fila superior'}
+            >
+              <span className="sr-only">{a.proyecto?.nombreProyecto ?? ''}</span>
+              <span aria-hidden>·</span>
+            </span>
+          ) : (
+            <ActProyectoBadge nombre={a.proyecto?.nombreProyecto} />
+          )}
         </div>
         <div className={TREE_GRID_CELL}>
           <div
@@ -1434,6 +1459,7 @@ export function ActividadesTableTree({
                         key={a.id}
                         a={a}
                         indent
+                        bundleContext="underProject"
                         rol={rol}
                         userId={userId}
                         opcionesEstado={opcionesEstado}

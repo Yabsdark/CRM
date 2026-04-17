@@ -1,8 +1,13 @@
 import { motion } from 'motion/react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { NotificationBell } from '../components/notifications/NotificationBell';
 import { RoleBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
+import {
+  ACTIVIDADES_DASHBOARD_THEME_EVENT,
+  readActividadesDashboardLight,
+} from '../lib/actividadesDashboardTheme';
 import { navForRole } from '../lib/roles';
 
 export function Layout() {
@@ -10,7 +15,19 @@ export function Layout() {
   const location = useLocation();
   const items = navForRole(user?.rol);
 
-  const dashboardDark = location.pathname.startsWith('/actividades');
+  const [actividadesLight, setActividadesLight] = useState(() =>
+    typeof window !== 'undefined' ? readActividadesDashboardLight() : false,
+  );
+
+  useEffect(() => {
+    const sync = () => setActividadesLight(readActividadesDashboardLight());
+    window.addEventListener(ACTIVIDADES_DASHBOARD_THEME_EVENT, sync);
+    return () =>
+      window.removeEventListener(ACTIVIDADES_DASHBOARD_THEME_EVENT, sync);
+  }, []);
+
+  const onActividadesRoute = location.pathname.startsWith('/actividades');
+  const dashboardDark = onActividadesRoute && !actividadesLight;
 
   return (
     <div

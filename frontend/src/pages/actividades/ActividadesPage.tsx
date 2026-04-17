@@ -34,6 +34,12 @@ import {
   formatDecimalHoursAsHM,
   parseHoursInputToDecimal,
 } from '../../lib/hoursFormat';
+import { getActividadesPageCssVariables } from '../../config/actividadesTheme';
+import {
+  ACTIVIDADES_DASHBOARD_THEME_EVENT,
+  readActividadesDashboardLight,
+  toggleActividadesDashboardLight,
+} from '../../lib/actividadesDashboardTheme';
 import { canSeeCosts, type UserRole } from '../../lib/roles';
 import { ActividadesDashboard } from './ActividadesDashboard';
 import {
@@ -85,6 +91,17 @@ export function ActividadesPage() {
   const uid = user?.id;
   const qkActivities = ['activities', uid] as const;
   const [searchParams, setSearchParams] = useSearchParams();
+
+  const [actividadesLight, setActividadesLight] = useState(() =>
+    typeof window !== 'undefined' ? readActividadesDashboardLight() : false,
+  );
+
+  useEffect(() => {
+    const sync = () => setActividadesLight(readActividadesDashboardLight());
+    window.addEventListener(ACTIVIDADES_DASHBOARD_THEME_EVENT, sync);
+    return () =>
+      window.removeEventListener(ACTIVIDADES_DASHBOARD_THEME_EVENT, sync);
+  }, []);
 
   const { data: actsFull = [], isLoading: loadingFullList } = useQuery({
     queryKey: qkActivities,
@@ -917,30 +934,51 @@ export function ActividadesPage() {
     !!quickUrgency ||
     venceFilter === 'pronto';
 
+  const actividadesThemeMode = actividadesLight ? 'light' : 'dark';
+
   return (
     <motion.div
-      className="page act-page--dashboard"
+      className={`page act-page--dashboard${actividadesLight ? ' act-page--dashboard-light' : ''}`}
+      data-act-theme={actividadesThemeMode}
+      style={getActividadesPageCssVariables(actividadesThemeMode)}
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24 }}
     >
-      <header className="mb-4 flex flex-wrap items-end justify-between gap-4 rounded-3xl border border-slate-800/65 bg-gradient-to-r from-[#0c1a3a]/70 via-[#0b1430]/80 to-[#060e22]/80 p-5 shadow-[0_18px_54px_rgba(2,6,23,0.5)] ring-1 ring-slate-800/50">
+      <header className="act-dashboard-header">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-cyan-300/75">
+          <p className="act-dash-kicker text-[11px] font-semibold uppercase tracking-[0.2em]">
             Panel operativo
           </p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-50">
+          <h1 className="act-dash-title mt-1 text-3xl font-semibold tracking-tight">
             Actividades
           </h1>
-          <p className="mt-1 text-sm text-slate-300/80">
+          <p className="act-dash-sub mt-1 text-sm">
             Seguimiento de auditoría y ejecución por estado, equipo y riesgo.
           </p>
         </div>
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <button
+            type="button"
+            className="act-dash-theme-toggle inline-flex h-10 shrink-0 items-center justify-center rounded-xl border px-3.5 text-xs font-semibold uppercase tracking-wide transition"
+            aria-pressed={actividadesLight}
+            title={
+              actividadesLight
+                ? 'Volver al panel oscuro de actividades'
+                : 'Usar tema claro (barra lateral y fondo)'
+            }
+            onClick={() => {
+              toggleActividadesDashboardLight();
+              setActividadesLight(readActividadesDashboardLight());
+            }}
+          >
+            {actividadesLight ? 'Modo oscuro' : 'Modo claro'}
+          </button>
         <motion.button
           whileHover={{ y: -1.5 }}
           whileTap={{ scale: 0.985 }}
           type="button"
-          className="inline-flex h-11 items-center justify-center rounded-xl border border-cyan-400/35 bg-gradient-to-r from-cyan-500/25 to-teal-400/25 px-4 text-sm font-semibold text-cyan-50 shadow-[0_10px_30px_rgba(34,211,238,0.24)] ring-1 ring-cyan-500/35 transition hover:border-cyan-300/55"
+          className="act-dash-primary-cta inline-flex h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold transition"
           onClick={() => {
             setModal(true);
             setIdSupervisorAsignador('');
@@ -964,6 +1002,7 @@ export function ActividadesPage() {
         >
           + Registrar actividad
         </motion.button>
+        </div>
       </header>
 
       <ActivitiesFilters

@@ -83,7 +83,7 @@ export function ActivitiesFilters({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22 }}
-      className="space-y-3 rounded-3xl border border-slate-800/70 bg-gradient-to-br from-[#0a142f]/80 to-[#050c1f]/85 p-4 shadow-[0_14px_42px_rgba(2,6,23,0.45)] ring-1 ring-slate-800/50 backdrop-blur-md"
+      className="act-activities-filters space-y-3 rounded-3xl border border-slate-800/70 bg-gradient-to-br from-[#0a142f]/80 to-[#050c1f]/85 p-4 shadow-[0_14px_42px_rgba(2,6,23,0.45)] ring-1 ring-slate-800/50 backdrop-blur-md"
       role="search"
     >
       <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-5">
@@ -138,7 +138,7 @@ export function ActivitiesFilters({
 
       <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
         <div className="space-y-1.5" aria-label="Filtrar por proyecto">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+          <span className="act-filter-field-label text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
             Proyecto
           </span>
           <input
@@ -165,7 +165,7 @@ export function ActivitiesFilters({
         </div>
 
         <div className="space-y-1.5" aria-label="Filtrar por actividad base">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+          <span className="act-filter-field-label text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
             Actividad base
           </span>
           <select
@@ -189,7 +189,7 @@ export function ActivitiesFilters({
         </div>
 
         <label className="space-y-1.5">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+          <span className="act-filter-field-label text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
             Ordenar por
           </span>
           <select
@@ -210,7 +210,7 @@ export function ActivitiesFilters({
           </select>
         </label>
         <label className="space-y-1.5">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+          <span className="act-filter-field-label text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
             Sentido
           </span>
           <select
@@ -227,7 +227,7 @@ export function ActivitiesFilters({
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-3">
         <div className="flex flex-wrap items-center gap-1.5" aria-label="Urgencia">
-          <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+          <span className="act-filter-field-label mr-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
             Urgencia
           </span>
           <button
