@@ -468,24 +468,42 @@ export function CompaniesPage() {
                     />
                   </label>
                 </div>
-                <label className="block max-w-xs">
+                <label className="block w-full sm:max-w-sm">
                   <span className="text-xs font-semibold text-slate-700">
                     Moneda de la cotización
                   </span>
-                  <select
-                    className={`${inputClass} cursor-pointer appearance-none bg-[length:1rem] bg-[right_0.75rem_center] bg-no-repeat pr-10`}
-                    style={{
-                      backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2364748b'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E")`,
-                    }}
-                    value={servicioInicialMoneda}
-                    onChange={(e) => setServicioInicialMoneda(e.target.value)}
-                  >
-                    {MONEDAS_COTIZACION.map((m) => (
-                      <option key={m.code} value={m.code}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="relative mt-1.5">
+                    <select
+                      className={`${inputClass} mt-0 cursor-pointer truncate pr-10 [background-image:none] [-webkit-appearance:none] [-moz-appearance:none]`}
+                      value={servicioInicialMoneda}
+                      onChange={(e) => setServicioInicialMoneda(e.target.value)}
+                    >
+                      {MONEDAS_COTIZACION.map((m) => (
+                        <option key={m.code} value={m.code}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                    <span
+                      className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-500"
+                      aria-hidden
+                    >
+                      <svg
+                        viewBox="0 0 20 20"
+                        className="h-4 w-4"
+                        fill="none"
+                        xmlns="http://www.w3.org/2000/svg"
+                      >
+                        <path
+                          d="M5 7.5L10 12.5L15 7.5"
+                          stroke="currentColor"
+                          strokeWidth="1.7"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </span>
+                  </div>
                 </label>
               </div>
             </div>
