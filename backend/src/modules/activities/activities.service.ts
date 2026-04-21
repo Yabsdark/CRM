@@ -168,7 +168,7 @@ export class ActivitiesService {
   }
 
   /**
-   * Suma segundos registrados en esta actividad y en todas sus subactividades (árbol).
+   * Suma segundos registrados en esta actividad y en todas sus subactividades (?rbol).
    */
   private async totalSecondsForActivity(idActividad: string): Promise<number> {
     const rows = await this.actividades.manager.query(
@@ -233,7 +233,7 @@ export class ActivitiesService {
       }
       if (fecha < p.fechaInicio || fecha > p.fechaFinPlan) {
         throw new BadRequestException(
-          'La fecha del registro está fuera del rango del proyecto',
+          'La fecha del registro est? fuera del rango del proyecto',
         );
       }
     }
@@ -243,7 +243,7 @@ export class ActivitiesService {
     const tarifa = parseFloat(user.tarifaHonorariosHora ?? '');
     if (!Number.isFinite(tarifa) || tarifa <= 0) {
       throw new BadRequestException(
-        'No existe costo por hora vigente para tu usuario. Contacta a Dirección.',
+        'No existe costo por hora vigente para tu usuario. Contacta a Direcci?n.',
       );
     }
     return tarifa;
@@ -404,7 +404,11 @@ export class ActivitiesService {
     const withCost =
       viewer.rol === UserRole.RESPONSABLE
         ? base
-        : { ...base, costoEstimado: a.costoEstimado };
+        : {
+            ...base,
+            costoEstimado: a.costoEstimado,
+            presupuestoDisponibleManual: a.presupuestoDisponibleManual,
+          };
     return withCost;
   }
 
@@ -796,10 +800,10 @@ export class ActivitiesService {
         where: { id: dto.idActividadPadre, activo: true },
       });
       if (!parent) {
-        throw new BadRequestException('La actividad padre indicada no existe o está inactiva');
+        throw new BadRequestException('La actividad padre indicada no existe o est? inactiva');
       }
       if (parent.idActividadPadre) {
-        throw new BadRequestException('No se permite anidar subactividades en más de un nivel');
+        throw new BadRequestException('No se permite anidar subactividades en m?s de un nivel');
       }
       if (parent.idEmpresa !== dto.idEmpresa) {
         throw new BadRequestException('La actividad padre no pertenece a la empresa indicada');
@@ -883,6 +887,7 @@ export class ActivitiesService {
           : dto.costoEstimado != null
             ? String(dto.costoEstimado)
             : null,
+      presupuestoDisponibleManual: null,
       activo: true,
       area: null,
       responsablesIds: [idResponsable],
@@ -918,7 +923,20 @@ export class ActivitiesService {
       !a.idActividadPadre
     ) {
       throw new ForbiddenException(
-        'Solo supervisión o dirección pueden editar la actividad principal; puedes editar subactividades donde participas.',
+        'Solo supervisi?n o direcci?n pueden editar la actividad principal; puedes editar subactividades donde participas.',
+      );
+    }
+    const requestedDateChange =
+      dto.inicioPlaneado !== undefined ||
+      dto.revisionDesde !== undefined ||
+      dto.revisionHasta !== undefined;
+    if (
+      requestedDateChange &&
+      user.rol !== UserRole.SUPERVISOR &&
+      user.rol !== UserRole.DIRECCION
+    ) {
+      throw new ForbiddenException(
+        'Solo supervisi?n o direcci?n pueden modificar fechas de hitos.',
       );
     }
     if (dto.titulo !== undefined) {
@@ -944,7 +962,8 @@ export class ActivitiesService {
         dto.revisionHasta !== undefined);
     const needDirectionApproval =
       (user.rol === UserRole.RESPONSABLE || user.rol === UserRole.SUPERVISOR) &&
-      dto.costoEstimado !== undefined;
+      (dto.costoEstimado !== undefined ||
+        dto.presupuestoDisponibleManual !== undefined);
 
     if (
       needSupervisorApproval &&
@@ -952,7 +971,7 @@ export class ActivitiesService {
       !(await this.isEstadoCodigoKnown(dto.estado))
     ) {
       throw new BadRequestException(
-        `Estado desconocido o no registrado en catálogo: ${dto.estado}`,
+        `Estado desconocido o no registrado en cat?logo: ${dto.estado}`,
       );
     }
 
@@ -984,6 +1003,16 @@ export class ActivitiesService {
     ) {
       a.costoEstimado = String(dto.costoEstimado);
     }
+    if (
+      dto.presupuestoDisponibleManual !== undefined &&
+      user.rol !== UserRole.RESPONSABLE &&
+      !needDirectionApproval
+    ) {
+      a.presupuestoDisponibleManual =
+        dto.presupuestoDisponibleManual === null
+          ? null
+          : String(dto.presupuestoDisponibleManual);
+    }
     if (needSupervisorApproval || needDirectionApproval) {
       const approvalRows: ApprovalRequest[] = [];
       if (needSupervisorApproval) {
@@ -1011,7 +1040,7 @@ export class ActivitiesService {
               },
             },
             comentarioSolicitud:
-              'Cambio operativo crítico solicitado desde edición de actividad.',
+              'Cambio operativo cr?tico solicitado desde edici?n de actividad.',
             comentarioResolucion: null,
             resolvedAt: null,
           }),
@@ -1028,11 +1057,17 @@ export class ActivitiesService {
             idActividad: a.id,
             idProyecto: a.idProyecto ?? null,
             payloadJson: {
-              before: { costoEstimado: a.costoEstimado },
-              requested: { costoEstimado: dto.costoEstimado },
+              before: {
+                costoEstimado: a.costoEstimado,
+                presupuestoDisponibleManual: a.presupuestoDisponibleManual,
+              },
+              requested: {
+                costoEstimado: dto.costoEstimado,
+                presupuestoDisponibleManual: dto.presupuestoDisponibleManual,
+              },
             },
             comentarioSolicitud:
-              'Cambio económico sensible solicitado desde edición de actividad.',
+              'Cambio econ?mico sensible solicitado desde edici?n de actividad.',
             comentarioResolucion: null,
             resolvedAt: null,
           }),
@@ -1047,7 +1082,7 @@ export class ActivitiesService {
           {
             categoria: 'aprobacion',
             titulo: 'Solicitud pendiente (actividad)',
-            cuerpo: `${a.titulo}: cambio operativo requiere validación`,
+            cuerpo: `${a.titulo}: cambio operativo requiere validaci?n`,
             severidad: 'warn',
             idActividad: a.id,
             idProyecto: a.idProyecto ?? null,
@@ -1060,8 +1095,8 @@ export class ActivitiesService {
           [UserRole.DIRECCION, UserRole.SUPERADMIN],
           {
             categoria: 'aprobacion',
-            titulo: 'Solicitud económica pendiente',
-            cuerpo: `${a.titulo}: cambio de costo requiere dirección`,
+            titulo: 'Solicitud econ?mica pendiente',
+            cuerpo: `${a.titulo}: cambio de costo requiere direcci?n`,
             severidad: 'critical',
             idActividad: a.id,
             idProyecto: a.idProyecto ?? null,
@@ -1097,7 +1132,7 @@ export class ActivitiesService {
     );
   }
 
-  /** Código válido: enum de sistema o fila en `activity_estado_def`. */
+  /** C?digo v?lido: enum de sistema o fila en `activity_estado_def`. */
   private async isEstadoCodigoKnown(estado: string): Promise<boolean> {
     const sistema = Object.values(ActivityEstado) as string[];
     if (sistema.includes(estado)) {
@@ -1107,8 +1142,8 @@ export class ActivitiesService {
   }
 
   /**
-   * Quién puede aplicar el estado directamente (sin flujo de aprobación).
-   * Incluye estados personalizados del catálogo, no solo el enum `ActivityEstado`.
+   * Qui?n puede aplicar el estado directamente (sin flujo de aprobaci?n).
+   * Incluye estados personalizados del cat?logo, no solo el enum `ActivityEstado`.
    */
   async canSetEstado(user: User, estado: string): Promise<boolean> {
     const sistema = Object.values(ActivityEstado) as string[];
@@ -1175,6 +1210,7 @@ export class ActivitiesService {
       fechaInicioReal: null,
       estado: ActivityEstado.PENDIENTE,
       costoEstimado: null,
+      presupuestoDisponibleManual: null,
       activo: true,
       area: src.area,
       responsablesIds: [user.id],
@@ -1206,7 +1242,7 @@ export class ActivitiesService {
     if (hard) {
       if (user.rol !== UserRole.SUPERADMIN) {
         throw new ForbiddenException(
-          'Solo la cuenta de administración global puede eliminar definitivamente.',
+          'Solo la cuenta de administraci?n global puede eliminar definitivamente.',
         );
       }
       await this.tiempos.delete({ idActividad: id });
@@ -1216,7 +1252,7 @@ export class ActivitiesService {
     await this.assertCanEdit(user, a);
     if (user.rol === UserRole.RESPONSABLE && !a.idActividadPadre) {
       throw new ForbiddenException(
-        'Solo supervisión o dirección pueden dar de baja la actividad principal.',
+        'Solo supervisi?n o direcci?n pueden dar de baja la actividad principal.',
       );
     }
     a.activo = false;
@@ -1307,12 +1343,12 @@ export class ActivitiesService {
     }
     const descripcionTrabajo = this.normalizeRequiredText(
       dto.descripcionTrabajo,
-      'La descripción del trabajo realizado',
+      'La descripci?n del trabajo realizado',
     );
     await this.assertActivityAllowsTimeEntry(a, dto.fecha);
     const seg = Math.round(dto.horas * 3600);
     if (seg < 1) {
-      throw new BadRequestException('Indica una duración válida');
+      throw new BadRequestException('Indica una duraci?n v?lida');
     }
     const tarifa = this.resolveTarifaHoraSnapshot(user);
     const horas = seg / 3600;

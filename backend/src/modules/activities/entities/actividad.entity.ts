@@ -134,6 +134,19 @@ export class Actividad {
   })
   costoEstimado: string | null;
 
+  /**
+   * Si no es null, el UI usa este valor como «disponible» en lugar de
+   * (cupo de referencia − imputado). Permite nota manual por actividad.
+   */
+  @Column({
+    name: 'presupuesto_disponible_manual',
+    type: 'decimal',
+    precision: 14,
+    scale: 2,
+    nullable: true,
+  })
+  presupuestoDisponibleManual: string | null;
+
   @Column({ name: 'activo', type: 'boolean', default: true })
   activo: boolean;
 

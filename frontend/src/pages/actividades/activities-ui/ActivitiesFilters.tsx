@@ -5,6 +5,7 @@ import type {
   ProjectBaseActivity,
 } from '../../../lib/api';
 import { motion } from 'motion/react';
+import { useMemo, useState } from 'react';
 
 export type ActivitiesFiltersProps = {
   search: string;
@@ -73,10 +74,32 @@ export function ActivitiesFilters({
   onClearFilters,
   clearDisabled,
 }: ActivitiesFiltersProps) {
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const inputCls =
     'h-10 rounded-xl border border-slate-700/60 bg-slate-950/70 px-3 text-[12px] text-slate-200 ring-1 ring-slate-800/40 transition placeholder:text-slate-500 focus:border-cyan-500/45 focus:outline-none focus:ring-cyan-500/25';
   const chipBase =
     'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition';
+  const advancedFiltersCount = useMemo(() => {
+    let count = 0;
+    if (empresaFilter) count += 1;
+    if (estadoFilter) count += 1;
+    if (proyectoSearch.trim()) count += 1;
+    if (proyectoFilter) count += 1;
+    if (actividadBaseFilter) count += 1;
+    if (sortBy !== 'vencimiento') count += 1;
+    if (sortDir !== 'asc') count += 1;
+    if (agruparPorProyecto) count += 1;
+    return count;
+  }, [
+    actividadBaseFilter,
+    agruparPorProyecto,
+    empresaFilter,
+    estadoFilter,
+    proyectoFilter,
+    proyectoSearch,
+    sortBy,
+    sortDir,
+  ]);
 
   return (
     <motion.section
@@ -86,161 +109,196 @@ export function ActivitiesFilters({
       className="act-activities-filters space-y-3 rounded-3xl border border-slate-800/70 bg-gradient-to-br from-[#0a142f]/80 to-[#050c1f]/85 p-4 shadow-[0_14px_42px_rgba(2,6,23,0.45)] ring-1 ring-slate-800/50 backdrop-blur-md"
       role="search"
     >
-      <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-5">
-        <input
-          type="search"
-          className={`${inputCls} xl:col-span-2`}
-          placeholder="Buscar por titulo o empresa..."
-          value={search}
-          onChange={(e) => onSearchChange(e.target.value)}
-          aria-label="Buscar actividades"
-        />
-        <select
-          className={inputCls}
-          value={empresaFilter}
-          onChange={(e) => onEmpresaFilterChange(e.target.value)}
-          aria-label="Filtrar por empresa"
-        >
-          <option value="">Todas las empresas</option>
-          {companies.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.razonSocial}
-            </option>
-          ))}
-        </select>
-        <select
-          className={inputCls}
-          value={estadoFilter}
-          onChange={(e) => onEstadoFilterChange(e.target.value)}
-          aria-label="Filtrar por estado"
-        >
-          <option value="">Todos los estados</option>
-          {estadoOptions.map((e) => (
-            <option key={e} value={e}>
-              {e}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className={`h-10 rounded-xl border px-3 text-[12px] font-medium transition ${
-            agruparPorProyecto
-              ? 'border-cyan-500/40 bg-cyan-500/12 text-cyan-100 ring-1 ring-cyan-500/25'
-              : 'border-slate-700/60 bg-slate-950/60 text-slate-300'
-          }`}
-          onClick={onAgruparPorProyectoToggle}
-          aria-pressed={agruparPorProyecto}
-          title="Agrupa las tarjetas del tablero por proyecto"
-        >
-          Agrupar por proyecto
-        </button>
-      </div>
-
-      <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
-        <div className="space-y-1.5" aria-label="Filtrar por proyecto">
-          <span className="act-filter-field-label text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-            Proyecto
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[280px] flex-1">
+          <span
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+            aria-hidden
+          >
+            🔎
           </span>
           <input
             type="search"
-            className={inputCls}
-            placeholder="Buscar proyecto..."
-            value={proyectoSearch}
-            onChange={(e) => onProyectoSearchChange(e.target.value)}
-            aria-label="Buscar en lista de proyectos"
+            className={`${inputCls} w-full pl-9`}
+            placeholder="Buscar por título, proyecto o empresa..."
+            value={search}
+            onChange={(e) => onSearchChange(e.target.value)}
+            aria-label="Buscar actividades"
           />
-          <select
-            className={inputCls}
-            value={proyectoFilter}
-            onChange={(e) => onProyectoFilterChange(e.target.value)}
-            aria-label="Proyecto"
-          >
-            <option value="">Todos los proyectos</option>
-            {projectOptions.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nombreProyecto}
-              </option>
-            ))}
-          </select>
         </div>
-
-        <div className="space-y-1.5" aria-label="Filtrar por actividad base">
-          <span className="act-filter-field-label text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-            Actividad base
-          </span>
-          <select
-            className={inputCls}
-            value={actividadBaseFilter}
-            onChange={(e) => onActividadBaseFilterChange(e.target.value)}
-            aria-label="Actividad base"
-            disabled={actividadBaseOptions.length === 0}
-          >
-            <option value="">
-              {actividadBaseOptions.length
-                ? 'Todas las actividades'
-                : 'Selecciona proyecto'}
-            </option>
-            {actividadBaseOptions.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <label className="space-y-1.5">
-          <span className="act-filter-field-label text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-            Ordenar por
-          </span>
-          <select
-            className={inputCls}
-            value={sortBy}
-            onChange={(e) => onSortByChange(e.target.value as ActivitiesSortField)}
-            aria-label="Campo de orden"
-          >
-            <option value="vencimiento">Fecha de vencimiento</option>
-            <option value="inicio">Fecha de inicio</option>
-            <option value="prioridad">Prioridad (por fecha)</option>
-            <option value="estado">Estado</option>
-            <option value="cliente">Cliente</option>
-            <option value="proyecto">Proyecto</option>
-            <option value="horas_reg">Horas registradas</option>
-            <option value="plan">Horas planificadas</option>
-            <option value="eco_disp">Económico (cotizado)</option>
-          </select>
-        </label>
-        <label className="space-y-1.5">
-          <span className="act-filter-field-label text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-            Sentido
-          </span>
-          <select
-            className={inputCls}
-            value={sortDir}
-            onChange={(e) => onSortDirChange(e.target.value as 'asc' | 'desc')}
-            aria-label="Sentido del orden"
-          >
-            <option value="asc">Ascendente</option>
-            <option value="desc">Descendente</option>
-          </select>
-        </label>
+        <button
+          type="button"
+          className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-700/60 bg-slate-900/60 px-3 text-[12px] font-semibold text-slate-200 transition hover:border-cyan-500/40 hover:text-cyan-100"
+          aria-expanded={showAdvanced}
+          onClick={() => setShowAdvanced((v) => !v)}
+        >
+          <span aria-hidden>⚙️</span>
+          Filtros avanzados
+          {advancedFiltersCount > 0 && (
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-cyan-500/20 px-1.5 text-[10px] text-cyan-100 ring-1 ring-cyan-500/35">
+              {advancedFiltersCount}
+            </span>
+          )}
+        </button>
       </div>
+
+      {showAdvanced && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.18 }}
+          className="grid gap-2 border-t border-slate-800/70 pt-3 md:grid-cols-2 xl:grid-cols-4"
+        >
+          <label className="space-y-1.5">
+            <span className="act-filter-field-label text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              Empresa
+            </span>
+            <select
+              className={inputCls}
+              value={empresaFilter}
+              onChange={(e) => onEmpresaFilterChange(e.target.value)}
+              aria-label="Filtrar por empresa"
+            >
+              <option value="">Todas las empresas</option>
+              {companies.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.razonSocial}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1.5">
+            <span className="act-filter-field-label text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              Estado
+            </span>
+            <select
+              className={inputCls}
+              value={estadoFilter}
+              onChange={(e) => onEstadoFilterChange(e.target.value)}
+              aria-label="Filtrar por estado"
+            >
+              <option value="">Todos los estados</option>
+              {estadoOptions.map((e) => (
+                <option key={e} value={e}>
+                  {e}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="space-y-1.5" aria-label="Filtrar por proyecto">
+            <span className="act-filter-field-label text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              Proyecto
+            </span>
+            <input
+              type="search"
+              className={inputCls}
+              placeholder="Buscar proyecto..."
+              value={proyectoSearch}
+              onChange={(e) => onProyectoSearchChange(e.target.value)}
+              aria-label="Buscar en lista de proyectos"
+            />
+            <select
+              className={inputCls}
+              value={proyectoFilter}
+              onChange={(e) => onProyectoFilterChange(e.target.value)}
+              aria-label="Proyecto"
+            >
+              <option value="">Todos los proyectos</option>
+              {projectOptions.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nombreProyecto}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5" aria-label="Filtrar por actividad base">
+            <span className="act-filter-field-label text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              Actividad base
+            </span>
+            <select
+              className={inputCls}
+              value={actividadBaseFilter}
+              onChange={(e) => onActividadBaseFilterChange(e.target.value)}
+              aria-label="Actividad base"
+              disabled={actividadBaseOptions.length === 0}
+            >
+              <option value="">
+                {actividadBaseOptions.length
+                  ? 'Todas las actividades'
+                  : 'Selecciona proyecto'}
+              </option>
+              {actividadBaseOptions.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+          <label className="space-y-1.5">
+            <span className="act-filter-field-label text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              Ordenar por
+            </span>
+            <select
+              className={inputCls}
+              value={sortBy}
+              onChange={(e) => onSortByChange(e.target.value as ActivitiesSortField)}
+              aria-label="Campo de orden"
+            >
+              <option value="vencimiento">Fecha de vencimiento</option>
+              <option value="inicio">Fecha de inicio</option>
+              <option value="prioridad">Prioridad (por fecha)</option>
+              <option value="estado">Estado</option>
+              <option value="cliente">Cliente</option>
+              <option value="proyecto">Proyecto</option>
+              <option value="horas_reg">Horas registradas</option>
+              <option value="plan">Horas planificadas</option>
+              <option value="eco_disp">Económico (cotizado)</option>
+            </select>
+          </label>
+          <label className="space-y-1.5">
+            <span className="act-filter-field-label text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              Sentido
+            </span>
+            <select
+              className={inputCls}
+              value={sortDir}
+              onChange={(e) => onSortDirChange(e.target.value as 'asc' | 'desc')}
+              aria-label="Sentido del orden"
+            >
+              <option value="asc">Ascendente</option>
+              <option value="desc">Descendente</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            className={`h-10 self-end rounded-xl border px-3 text-[12px] font-medium transition ${
+              agruparPorProyecto
+                ? 'border-cyan-500/40 bg-cyan-500/12 text-cyan-100 ring-1 ring-cyan-500/25'
+                : 'border-slate-700/60 bg-slate-950/60 text-slate-300'
+            }`}
+            onClick={onAgruparPorProyectoToggle}
+            aria-pressed={agruparPorProyecto}
+            title="Agrupa las tarjetas del tablero por proyecto"
+          >
+            Agrupar por proyecto
+          </button>
+        </motion.div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-3">
         <div className="flex flex-wrap items-center gap-1.5" aria-label="Urgencia">
-          <span className="act-filter-field-label mr-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-            Urgencia
-          </span>
           <button
             type="button"
             className={`${chipBase} ${
               quickUrgency === 'atrasadas'
-                ? 'border-rose-500/40 bg-rose-500/15 text-rose-100'
-                : 'border-slate-700/60 bg-slate-900/60 text-slate-300'
+                ? 'border-rose-500/50 bg-rose-500/20 text-rose-100'
+                : 'border-slate-700/60 bg-slate-900/60 text-slate-200'
             }`}
             onClick={() =>
               onQuickUrgencyChange(quickUrgency === 'atrasadas' ? '' : 'atrasadas')
             }
           >
+            <span className="h-2 w-2 rounded-full bg-rose-400" aria-hidden />
             Atrasadas
             <span className="rounded-full bg-black/30 px-1.5 py-0.5 text-[10px]">
               {urgencyCounts.atrasadas}
@@ -250,13 +308,14 @@ export function ActivitiesFilters({
             type="button"
             className={`${chipBase} ${
               quickUrgency === 'criticas'
-                ? 'border-amber-500/40 bg-amber-500/15 text-amber-100'
-                : 'border-slate-700/60 bg-slate-900/60 text-slate-300'
+                ? 'border-amber-500/50 bg-amber-500/20 text-amber-100'
+                : 'border-slate-700/60 bg-slate-900/60 text-slate-200'
             }`}
             onClick={() =>
               onQuickUrgencyChange(quickUrgency === 'criticas' ? '' : 'criticas')
             }
           >
+            <span className="h-2 w-2 rounded-full bg-amber-300" aria-hidden />
             Vence en 3 días
             <span className="rounded-full bg-black/30 px-1.5 py-0.5 text-[10px]">
               {urgencyCounts.criticas}
@@ -266,16 +325,26 @@ export function ActivitiesFilters({
             type="button"
             className={`${chipBase} ${
               venceFilter === 'pronto'
-                ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-100'
-                : 'border-slate-700/60 bg-slate-900/60 text-slate-300'
+                ? 'border-cyan-500/45 bg-cyan-500/18 text-cyan-100'
+                : 'border-slate-700/60 bg-slate-900/60 text-slate-200'
             }`}
             onClick={() => onVenceFilterChange(venceFilter === 'pronto' ? '' : 'pronto')}
           >
+            <span className="h-2 w-2 rounded-full bg-slate-100" aria-hidden />
             Vence en 14 días
             <span className="rounded-full bg-black/30 px-1.5 py-0.5 text-[10px]">
               {urgencyCounts.vence14}
             </span>
           </button>
+          {!clearDisabled && (
+            <button
+              type="button"
+              className="inline-flex h-8 items-center rounded-full border border-slate-700/70 bg-slate-900/50 px-3 text-[11px] font-semibold text-slate-300 transition hover:border-slate-500 hover:text-slate-100"
+              onClick={onClearFilters}
+            >
+              Limpiar
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -315,14 +384,6 @@ export function ActivitiesFilters({
               Diagrama
             </button>
           </div>
-          <button
-            type="button"
-            className="h-9 rounded-xl border border-slate-700/60 bg-slate-900/60 px-3 text-[12px] font-medium text-slate-300 transition hover:border-slate-500/60 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
-            onClick={onClearFilters}
-            disabled={clearDisabled}
-          >
-            Limpiar filtros
-          </button>
         </div>
       </div>
     </motion.section>

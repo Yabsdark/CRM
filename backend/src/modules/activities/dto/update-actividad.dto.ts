@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
@@ -64,6 +64,19 @@ export class UpdateActividadDto {
   @IsNumber()
   @Min(0)
   costoEstimado?: number;
+
+  /** Nota manual de disponible; `null` quita el override y se usa el calculado. */
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === null) return null;
+    if (value === undefined || value === '') return undefined;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : undefined;
+  })
+  @ValidateIf((_, v) => v !== null && v !== undefined)
+  @IsNumber()
+  @Min(0)
+  presupuestoDisponibleManual?: number | null;
 
   @IsOptional()
   @IsUUID()

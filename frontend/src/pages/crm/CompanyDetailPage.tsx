@@ -93,8 +93,15 @@ function estadoProyectoLabel(estado: string): string {
     EN_CURSO: 'En curso',
     CERRADO: 'Cerrado',
     CANCELADO: 'Cancelado',
+    INACTIVO: 'Inactivo',
+    BAJA: 'Baja',
   };
   return m[estado] ?? estado.replace(/_/g, ' ');
+}
+
+function isProjectGivenDeBaja(estado?: string | null): boolean {
+  const e = (estado ?? '').toUpperCase();
+  return e === 'CANCELADO' || e === 'INACTIVO' || e === 'BAJA';
 }
 
 function saludProyecto(
@@ -241,28 +248,42 @@ export function CompanyDetailPage() {
     () => allActs.filter((a) => a.idEmpresa === id),
     [allActs, id],
   );
+  const activeProjects = useMemo(
+    () => projects.filter((p) => !isProjectGivenDeBaja(p.estado)),
+    [projects],
+  );
+  const activeProjectIds = useMemo(
+    () => new Set(activeProjects.map((p) => p.id)),
+    [activeProjects],
+  );
+  const activeCompanyActs = useMemo(
+    () =>
+      companyActs.filter(
+        (a) => a.activo && (!a.idProyecto || activeProjectIds.has(a.idProyecto)),
+      ),
+    [companyActs, activeProjectIds],
+  );
 
   const headerMetrics = useMemo(() => {
-    const activas = companyActs.filter((a) => a.activo).length;
+    const activas = activeCompanyActs.length;
     let hEst = 0;
     let hReg = 0;
-    for (const a of companyActs) {
-      if (!a.activo) continue;
+    for (const a of activeCompanyActs) {
       hEst += parsePct(a.duracionEstimadaHoras);
       hReg += a.horasRegistradas ?? 0;
     }
-    const pend = companyActs.filter(
-      (a) => a.activo && !['COMPLETADA', 'DADA_BAJA'].includes(a.estado),
+    const pend = activeCompanyActs.filter(
+      (a) => !['COMPLETADA', 'DADA_BAJA'].includes(a.estado),
     ).length;
     let presup = 0;
-    for (const p of projects) {
+    for (const p of activeProjects) {
       presup += parsePct(p.presupuestoVenta);
     }
     const avancePct =
       hEst > 0 ? Math.min(100, Math.round((hReg / hEst) * 100)) : 0;
     return {
       contactos: contacts.length,
-      proyectos: projects.length,
+      proyectos: activeProjects.length,
       actividadesActivas: activas,
       pendientes: pend,
       hEst,
@@ -270,19 +291,16 @@ export function CompanyDetailPage() {
       presupuesto: presup,
       avancePct,
     };
-  }, [companyActs, contacts.length, projects]);
+  }, [activeCompanyActs, contacts.length, activeProjects]);
 
   const chartEstados = useMemo(() => {
     const m: Record<string, number> = {};
-    for (const a of companyActs) {
-      if (!a.activo) {
-        continue;
-      }
+    for (const a of activeCompanyActs) {
       const e = a.estado || 'SIN_ESTADO';
       m[e] = (m[e] ?? 0) + 1;
     }
     return Object.entries(m).map(([name, value]) => ({ name, value }));
-  }, [companyActs]);
+  }, [activeCompanyActs]);
 
   const totalActividadesChart = useMemo(
     () => chartEstados.reduce((s, x) => s + x.value, 0),
@@ -294,15 +312,15 @@ export function CompanyDetailPage() {
       string,
       { nombre: string; est: number; reg: number }
     >();
-    for (const p of projects) {
+    for (const p of activeProjects) {
       byProj.set(p.id, {
         nombre: p.nombreProyecto,
         est: 0,
         reg: 0,
       });
     }
-    for (const a of companyActs) {
-      if (!a.activo || !a.idProyecto) {
+    for (const a of activeCompanyActs) {
+      if (!a.idProyecto) {
         continue;
       }
       const slot = byProj.get(a.idProyecto);
@@ -318,7 +336,7 @@ export function CompanyDetailPage() {
       estimadas: Math.round(row.est * 10) / 10,
       registradas: Math.round(row.reg * 10) / 10,
     }));
-  }, [companyActs, projects]);
+  }, [activeCompanyActs, activeProjects]);
 
   const resumenPorProyecto = useMemo(() => {
     type Row = {
@@ -336,10 +354,11 @@ export function CompanyDetailPage() {
     const rows: Row[] = [];
 
     for (const p of projects) {
+      const countable = !isProjectGivenDeBaja(p.estado);
       let est = 0;
       let reg = 0;
       for (const a of companyActs) {
-        if (!a.activo || a.idProyecto !== p.id) {
+        if (!a.activo || !countable || a.idProyecto !== p.id) {
           continue;
         }
         est += parsePct(a.duracionEstimadaHoras);
@@ -361,9 +380,7 @@ export function CompanyDetailPage() {
       });
     }
 
-    const actsSinProyecto = companyActs.filter(
-      (a) => a.activo && !a.idProyecto,
-    );
+    const actsSinProyecto = activeCompanyActs.filter((a) => !a.idProyecto);
     if (actsSinProyecto.length > 0) {
       let est = 0;
       let reg = 0;
@@ -386,7 +403,7 @@ export function CompanyDetailPage() {
     }
 
     return rows;
-  }, [projects, companyActs, baseActivitiesByProject]);
+  }, [projects, companyActs, activeCompanyActs, baseActivitiesByProject]);
 
   const [nombre, setNombre] = useState('');
   const [correo, setCorreo] = useState('');
@@ -419,28 +436,28 @@ export function CompanyDetailPage() {
   const kpisProyectosTab = useMemo(() => {
     let pres = 0;
     let hBase = 0;
-    for (const p of projects) {
+    for (const p of activeProjects) {
       pres += parsePct(p.presupuestoVenta);
       hBase += parsePct(p.horasPlaneadasBase);
     }
     let hEst = 0;
     let hReg = 0;
-    for (const a of companyActs) {
-      if (!a.activo || !a.idProyecto) continue;
+    for (const a of activeCompanyActs) {
+      if (!a.idProyecto) continue;
       hEst += parsePct(a.duracionEstimadaHoras);
       hReg += a.horasRegistradas ?? 0;
     }
     const desv =
       hEst > 0 ? Math.round(((hReg - hEst) / hEst) * 100) : 0;
     return {
-      n: projects.length,
+      n: activeProjects.length,
       pres,
       hBase,
       hEst,
       hReg,
       desv,
     };
-  }, [projects, companyActs]);
+  }, [activeProjects, activeCompanyActs]);
 
   const supervisorOptions = useMemo(
     () => users.filter((u) => u.activo && u.rol === 'SUPERVISOR'),
@@ -564,6 +581,22 @@ export function CompanyDetailPage() {
       setNpSelectedCatalogIds([]);
       setNpSaveTemplateName('');
       setShowProjectForm(false);
+    },
+  });
+
+  const bajaProyecto = useMutation({
+    mutationFn: (projectId: string) =>
+      apiFetch(`/projects/${projectId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ estado: 'CANCELADO' }),
+      }),
+    onSuccess: (_data, projectId) => {
+      if (expandedProjectId === projectId) {
+        setExpandedProjectId(null);
+      }
+      qc.invalidateQueries({ queryKey: ['projects', 'company', id] });
+      qc.invalidateQueries({ queryKey: ['projects'] });
+      qc.invalidateQueries({ queryKey: ['activities', uid] });
     },
   });
 
@@ -853,7 +886,7 @@ export function CompanyDetailPage() {
               },
               {
                 k: 'p',
-                label: 'Proyectos',
+                label: 'Proy. activos',
                 v: headerMetrics.proyectos,
               },
               {
@@ -1145,7 +1178,7 @@ export function CompanyDetailPage() {
                   {(
                     [
                       [
-                        'Total',
+                        'Total activos',
                         String(kpisProyectosTab.n),
                         'Proyectos',
                       ],
@@ -1207,6 +1240,10 @@ export function CompanyDetailPage() {
                     <p className="text-sm text-slate-500">
                       Presupuesto y horas base del proyecto; la ejecución
                       refleja actividades vinculadas.
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Los proyectos dados de baja no se consideran en KPIs ni
+                      gráficas.
                     </p>
                   </div>
                   <motion.button
@@ -1570,7 +1607,7 @@ export function CompanyDetailPage() {
                                   : 0;
                             const pRow = projects.find((p) => p.id === row.id);
                             const hp = pRow
-                              ? projectHoursProgress(pRow.id, companyActs)
+                              ? projectHoursProgress(pRow.id, activeCompanyActs)
                               : null;
                             const salud = pRow
                               ? saludProyecto(pRow, hp)
@@ -1682,6 +1719,23 @@ export function CompanyDetailPage() {
                                       >
                                         Coment.
                                       </button>
+                                      {puedeGestionAlta &&
+                                        !isProjectGivenDeBaja(pRow.estado) && (
+                                          <button
+                                            type="button"
+                                            className="rounded-md border border-rose-200 px-2 py-1 text-[0.65rem] font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
+                                            disabled={bajaProyecto.isPending}
+                                            onClick={() => {
+                                              const ok = window.confirm(
+                                                `¿Dar de baja el proyecto "${pRow.nombreProyecto}"? Se excluirá de gráficas y KPIs.`,
+                                              );
+                                              if (!ok) return;
+                                              bajaProyecto.mutate(pRow.id);
+                                            }}
+                                          >
+                                            Dar baja
+                                          </button>
+                                        )}
                                       <button
                                         type="button"
                                         className="text-slate-400 hover:text-slate-700"
@@ -1719,7 +1773,7 @@ export function CompanyDetailPage() {
                               )!;
                               const hp = projectHoursProgress(
                                 p.id,
-                                companyActs,
+                                activeCompanyActs,
                               );
                               const tp = timelineProgress(
                                 p.fechaInicio,

@@ -52,12 +52,35 @@ export type ActCronogramaColumnProps = {
     }) => void;
     isPending: boolean;
   };
+  /** Vista compacta con icono (tabla actividades estilo SaaS). */
+  layout?: 'default' | 'iconMilestones';
 };
+
+function FlagMilestoneIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M4 22V4a1 1 0 0 1 1-1h8l3 5 3-5h2v16h-6" />
+      <path d="M6 14h12" />
+    </svg>
+  );
+}
 
 export function ActCronogramaColumn({
   a,
   canEdit,
   patchDates,
+  layout = 'default',
 }: ActCronogramaColumnProps) {
   const [open, setOpen] = useState<OpenField | null>(null);
   const inicioRef = useRef<HTMLButtonElement>(null);
@@ -91,6 +114,82 @@ export function ActCronogramaColumn({
     }
     setOpen(null);
   };
+
+  if (layout === 'iconMilestones') {
+    return (
+      <div className="act-crono-col act-crono-col--milestones">
+        <div className="flex min-w-0 gap-2.5">
+          <span
+            className="mt-0.5 shrink-0 text-emerald-400/90"
+            aria-hidden
+          >
+            <FlagMilestoneIcon />
+          </span>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+              Milestones
+            </div>
+            <div className="flex flex-wrap gap-x-2 gap-y-1">
+              <button
+                ref={inicioRef}
+                type="button"
+                disabled={disabled}
+                className="rounded-md border border-slate-700/60 bg-slate-900/50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-200 transition hover:border-emerald-500/35 disabled:opacity-50"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (disabled) return;
+                  setOpen((p) => (p === 'inicio' ? null : 'inicio'));
+                }}
+              >
+                {formatDateShort(a.inicioPlaneado)}
+              </button>
+              <button
+                ref={revisionRef}
+                type="button"
+                disabled={disabled}
+                className={`rounded-md border border-slate-700/60 bg-slate-900/50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-200 transition hover:border-emerald-500/35 disabled:opacity-50`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (disabled) return;
+                  setOpen((p) => (p === 'revision' ? null : 'revision'));
+                }}
+              >
+                {formatDateShort(a.revisionDesde ?? a.revisionHasta)}
+              </button>
+              <button
+                ref={venceRef}
+                type="button"
+                disabled={disabled}
+                className={`rounded-md border border-slate-700/60 bg-slate-900/50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-200 transition hover:border-emerald-500/35 disabled:opacity-50`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (disabled) return;
+                  setOpen((p) => (p === 'vence' ? null : 'vence'));
+                }}
+              >
+                {formatDateShort(a.revisionHasta ?? a.revisionDesde)}
+              </button>
+            </div>
+            {sla.text !== '—' ? (
+              <div
+                className={`act-sla-pill act-sla-pill--${sla.tone} w-fit`}
+                title="Días hasta vencimiento o atraso"
+              >
+                {sla.text}
+              </div>
+            ) : null}
+          </div>
+        </div>
+        <ActDatePopover
+          open={open !== null}
+          anchorRef={anchorRef}
+          selected={selected}
+          onSelect={onPick}
+          onClose={() => setOpen(null)}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="act-crono-col">

@@ -203,6 +203,8 @@ export type Actividad = {
   createdAt?: string;
   updatedAt?: string;
   costoEstimado?: string | null;
+  /** Si existe, el UI muestra este «disponible» en lugar de cupo − imputado. */
+  presupuestoDisponibleManual?: string | null;
   horasRegistradas?: number;
   proyecto?: {
     id: string;

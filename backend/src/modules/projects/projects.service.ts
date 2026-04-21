@@ -25,16 +25,16 @@ import { AssignProjectBaseActivityDto } from './dto/assign-project-base-activity
 import { CreateBaseActivitySubactivityDto } from './dto/create-base-activity-subactivity.dto';
 
 const DEFAULT_ACTIVITY_CATALOG: Array<{ nombre: string; descripcion: string }> = [
-  { nombre: 'Solicitud de información', descripcion: 'Recepción y control de documentación inicial del cliente.' },
-  { nombre: 'Sumaria', descripcion: 'Integración sumaria de información contable y soporte clave.' },
-  { nombre: 'Planeación', descripcion: 'Definición de alcance, tiempos y responsables del trabajo.' },
-  { nombre: 'Pruebas de recorrido', descripcion: 'Ejecución de pruebas de recorrido sobre procesos relevantes.' },
+  { nombre: 'Solicitud de informaci?n', descripcion: 'Recepci?n y control de documentaci?n inicial del cliente.' },
+  { nombre: 'Sumaria', descripcion: 'Integraci?n sumaria de informaci?n contable y soporte clave.' },
+  { nombre: 'Planeaci?n', descripcion: 'Definici?n de alcance, tiempos y responsables del trabajo.' },
+  { nombre: 'Pruebas de recorrido', descripcion: 'Ejecuci?n de pruebas de recorrido sobre procesos relevantes.' },
   {
     nombre: 'Bancos (Procedimientos de efectivo)',
-    descripcion: 'Revisión de movimientos bancarios, conciliaciones y procedimientos de efectivo.',
+    descripcion: 'Revisi?n de movimientos bancarios, conciliaciones y procedimientos de efectivo.',
   },
-  { nombre: 'Inversiones', descripcion: 'Validación de inversiones, rendimientos y revelaciones.' },
-  { nombre: 'Cuentas por cobrar', descripcion: 'Análisis de antigüedad, recuperabilidad y soporte documental.' },
+  { nombre: 'Inversiones', descripcion: 'Validaci?n de inversiones, rendimientos y revelaciones.' },
+  { nombre: 'Cuentas por cobrar', descripcion: 'An?lisis de antig?edad, recuperabilidad y soporte documental.' },
 ];
 
 @Injectable()
@@ -58,7 +58,7 @@ export class ProjectsService {
 
   private assertCanManageCatalog(user: User) {
     if (user.rol !== UserRole.DIRECCION && user.rol !== UserRole.SUPERADMIN) {
-      throw new ForbiddenException('No tienes permisos para editar el catálogo');
+      throw new ForbiddenException('No tienes permisos para editar el cat?logo');
     }
   }
 
@@ -70,7 +70,7 @@ export class ProjectsService {
     return p;
   }
 
-  /** Horas registradas (segundos → horas con 2 decimales) por actividad, incluyendo subactividades. */
+  /** Horas registradas (segundos ��� horas con 2 decimales) por actividad, incluyendo subactividades. */
   private async registeredHoursByActivityTree(
     activityIds: string[],
   ): Promise<Map<string, number>> {
@@ -113,7 +113,7 @@ export class ProjectsService {
       return;
     }
     throw new ForbiddenException(
-      'Solo Dirección o el supervisor asignado pueden gestionar actividades del proyecto',
+      'Solo Direcci?n o el supervisor asignado pueden gestionar actividades del proyecto',
     );
   }
 
@@ -137,7 +137,7 @@ export class ProjectsService {
       order: { orden: 'ASC', nombre: 'ASC' },
     });
     if (catalogRows.length !== uniqueIds.length) {
-      throw new BadRequestException('Una o más actividades base no existen o están inactivas');
+      throw new BadRequestException('Una o m?s actividades base no existen o est?n inactivas');
     }
 
     const rows = catalogRows.map((c, idx) =>
@@ -189,6 +189,7 @@ export class ProjectsService {
         area: null,
         activo: true,
         costoEstimado: null,
+        presupuestoDisponibleManual: null,
         responsablesIds: [supervisor.id],
         supervisoresIds: [supervisor.id],
       }),
@@ -246,7 +247,7 @@ export class ProjectsService {
     if (dto.idSupervisorAsignado) {
       const sup = await this.users.findOne({ where: { id: dto.idSupervisorAsignado } });
       if (!sup || !sup.activo || sup.rol !== UserRole.SUPERVISOR) {
-        throw new BadRequestException('Supervisor asignado inválido');
+        throw new BadRequestException('Supervisor asignado inv?lido');
       }
       supervisorId = sup.id;
     }
@@ -334,7 +335,7 @@ export class ProjectsService {
       } else {
         const sup = await this.users.findOne({ where: { id: dto.idSupervisorAsignado } });
         if (!sup || !sup.activo || sup.rol !== UserRole.SUPERVISOR) {
-          throw new BadRequestException('Supervisor asignado inválido');
+          throw new BadRequestException('Supervisor asignado inv?lido');
         }
         p.idSupervisorAsignado = sup.id;
       }
@@ -424,7 +425,7 @@ export class ProjectsService {
       select: ['id'],
     });
     if (catalogRows.length !== dto.catalogItemIds.length) {
-      throw new BadRequestException('Incluiste actividades del catálogo inexistentes o inactivas');
+      throw new BadRequestException('Incluiste actividades del cat?logo inexistentes o inactivas');
     }
     const row = this.activityTemplates.create({
       nombre: dto.nombre.trim(),
@@ -477,7 +478,7 @@ export class ProjectsService {
     }
     const responsable = await this.users.findOne({ where: { id: dto.idResponsable } });
     if (!responsable || !responsable.activo || responsable.rol !== UserRole.RESPONSABLE) {
-      throw new BadRequestException('Responsable inválido para la asignación');
+      throw new BadRequestException('Responsable inv?lido para la asignaci?n');
     }
 
     baseActivity.idResponsable = responsable.id;
@@ -492,7 +493,7 @@ export class ProjectsService {
       idProyecto: project.id,
       idActividadBaseProyecto: baseActivity.id,
       idActividadPadre: null,
-      titulo: `${baseActivity.nombre} - Ejecución`,
+      titulo: `${baseActivity.nombre} - Ejecuci?n`,
       descripcion: baseActivity.descripcion,
       idResponsable: responsable.id,
       idSupervisorAsignador: project.idSupervisorAsignado,
@@ -508,6 +509,7 @@ export class ProjectsService {
       area: null,
       activo: true,
       costoEstimado: null,
+      presupuestoDisponibleManual: null,
       responsablesIds: [responsable.id],
       supervisoresIds: project.idSupervisorAsignado
         ? [project.idSupervisorAsignado]
@@ -544,7 +546,7 @@ export class ProjectsService {
     }
     const responsable = await this.users.findOne({ where: { id: dto.idResponsable } });
     if (!responsable || !responsable.activo || responsable.rol !== UserRole.RESPONSABLE) {
-      throw new BadRequestException('Responsable inválido para la subactividad');
+      throw new BadRequestException('Responsable inv?lido para la subactividad');
     }
     let parentActivity = null as Actividad | null;
     if (dto.idActividadPadre) {
@@ -626,6 +628,7 @@ export class ProjectsService {
       area: null,
       activo: true,
       costoEstimado: null,
+      presupuestoDisponibleManual: null,
       responsablesIds: [responsable.id],
       supervisoresIds: project.idSupervisorAsignado
         ? [project.idSupervisorAsignado]

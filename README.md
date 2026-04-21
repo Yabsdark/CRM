@@ -17,6 +17,7 @@ En la raíz del proyecto:
 docker compose up -d
 ```
 
+
 Crea PostgreSQL expuesto en el puerto **`5433`** en tu máquina (mapeado al `5432` interno del contenedor), base `erp_crm`, usuario/contraseña `postgres`/`postgres`.
 
 **¿Debo crear las tablas a mano?** No, si en `backend/.env` tienes `TYPEORM_SYNC=true` (viene así en `.env.example`). Al arrancar el backend, **TypeORM genera o actualiza las tablas** a partir de las entidades (`usuarios_sistema`, `empresas`, `contactos_empresa`, `proyectos`, `actividades`, `registro_tiempo_actividad`, `supervisor_responsables`). Solo asegúrate de que `DATABASE_PORT=5433` coincida con Docker.

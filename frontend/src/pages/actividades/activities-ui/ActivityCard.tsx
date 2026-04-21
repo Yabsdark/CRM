@@ -139,8 +139,8 @@ export type ActivityCardProps = {
   onOpenCollaboration?: (a: Actividad) => void;
   index?: number;
   allActivitiesForSubactivities: Actividad[];
-  /** Tarjetas más densas (p. ej. Kanban dentro de la tabla). */
-  layoutDensity?: 'default' | 'compact';
+  /** Tarjetas más densas (p. ej. Kanban dentro de la tabla). `minimal` = solo título, prioridad y equipo (Kanban embebido). */
+  layoutDensity?: 'default' | 'compact' | 'minimal';
   /** Kanban embebido bajo la actividad: oculta cliente/proyecto en la tarjeta (ya visibles arriba). */
   hideCardProjectContext?: boolean;
   createSubactivityFromBase: {
@@ -250,6 +250,112 @@ export function ActivityCard({
     daysFromToday(activityDeadlineIso(a)!) !== null &&
     (daysFromToday(activityDeadlineIso(a)!) ?? 99) <= 7;
   const compact = layoutDensity === 'compact';
+  const minimal = layoutDensity === 'minimal';
+
+  const avatarPeople = useMemo(() => {
+    const out: { id: string; nombre: string; apellido: string }[] = [];
+    if (a.responsable) {
+      out.push({
+        id: a.responsable.id,
+        nombre: a.responsable.nombre,
+        apellido: a.responsable.apellido,
+      });
+    }
+    for (const p of a.responsables ?? []) {
+      if (out.length >= 3) break;
+      if (!out.some((x) => x.id === p.id)) {
+        out.push({ id: p.id, nombre: p.nombre, apellido: p.apellido });
+      }
+    }
+    return out;
+  }, [a.responsable, a.responsables]);
+
+  if (minimal) {
+    return (
+      <motion.article
+        layout
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: Math.min(index * 0.04, 0.28), duration: 0.22 }}
+        className={`group relative overflow-hidden rounded-xl border bg-gradient-to-br from-[#0b1428]/95 to-[#060d1a]/95 ring-1 ring-slate-800/70 transition hover:ring-cyan-500/25 ${
+          atrasada
+            ? 'border-rose-500/35'
+            : dueSoon
+              ? 'border-amber-500/25'
+              : 'border-slate-700/55'
+        }`}
+        style={{ ['--act-accent' as string]: accent }}
+      >
+        <div
+          className="absolute inset-x-0 top-0 h-0.5 bg-[var(--act-accent)] opacity-90"
+          aria-hidden
+        />
+        <div className="flex items-start justify-between gap-3 px-3 py-2.5">
+          <div className="min-w-0 flex-1">
+            <EditableTitle
+              variant="card"
+              className="min-w-0 text-[0.8125rem] font-semibold leading-snug text-slate-100"
+              instanceId={a.id}
+              value={a.titulo}
+              editable={showCombo}
+              disabled={patchActivityFields.isPending}
+              onCommit={(next) => {
+                if (next !== a.titulo) {
+                  patchActivityFields.mutate({
+                    id: a.id,
+                    body: { titulo: next },
+                  });
+                }
+              }}
+            />
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <span
+                className={`rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ring-1 ${
+                  pr.tone === 'critical'
+                    ? 'bg-rose-950/50 text-rose-100 ring-rose-700/40'
+                    : pr.tone === 'warning'
+                      ? 'bg-amber-950/40 text-amber-100 ring-amber-700/35'
+                      : 'bg-slate-800/70 text-slate-300 ring-slate-600/50'
+                }`}
+              >
+                {pr.code} · {pr.label}
+              </span>
+              <span className="rounded-md bg-slate-900/80 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-400 ring-1 ring-slate-700/55">
+                {a.estado.replace(/_/g, ' ')}
+              </span>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="flex flex-row-reverse items-center justify-end -space-x-1.5 space-x-reverse">
+              {avatarPeople.map((p) => (
+                <span
+                  key={p.id}
+                  className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-slate-900 bg-slate-800 text-[10px] font-bold text-slate-200"
+                  title={`${p.nombre} ${p.apellido}`}
+                >
+                  {(p.nombre[0] ?? '?') + (p.apellido[0] ?? '')}
+                </span>
+              ))}
+            </div>
+            <TaskActionsMenu
+              a={a}
+              rol={rol}
+              userId={userId}
+              actMenuId={actMenuId}
+              setActMenuId={setActMenuId}
+              startT={startT}
+              stopT={stopT}
+              setTimeModal={setTimeModal}
+              setDiaTrabajo={setDiaTrabajo}
+              setHorasManual={setHorasManual}
+              baja={baja}
+              hardDelete={hardDelete}
+            />
+          </div>
+        </div>
+      </motion.article>
+    );
+  }
 
   return (
     <motion.article
