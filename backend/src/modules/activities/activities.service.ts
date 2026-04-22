@@ -278,9 +278,15 @@ export class ActivitiesService {
     const responsables = rIds
       .map((id) => {
         const u = mapGet(id);
-        return u ? this.userToActividadPersona(u) : null;
+        if (!u || u.rol !== UserRole.RESPONSABLE) {
+          return null;
+        }
+        return this.userToActividadPersona(u);
       })
       .filter(Boolean) as ReturnType<ActivitiesService['userToActividadPersona']>[];
+
+    const responsablePrincipal =
+      responsables.find((r) => r.id === a.idResponsable) ?? responsables[0] ?? null;
 
     const supervisores = sIds
       .map((id) => {
@@ -374,9 +380,7 @@ export class ActivitiesService {
       supervisoresIds: sIds,
       responsables,
       supervisores,
-      responsable: a.responsable
-        ? this.userToActividadPersona(a.responsable)
-        : undefined,
+      responsable: responsablePrincipal,
       idSupervisorAsignador: a.idSupervisorAsignador,
       supervisorAsignador: a.supervisorAsignador
         ? this.userToActividadPersona(a.supervisorAsignador)
@@ -1549,12 +1553,6 @@ export class ActivitiesService {
         if (user.rol === UserRole.SUPERVISOR) {
           return [user.id];
         }
-        if (
-          user.rol === UserRole.DIRECCION ||
-          user.rol === UserRole.SUPERADMIN
-        ) {
-          return [];
-        }
       }
       return a.supervisoresIds?.length
         ? [...a.supervisoresIds]
@@ -1591,12 +1589,6 @@ export class ActivitiesService {
         if (user.rol === UserRole.SUPERVISOR) {
           a.idSupervisorAsignador = user.id;
           a.supervisoresIds = [user.id];
-        } else if (
-          user.rol === UserRole.DIRECCION ||
-          user.rol === UserRole.SUPERADMIN
-        ) {
-          a.idSupervisorAsignador = null;
-          a.supervisoresIds = [];
         }
       }
     } else if (
@@ -1622,12 +1614,6 @@ export class ActivitiesService {
         if (user.rol === UserRole.SUPERVISOR) {
           a.idSupervisorAsignador = user.id;
           a.supervisoresIds = [user.id];
-        } else if (
-          user.rol === UserRole.DIRECCION ||
-          user.rol === UserRole.SUPERADMIN
-        ) {
-          a.idSupervisorAsignador = null;
-          a.supervisoresIds = [];
         }
       }
     }

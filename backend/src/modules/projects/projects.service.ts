@@ -696,6 +696,7 @@ export class ProjectsService {
         estado: s.estado,
         idResponsable: s.idResponsable,
         responsable: s.responsable
+          && s.responsable.rol === UserRole.RESPONSABLE
           ? {
               id: s.responsable.id,
               nombre: s.responsable.nombre,
@@ -713,6 +714,7 @@ export class ProjectsService {
         estado: b.estado,
         idResponsable: b.idResponsable,
         responsable: b.responsable
+          && b.responsable.rol === UserRole.RESPONSABLE
           ? {
               id: b.responsable.id,
               nombre: b.responsable.nombre,
