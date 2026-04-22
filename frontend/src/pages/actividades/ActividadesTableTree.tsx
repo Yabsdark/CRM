@@ -552,8 +552,13 @@ function aggregateProjectTasks(tasks: Actividad[]) {
     const end = t.revisionHasta ?? t.revisionDesde ?? '';
     if (end && (!maxEnd || end > maxEnd)) maxEnd = end;
   }
+  const t0 = tasks[0];
   const leader =
-    tasks[0].empresa?.socioResponsable ?? tasks[0].responsable ?? null;
+    t0.empresa?.socioResponsable ??
+    t0.responsable ??
+    t0.supervisorVista ??
+    t0.supervisorAsignador ??
+    null;
   return { plan, reg, minStart, maxEnd: maxEnd || null, leader };
 }
 

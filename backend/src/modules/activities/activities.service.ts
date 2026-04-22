@@ -437,12 +437,15 @@ export class ActivitiesService {
       );
     } else if (user.rol === UserRole.SUPERVISOR) {
       const ids = await this.team.getResponsableIdsForSupervisor(user.id);
-      if (ids.length === 0) {
-        qb.andWhere('1 = 0');
-      } else {
+      if (ids.length > 0) {
         qb.andWhere(
           '(a.id_responsable IN (:...ids) OR a.id_supervisor_asignador = :sid OR (a.supervisores_ids IS NOT NULL AND :sid = ANY(a.supervisores_ids)))',
           { ids, sid: user.id },
+        );
+      } else {
+        qb.andWhere(
+          '(a.id_supervisor_asignador = :sid OR (a.supervisores_ids IS NOT NULL AND :sid = ANY(a.supervisores_ids)))',
+          { sid: user.id },
         );
       }
     } else if (
@@ -645,12 +648,15 @@ export class ActivitiesService {
       );
     } else if (user.rol === UserRole.SUPERVISOR) {
       const ids = await this.team.getResponsableIdsForSupervisor(user.id);
-      if (ids.length === 0) {
-        qb.andWhere('1 = 0');
-      } else {
+      if (ids.length > 0) {
         qb.andWhere(
           '(a.id_responsable IN (:...ids) OR a.id_supervisor_asignador = :sid OR (a.supervisores_ids IS NOT NULL AND :sid = ANY(a.supervisores_ids)))',
           { ids, sid: user.id },
+        );
+      } else {
+        qb.andWhere(
+          '(a.id_supervisor_asignador = :sid OR (a.supervisores_ids IS NOT NULL AND :sid = ANY(a.supervisores_ids)))',
+          { sid: user.id },
         );
       }
     } else if (
@@ -1458,17 +1464,21 @@ export class ActivitiesService {
       throw new ForbiddenException();
     }
     const ids = await this.team.getResponsableIdsForSupervisor(user.id);
-    if (ids.length === 0) {
-      return { porEmpresa: [], porResponsable: [] };
-    }
-    const acts = await this.actividades
+    const qb = this.actividades
       .createQueryBuilder('a')
-      .where('a.activo = true')
-      .andWhere(
+      .where('a.activo = true');
+    if (ids.length > 0) {
+      qb.andWhere(
         '(a.id_responsable IN (:...rids) OR a.id_supervisor_asignador = :sid OR (a.supervisores_ids IS NOT NULL AND :sid = ANY(a.supervisores_ids)))',
         { rids: ids, sid: user.id },
-      )
-      .getMany();
+      );
+    } else {
+      qb.andWhere(
+        '(a.id_supervisor_asignador = :sid OR (a.supervisores_ids IS NOT NULL AND :sid = ANY(a.supervisores_ids)))',
+        { sid: user.id },
+      );
+    }
+    const acts = await qb.getMany();
     const byEmp: Record<string, { empresaId: string; horas: number; nombre: string }> =
       {};
     for (const a of acts) {

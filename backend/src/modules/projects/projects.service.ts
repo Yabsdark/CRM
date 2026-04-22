@@ -154,18 +154,33 @@ export class ProjectsService {
     return this.projectBaseActivities.save(rows);
   }
 
-  private async createSupervisorSeedActivities(
+  /**
+   * Actividades operativas iniciales por cada actividad base.
+   * Responsable: `idResponsableInicial` (RESPONSABLE) si viene; si no, el supervisor del proyecto; si faltan ambos, no crea.
+   * Supervisor de revisión: el supervisor del proyecto (si existe).
+   */
+  private async createProjectSeedActivities(
     project: Project,
     supervisorId: string | null,
+    idResponsableInicial: string | undefined,
     baseActivities: ProjectBaseActivity[],
   ) {
-    if (!supervisorId || baseActivities.length === 0) {
+    if (baseActivities.length === 0) {
       return;
     }
-    const supervisor = await this.users.findOne({ where: { id: supervisorId } });
-    if (!supervisor || !supervisor.activo || supervisor.rol !== UserRole.SUPERVISOR) {
+    let idResponsable: string | null = null;
+    if (idResponsableInicial) {
+      idResponsable = idResponsableInicial;
+    } else if (supervisorId) {
+      const supervisor = await this.users.findOne({ where: { id: supervisorId } });
+      if (supervisor && supervisor.activo && supervisor.rol === UserRole.SUPERVISOR) {
+        idResponsable = supervisor.id;
+      }
+    }
+    if (!idResponsable) {
       return;
     }
+    const idSupProyecto = supervisorId;
     const today = new Date().toISOString().slice(0, 10);
     const rows = baseActivities.map((base) =>
       this.actividades.create({
@@ -175,8 +190,8 @@ export class ProjectsService {
         idActividadPadre: null,
         titulo: base.nombre,
         descripcion: base.descripcion,
-        idResponsable: supervisor.id,
-        idSupervisorAsignador: supervisor.id,
+        idResponsable,
+        idSupervisorAsignador: idSupProyecto,
         autoAsignada: false,
         duracionEstimadaHoras: '0',
         horasCapacitadasEmpresa: '0',
@@ -190,8 +205,8 @@ export class ProjectsService {
         activo: true,
         costoEstimado: null,
         presupuestoDisponibleManual: null,
-        responsablesIds: [supervisor.id],
-        supervisoresIds: [supervisor.id],
+        responsablesIds: [idResponsable],
+        supervisoresIds: idSupProyecto ? [idSupProyecto] : [],
       }),
     );
     await this.actividades.save(rows);
@@ -251,6 +266,12 @@ export class ProjectsService {
       }
       supervisorId = sup.id;
     }
+    if (dto.idResponsableInicial) {
+      const rIni = await this.users.findOne({ where: { id: dto.idResponsableInicial } });
+      if (!rIni || !rIni.activo || rIni.rol !== UserRole.RESPONSABLE) {
+        throw new BadRequestException('Responsable inicial inv?lido');
+      }
+    }
 
     const moneda = (dto.monedaPresupuesto ?? 'MXN').toUpperCase();
     const row = this.repo.create({
@@ -282,9 +303,10 @@ export class ProjectsService {
       saved.id,
       selectedCatalogIds,
     );
-    await this.createSupervisorSeedActivities(
+    await this.createProjectSeedActivities(
       saved,
       supervisorId,
+      dto.idResponsableInicial,
       createdBaseActivities,
     );
 

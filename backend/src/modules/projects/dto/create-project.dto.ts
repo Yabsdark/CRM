@@ -58,6 +58,11 @@ export class CreateProjectDto {
   @IsUUID()
   idSupervisorAsignado?: string;
 
+  /** Si se indica, las actividades semilla usan a este usuario como responsable (debe ser rol RESPONSABLE). */
+  @IsOptional()
+  @IsUUID()
+  idResponsableInicial?: string;
+
   @IsOptional()
   @ArrayUnique()
   @IsUUID('4', { each: true })
