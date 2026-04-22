@@ -2,7 +2,7 @@ import { motion } from 'motion/react';
 import { type FormEvent, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiFetch, type Company, type Project } from '../../lib/api';
+import { apiFetch, type Company, type ProjectListSummary } from '../../lib/api';
 import { MONEDAS_COTIZACION, formatCurrencyAmount } from '../../lib/currency';
 import { useAuth } from '../../context/AuthContext';
 import type { UserRole } from '../../lib/roles';
@@ -30,7 +30,7 @@ export function CompaniesPage() {
 
   const { data: allProjects = [] } = useQuery({
     queryKey: ['projects', 'all-for-crm-list', uid],
-    queryFn: () => apiFetch<Project[]>('/projects'),
+    queryFn: () => apiFetch<ProjectListSummary[]>('/projects/summary'),
     enabled: !!uid && companies.length > 0,
     staleTime: 60_000,
   });
@@ -71,7 +71,7 @@ export function CompaniesPage() {
   const [sort, setSort] = useState<SortKey>('nombre');
 
   const byCompanyProjects = useMemo(() => {
-    const m = new Map<string, Project[]>();
+    const m = new Map<string, ProjectListSummary[]>();
     for (const p of allProjects) {
       const arr = m.get(p.idEmpresa) ?? [];
       arr.push(p);

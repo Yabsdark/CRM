@@ -113,6 +113,30 @@ export type Project = {
   empresa?: Company;
 };
 
+/** Respuesta de `GET /projects?page=&limit=` (máx. 5 ítems por página en el servidor). */
+export type PaginatedProjectsResponse = {
+  items: Project[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+/** Listado ligero de `GET /projects/summary` (sin relaciones cargadas). */
+export type ProjectListSummary = Pick<
+  Project,
+  | 'id'
+  | 'idEmpresa'
+  | 'nombreProyecto'
+  | 'idSupervisorAsignado'
+  | 'presupuestoVenta'
+  | 'estado'
+  | 'tipoFacturacion'
+  | 'monedaPresupuesto'
+  | 'horasPlaneadasBase'
+  | 'fechaInicio'
+  | 'fechaFinPlan'
+>;
+
 export type ActivityCatalogItem = {
   id: string;
   nombre: string;

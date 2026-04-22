@@ -31,9 +31,18 @@ import { CreateBaseActivitySubactivityDto } from './dto/create-base-activity-sub
 export class ProjectsController {
   constructor(private readonly projects: ProjectsService) {}
 
+  @Get('summary')
+  findAllSummary(@Query('companyId') companyId?: string) {
+    return this.projects.findAllSummary(companyId);
+  }
+
   @Get()
-  findAll(@Query('companyId') companyId?: string) {
-    return this.projects.findAll(companyId);
+  findAll(
+    @Query('companyId') companyId?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.projects.findAll(companyId, page, limit);
   }
 
   @Post()

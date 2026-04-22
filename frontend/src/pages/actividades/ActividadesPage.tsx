@@ -23,6 +23,7 @@ import {
   type ActivityEstadoDef,
   type Company,
   type Project,
+  type ProjectListSummary,
   type ProjectBaseActivity,
   type PublicUser,
   type ProjectBaseActivityBoard,
@@ -78,6 +79,8 @@ function opcionesEstado(rol: UserRole | undefined) {
 }
 
 const PAGE_SIZE = 50;
+/** Máx. filas de proyecto (agrupación) en la vista tabla. */
+const PROJECT_TABLE_GROUPS_PAGE = 5;
 
 /** Valida UUID v4 para el query `?empresa=` */
 const UUID_RE =
@@ -165,6 +168,8 @@ export function ActividadesPage() {
   const [sortBy, setSortBy] = useState<ActivitiesSortField>('vencimiento');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(0);
+  /** Vista tabla: página de grupos «proyecto» (0-based), 5 filas de proyecto por página. */
+  const [tableProjectGroupPage, setTableProjectGroupPage] = useState(0);
   const [liveTick, setLiveTick] = useState(0);
   const [treeExpanded, setTreeExpanded] = useState<Record<string, boolean>>(
     {},
@@ -180,6 +185,7 @@ export function ActividadesPage() {
 
   useEffect(() => {
     setPage(0);
+    setTableProjectGroupPage(0);
   }, [
     debouncedSearch,
     empresaFilter,
@@ -280,9 +286,9 @@ export function ActividadesPage() {
     staleTime: 60_000,
   });
 
-  const { data: allProjectsToolbar = [] } = useQuery({
-    queryKey: ['projects-toolbar', uid],
-    queryFn: () => apiFetch<Project[]>('/projects'),
+  const { data: projectsSummary = [] } = useQuery({
+    queryKey: ['projects-summary', uid],
+    queryFn: () => apiFetch<ProjectListSummary[]>('/projects/summary'),
     enabled: !!uid,
     staleTime: 120_000,
   });
@@ -311,7 +317,7 @@ export function ActividadesPage() {
   });
 
   const projectsForToolbar = useMemo(() => {
-    let list = allProjectsToolbar;
+    let list: ProjectListSummary[] = projectsSummary;
     if (empresaFilter) {
       list = list.filter((p) => p.idEmpresa === empresaFilter);
     }
@@ -320,7 +326,7 @@ export function ActividadesPage() {
         sensitivity: 'base',
       }),
     );
-  }, [allProjectsToolbar, empresaFilter]);
+  }, [projectsSummary, empresaFilter]);
 
   const projectOptionsFiltered = useMemo(() => {
     const q = proyectoSearch.trim().toLowerCase();
@@ -333,7 +339,7 @@ export function ActividadesPage() {
       proyectoFilter &&
       !base.some((p) => p.id === proyectoFilter)
     ) {
-      const sel = allProjectsToolbar.find((p) => p.id === proyectoFilter);
+      const sel = projectsSummary.find((p) => p.id === proyectoFilter);
       if (sel) return [sel, ...base];
     }
     return base;
@@ -341,16 +347,16 @@ export function ActividadesPage() {
     projectsForToolbar,
     proyectoSearch,
     proyectoFilter,
-    allProjectsToolbar,
+    projectsSummary,
   ]);
 
   useEffect(() => {
     if (!proyectoFilter || !empresaFilter) return;
-    const p = allProjectsToolbar.find((x) => x.id === proyectoFilter);
+    const p = projectsSummary.find((x) => x.id === proyectoFilter);
     if (p && p.idEmpresa !== empresaFilter) {
       setProyectoFilter('');
     }
-  }, [empresaFilter, proyectoFilter, allProjectsToolbar]);
+  }, [empresaFilter, proyectoFilter, projectsSummary]);
 
   const { data: misSupervisores = [] } = useQuery({
     queryKey: ['team-mis-supervisores', uid],
@@ -611,6 +617,33 @@ export function ActividadesPage() {
     return out;
   }, [liveItems]);
 
+  const projectGroupCount = useMemo(
+    () => grouped.filter((g) => g.kind === 'project').length,
+    [grouped],
+  );
+
+  const projectGroupTablePages = Math.max(
+    1,
+    Math.ceil(projectGroupCount / PROJECT_TABLE_GROUPS_PAGE),
+  );
+
+  const groupedForTable = useMemo((): ActividadGroup[] => {
+    const projectGroups = grouped.filter(
+      (g): g is Extract<ActividadGroup, { kind: 'project' }> =>
+        g.kind === 'project',
+    );
+    const orphanGroups = grouped.filter((g) => g.kind === 'orphan');
+    const start = tableProjectGroupPage * PROJECT_TABLE_GROUPS_PAGE;
+    const paged = projectGroups.slice(
+      start,
+      start + PROJECT_TABLE_GROUPS_PAGE,
+    );
+    if (tableProjectGroupPage === 0) {
+      return [...paged, ...orphanGroups];
+    }
+    return paged;
+  }, [grouped, tableProjectGroupPage]);
+
   function clearFilters() {
     setSearch('');
     setDebouncedSearch('');
@@ -622,6 +655,7 @@ export function ActividadesPage() {
     setActividadBaseFilter('');
     setProyectoSearch('');
     setPage(0);
+    setTableProjectGroupPage(0);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -986,12 +1020,12 @@ export function ActividadesPage() {
             let cid = empresaFilter;
             const pid = proyectoFilter;
             if (!cid && pid) {
-              const proj = allProjectsToolbar.find((p) => p.id === pid);
+              const proj = projectsSummary.find((p) => p.id === pid);
               if (proj) cid = proj.idEmpresa;
             }
             setCompanyId(cid || '');
             setIdProyectoCrear(
-              cid && pid && allProjectsToolbar.some(
+              cid && pid && projectsSummary.some(
                 (p) => p.id === pid && p.idEmpresa === cid,
               )
                 ? pid
@@ -1265,7 +1299,7 @@ export function ActividadesPage() {
                           setCompanyId(v);
                           setIdProyectoCrear((prev) => {
                             if (!v || !prev) return '';
-                            const p = allProjectsToolbar.find(
+                            const p = projectsSummary.find(
                               (x) => x.id === prev,
                             );
                             return p?.idEmpresa === v ? prev : '';
@@ -1591,8 +1625,46 @@ export function ActividadesPage() {
               Sincronizando tabla…
             </p>
           )}
+          {projectGroupCount > PROJECT_TABLE_GROUPS_PAGE && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/60 bg-slate-950/50 px-3 py-2">
+              <span className="text-[11px] text-slate-400">
+                Filas de proyecto (tabla): {projectGroupCount} en total, mostrando{' '}
+                {PROJECT_TABLE_GROUPS_PAGE} por página
+              </span>
+              <nav
+                className="flex items-center gap-2"
+                aria-label="Página de filas de proyecto en la tabla"
+              >
+                <button
+                  type="button"
+                  className="act-pagination__btn"
+                  disabled={tableProjectGroupPage <= 0}
+                  onClick={() =>
+                    setTableProjectGroupPage((p) => Math.max(0, p - 1))
+                  }
+                >
+                  Anterior
+                </button>
+                <span className="text-[11px] text-slate-400">
+                  Página {tableProjectGroupPage + 1} de {projectGroupTablePages}
+                </span>
+                <button
+                  type="button"
+                  className="act-pagination__btn"
+                  disabled={tableProjectGroupPage + 1 >= projectGroupTablePages}
+                  onClick={() =>
+                    setTableProjectGroupPage((p) =>
+                      Math.min(projectGroupTablePages - 1, p + 1),
+                    )
+                  }
+                >
+                  Siguiente
+                </button>
+              </nav>
+            </div>
+          )}
           <ActivityTable
-            grouped={grouped}
+            grouped={groupedForTable}
             rol={rol}
             userId={uid}
             treeExpanded={treeExpanded}

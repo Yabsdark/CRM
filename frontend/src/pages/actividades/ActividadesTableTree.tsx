@@ -668,13 +668,6 @@ function ClientProjectIdentityBlock({
   clientName: string;
   projectNombre: string | null | undefined;
 }) {
-  const full = (projectNombre ?? '').trim();
-  const parens =
-    full.length === 0
-      ? '(Sin proyecto)'
-      : full.length > 40
-        ? `(${full.slice(0, 38)}…)`
-        : `(${full})`;
   return (
     <div className="flex min-w-0 items-start gap-3">
       <div className="act-client-logo-ph shrink-0" aria-hidden />
@@ -684,12 +677,6 @@ function ClientProjectIdentityBlock({
           title={clientName}
         >
           {clientName}
-        </span>
-        <span
-          className="truncate text-xs text-slate-400"
-          title={full || undefined}
-        >
-          {parens}
         </span>
         <div className="min-w-0">
           <ActProyectoBadge nombre={projectNombre} className="max-w-full" />

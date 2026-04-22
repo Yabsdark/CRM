@@ -422,7 +422,6 @@ export function CompanyDetailPage() {
   const [npMoneda, setNpMoneda] = useState('MXN');
   const [npHoras, setNpHoras] = useState<number | ''>('');
   const [npSupervisorId, setNpSupervisorId] = useState('');
-  const [npResponsableId, setNpResponsableId] = useState('');
   const [npSelectedCatalogIds, setNpSelectedCatalogIds] = useState<string[]>([]);
   const [npTemplateId, setNpTemplateId] = useState('');
   const [npSaveTemplateName, setNpSaveTemplateName] = useState('');
@@ -464,11 +463,6 @@ export function CompanyDetailPage() {
     () => users.filter((u) => u.activo && u.rol === 'SUPERVISOR'),
     [users],
   );
-  const responsableOptions = useMemo(
-    () => users.filter((u) => u.activo && u.rol === 'RESPONSABLE'),
-    [users],
-  );
-
   useEffect(() => {
     if (!npTemplateId) return;
     const tpl = activityTemplates.find((t) => t.id === npTemplateId);
@@ -565,7 +559,6 @@ export function CompanyDetailPage() {
           fechaFinPlan: npFin,
           monedaPresupuesto: npMoneda,
           idSupervisorAsignado: npSupervisorId || undefined,
-          idResponsableInicial: npResponsableId || undefined,
           activityTemplateId: npTemplateId || undefined,
           selectedActivityCatalogIds: npSelectedCatalogIds,
           saveActivityTemplateName: npSaveTemplateName.trim() || undefined,
@@ -574,7 +567,7 @@ export function CompanyDetailPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['projects', 'company', id] });
       qc.invalidateQueries({ queryKey: ['projects'] });
-      qc.invalidateQueries({ queryKey: ['projects-toolbar', uid] });
+      qc.invalidateQueries({ queryKey: ['projects-summary', uid] });
       qc.invalidateQueries({ queryKey: ['projects-base-activities-filter'] });
       qc.invalidateQueries({ queryKey: ['project-base-board'] });
       qc.invalidateQueries({ queryKey: ['activities', uid] });
@@ -586,7 +579,6 @@ export function CompanyDetailPage() {
       setNpMoneda('MXN');
       setNpHoras('');
       setNpSupervisorId('');
-      setNpResponsableId('');
       setNpTemplateId('');
       setNpSelectedCatalogIds([]);
       setNpSaveTemplateName('');
@@ -1405,33 +1397,6 @@ export function CompanyDetailPage() {
                             ))}
                           </select>
                         </label>
-                        <label className="sm:col-span-2">
-                          <span className="text-xs font-semibold text-slate-700">
-                            Responsable de las tareas iniciales (opcional)
-                          </span>
-                          <select
-                            className={inputClass}
-                            value={npResponsableId}
-                            onChange={(e) => setNpResponsableId(e.target.value)}
-                          >
-                            <option value="">
-                              {npSupervisorId
-                                ? 'Usar al supervisor como responsable de las tareas'
-                                : 'Requiere supervisor o elige un responsable'}
-                            </option>
-                            {responsableOptions.map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {r.nombre} {r.apellido}
-                              </option>
-                            ))}
-                          </select>
-                          <span className="mt-1 block text-[0.7rem] text-slate-500">
-                            Si eliges un responsable, las actividades generadas al crear
-                            el proyecto quedan asignadas a esa persona; el supervisor del
-                            proyecto las supervisa. Si no eliges, se usa el supervisor
-                            como responsable de esas tareas.
-                          </span>
-                        </label>
                       </div>
 
                       <div className="mt-5 rounded-xl border border-slate-200 bg-white/80 p-4">
@@ -1958,7 +1923,10 @@ export function CompanyDetailPage() {
                                       ))}
                                     </Pie>
                                     <Tooltip
-                                      formatter={(v: number) => [v, 'Cantidad']}
+                                      formatter={(v) => [
+                                        typeof v === 'number' ? v : Number(v ?? 0),
+                                        'Cantidad',
+                                      ]}
                                     />
                                     <Legend
                                       wrapperStyle={{ fontSize: 12 }}

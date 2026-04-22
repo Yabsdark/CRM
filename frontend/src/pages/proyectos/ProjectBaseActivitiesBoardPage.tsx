@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { apiFetch, type Project, type ProjectBaseActivityBoard, type PublicUser } from '../../lib/api';
+import { apiFetch, type ProjectListSummary, type ProjectBaseActivityBoard, type PublicUser } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 
 function metricCard(label: string, value: string, hint: string) {
@@ -24,7 +24,7 @@ export function ProjectBaseActivitiesBoardPage() {
 
   const { data: projects = [] } = useQuery({
     queryKey: ['projects', 'base-board', user?.id],
-    queryFn: () => apiFetch<Project[]>('/projects'),
+    queryFn: () => apiFetch<ProjectListSummary[]>('/projects/summary'),
     enabled: !!user?.id,
     staleTime: 60_000,
   });

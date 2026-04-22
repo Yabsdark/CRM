@@ -1,7 +1,7 @@
 import type {
   ActivitiesSortField,
   Company,
-  Project,
+  ProjectListSummary,
   ProjectBaseActivity,
 } from '../../../lib/api';
 import { motion } from 'motion/react';
@@ -20,7 +20,7 @@ export type ActivitiesFiltersProps = {
   onProyectoSearchChange: (v: string) => void;
   proyectoFilter: string;
   onProyectoFilterChange: (v: string) => void;
-  projectOptions: Project[];
+  projectOptions: ProjectListSummary[];
   actividadBaseFilter: string;
   onActividadBaseFilterChange: (v: string) => void;
   actividadBaseOptions: ProjectBaseActivity[];

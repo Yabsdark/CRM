@@ -566,7 +566,7 @@ export function UserProfilePage() {
                     </span>
                     {(profile.area ?? '').trim() ? (
                       <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">
-                        {profile.area.trim()}
+                        {(profile.area ?? '').trim()}
                       </span>
                     ) : (
                       <span className="rounded-full border border-dashed border-slate-200 px-2.5 py-1 text-xs text-slate-400">

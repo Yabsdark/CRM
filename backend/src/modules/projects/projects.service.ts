@@ -155,33 +155,63 @@ export class ProjectsService {
   }
 
   /**
+   * Orden: socio responsable de la empresa (rol RESPONSABLE) → creador si es RESPONSABLE →
+   * supervisor del proyecto (puede quedar como responsable operativo y como asignador).
+   */
+  private async resolveIdResponsableForSeed(
+    supervisorId: string | null,
+    company: Company,
+    creator: User | undefined,
+  ): Promise<string | null> {
+    if (company.idSocioResponsable) {
+      const sr = await this.users.findOne({ where: { id: company.idSocioResponsable } });
+      if (sr?.activo && sr.rol === UserRole.RESPONSABLE) {
+        return sr.id;
+      }
+    }
+    if (creator?.id) {
+      const u = await this.users.findOne({ where: { id: creator.id } });
+      if (u?.activo && u.rol === UserRole.RESPONSABLE) {
+        return u.id;
+      }
+    }
+    if (supervisorId) {
+      const sup = await this.users.findOne({ where: { id: supervisorId } });
+      if (sup?.activo && sup.rol === UserRole.SUPERVISOR) {
+        return sup.id;
+      }
+    }
+    return null;
+  }
+
+  private seedHoursPerTask(horasPlaneadasBase: string | null | undefined, n: number): string {
+    if (n <= 0) {
+      return '0';
+    }
+    const total = parseFloat(String(horasPlaneadasBase ?? '0')) || 0;
+    if (total > 0) {
+      const h = total / n;
+      return (Math.round(h * 100) / 100).toFixed(2);
+    }
+    return '1.00';
+  }
+
+  /**
    * Actividades operativas iniciales por cada actividad base.
-   * Responsable: `idResponsableInicial` (RESPONSABLE) si viene; si no, el supervisor del proyecto; si faltan ambos, no crea.
-   * Supervisor de revisión: el supervisor del proyecto (si existe).
+   * `idResponsable` debe haberse resuelto con `resolveIdResponsableForSeed`.
    */
   private async createProjectSeedActivities(
     project: Project,
     supervisorId: string | null,
-    idResponsableInicial: string | undefined,
     baseActivities: ProjectBaseActivity[],
+    idResponsable: string,
   ) {
     if (baseActivities.length === 0) {
       return;
     }
-    let idResponsable: string | null = null;
-    if (idResponsableInicial) {
-      idResponsable = idResponsableInicial;
-    } else if (supervisorId) {
-      const supervisor = await this.users.findOne({ where: { id: supervisorId } });
-      if (supervisor && supervisor.activo && supervisor.rol === UserRole.SUPERVISOR) {
-        idResponsable = supervisor.id;
-      }
-    }
-    if (!idResponsable) {
-      return;
-    }
     const idSupProyecto = supervisorId;
     const today = new Date().toISOString().slice(0, 10);
+    const hStr = this.seedHoursPerTask(project.horasPlaneadasBase, baseActivities.length);
     const rows = baseActivities.map((base) =>
       this.actividades.create({
         idEmpresa: project.idEmpresa,
@@ -193,7 +223,7 @@ export class ProjectsService {
         idResponsable,
         idSupervisorAsignador: idSupProyecto,
         autoAsignada: false,
-        duracionEstimadaHoras: '0',
+        duracionEstimadaHoras: hStr,
         horasCapacitadasEmpresa: '0',
         horasCapacitadasActividad: '0',
         inicioPlaneado: project.fechaInicio ?? today,
@@ -228,7 +258,44 @@ export class ProjectsService {
     await this.activityCatalog.save(rows);
   }
 
-  async findAll(companyId?: string) {
+  /** Máximo de proyectos por petición cuando se usa `page` (evita respuestas enormes). */
+  private static readonly PROJECTS_PAGE_MAX = 5;
+
+  /**
+   * Listado ligero (sin joins de empresa/supervisor) para filtros y listas auxiliares.
+   */
+  async findAllSummary(companyId?: string): Promise<Project[]> {
+    const q = this.repo
+      .createQueryBuilder('p')
+      .select([
+        'p.id',
+        'p.idEmpresa',
+        'p.nombreProyecto',
+        'p.idSupervisorAsignado',
+        'p.presupuestoVenta',
+        'p.estado',
+        'p.tipoFacturacion',
+        'p.monedaPresupuesto',
+        'p.horasPlaneadasBase',
+        'p.fechaInicio',
+        'p.fechaFinPlan',
+      ])
+      .orderBy('p.fecha_inicio', 'DESC');
+    if (companyId) {
+      q.where('p.idEmpresa = :companyId', { companyId });
+    }
+    return q.getMany();
+  }
+
+  /**
+   * Sin `page`: todos los proyectos (compatibilidad: detalle empresa, etc.).
+   * Con `page` ≥ 1: como máximo `PROJECTS_PAGE_MAX` filas, total para paginación.
+   */
+  async findAll(companyId?: string, pageRaw?: string, limitRaw?: string) {
+    const pageNum =
+      pageRaw !== undefined && pageRaw !== ''
+        ? parseInt(String(pageRaw), 10)
+        : Number.NaN;
     const q = this.repo
       .createQueryBuilder('p')
       .leftJoinAndSelect('p.empresa', 'e')
@@ -236,6 +303,24 @@ export class ProjectsService {
       .orderBy('p.fecha_inicio', 'DESC');
     if (companyId) {
       q.where('p.idEmpresa = :companyId', { companyId });
+    }
+    if (!Number.isNaN(pageNum) && pageNum >= 1) {
+      const limitRequested =
+        limitRaw !== undefined && limitRaw !== ''
+          ? parseInt(String(limitRaw), 10)
+          : ProjectsService.PROJECTS_PAGE_MAX;
+      const take = Math.min(
+        ProjectsService.PROJECTS_PAGE_MAX,
+        Math.max(1, Number.isNaN(limitRequested) ? ProjectsService.PROJECTS_PAGE_MAX : limitRequested),
+      );
+      const skip = (pageNum - 1) * take;
+      const [items, total] = await q.skip(skip).take(take).getManyAndCount();
+      return {
+        items,
+        total,
+        page: pageNum,
+        pageSize: take,
+      };
     }
     return q.getMany();
   }
@@ -266,10 +351,30 @@ export class ProjectsService {
       }
       supervisorId = sup.id;
     }
-    if (dto.idResponsableInicial) {
-      const rIni = await this.users.findOne({ where: { id: dto.idResponsableInicial } });
-      if (!rIni || !rIni.activo || rIni.rol !== UserRole.RESPONSABLE) {
-        throw new BadRequestException('Responsable inicial inv?lido');
+
+    let selectedCatalogIds = dto.selectedActivityCatalogIds ?? [];
+    if (!selectedCatalogIds.length && dto.activityTemplateId) {
+      const tpl = await this.activityTemplates.findOne({
+        where: { id: dto.activityTemplateId, activo: true },
+      });
+      if (!tpl) {
+        throw new BadRequestException('Plantilla de actividades no encontrada');
+      }
+      selectedCatalogIds = tpl.catalogItemIds;
+    }
+    let idResponsableForSeeds: string | null = null;
+    if (selectedCatalogIds.length > 0) {
+      idResponsableForSeeds = await this.resolveIdResponsableForSeed(
+        supervisorId,
+        company,
+        user,
+      );
+      if (!idResponsableForSeeds) {
+        throw new BadRequestException(
+          'No se pueden generar tareas a partir de las actividades base: asigna un ' +
+            'supervisor al proyecto, o define un socio responsable activo en la empresa, ' +
+            'o crea el proyecto con un usuario con rol responsable.',
+        );
       }
     }
 
@@ -289,26 +394,18 @@ export class ProjectsService {
     });
     const saved = await this.repo.save(row);
 
-    let selectedCatalogIds = dto.selectedActivityCatalogIds ?? [];
-    if (!selectedCatalogIds.length && dto.activityTemplateId) {
-      const tpl = await this.activityTemplates.findOne({
-        where: { id: dto.activityTemplateId, activo: true },
-      });
-      if (!tpl) {
-        throw new BadRequestException('Plantilla de actividades no encontrada');
-      }
-      selectedCatalogIds = tpl.catalogItemIds;
-    }
     const createdBaseActivities = await this.buildProjectBaseActivities(
       saved.id,
       selectedCatalogIds,
     );
-    await this.createProjectSeedActivities(
-      saved,
-      supervisorId,
-      dto.idResponsableInicial,
-      createdBaseActivities,
-    );
+    if (selectedCatalogIds.length > 0 && idResponsableForSeeds) {
+      await this.createProjectSeedActivities(
+        saved,
+        supervisorId,
+        createdBaseActivities,
+        idResponsableForSeeds,
+      );
+    }
 
     if (user && dto.saveActivityTemplateName?.trim() && selectedCatalogIds.length) {
       const tpl = this.activityTemplates.create({
