@@ -1,3 +1,11 @@
+# Frontend — CRM
+
+**Tecnologías:** React 19, Vite 8, TypeScript, Tailwind CSS 4, TanStack Query, Motion, React Router 7, Recharts, react-day-picker, date-fns, Socket.IO client, ESLint 9.
+
+Listado completo del monorepo (back + front + herramientas): [README del repositorio](../README.md#tecnologías).
+
+---
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.

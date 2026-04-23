@@ -25,6 +25,8 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+**CRM (este monorepo):** NestJS 11, TypeORM, PostgreSQL (`pg`), Passport JWT, bcrypt, class-validator, Socket.IO, Jest. Índice de tecnologías del proyecto: [README raíz](../README.md#tecnologías).
+
 ## Project setup
 
 ```bash

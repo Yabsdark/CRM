@@ -126,49 +126,64 @@ export function ActCronogramaColumn({
             <FlagMilestoneIcon />
           </span>
           <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+            <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
               Milestones
             </div>
-            <div className="flex flex-wrap gap-x-2 gap-y-1">
-              <button
-                ref={inicioRef}
-                type="button"
-                disabled={disabled}
-                className="rounded-md border border-slate-700/60 bg-slate-900/50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-200 transition hover:border-emerald-500/35 disabled:opacity-50"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (disabled) return;
-                  setOpen((p) => (p === 'inicio' ? null : 'inicio'));
-                }}
-              >
-                {formatDateShort(a.inicioPlaneado)}
-              </button>
-              <button
-                ref={revisionRef}
-                type="button"
-                disabled={disabled}
-                className={`rounded-md border border-slate-700/60 bg-slate-900/50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-200 transition hover:border-emerald-500/35 disabled:opacity-50`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (disabled) return;
-                  setOpen((p) => (p === 'revision' ? null : 'revision'));
-                }}
-              >
-                {formatDateShort(a.revisionDesde ?? a.revisionHasta)}
-              </button>
-              <button
-                ref={venceRef}
-                type="button"
-                disabled={disabled}
-                className={`rounded-md border border-slate-700/60 bg-slate-900/50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-200 transition hover:border-emerald-500/35 disabled:opacity-50`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (disabled) return;
-                  setOpen((p) => (p === 'vence' ? null : 'vence'));
-                }}
-              >
-                {formatDateShort(a.revisionHasta ?? a.revisionDesde)}
-              </button>
+            <div className="flex flex-wrap gap-x-3 gap-y-2">
+              <div className="flex min-w-0 flex-col items-center gap-0.5">
+                <span className="text-[8px] font-bold uppercase leading-none tracking-wide text-slate-400">
+                  Inicio
+                </span>
+                <button
+                  ref={inicioRef}
+                  type="button"
+                  disabled={disabled}
+                  className="rounded-md border border-slate-600/50 bg-slate-900/50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-200 shadow-sm transition hover:border-emerald-500/40 disabled:opacity-50"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (disabled) return;
+                    setOpen((p) => (p === 'inicio' ? null : 'inicio'));
+                  }}
+                >
+                  {formatDateShort(a.inicioPlaneado)}
+                </button>
+              </div>
+              <div className="flex min-w-0 flex-col items-center gap-0.5">
+                <span className="text-[8px] font-bold uppercase leading-none tracking-wide text-slate-400">
+                  Revisión
+                </span>
+                <button
+                  ref={revisionRef}
+                  type="button"
+                  disabled={disabled}
+                  className="rounded-md border border-slate-600/50 bg-slate-900/50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-200 shadow-sm transition hover:border-emerald-500/40 disabled:opacity-50"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (disabled) return;
+                    setOpen((p) => (p === 'revision' ? null : 'revision'));
+                  }}
+                >
+                  {formatDateShort(a.revisionDesde ?? a.revisionHasta)}
+                </button>
+              </div>
+              <div className="flex min-w-0 flex-col items-center gap-0.5">
+                <span className="text-[8px] font-bold uppercase leading-none tracking-wide text-slate-400">
+                  Vence
+                </span>
+                <button
+                  ref={venceRef}
+                  type="button"
+                  disabled={disabled}
+                  className="rounded-md border border-slate-600/50 bg-slate-900/50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-200 shadow-sm transition hover:border-emerald-500/40 disabled:opacity-50"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (disabled) return;
+                    setOpen((p) => (p === 'vence' ? null : 'vence'));
+                  }}
+                >
+                  {formatDateShort(a.revisionHasta ?? a.revisionDesde)}
+                </button>
+              </div>
             </div>
             {sla.text !== '—' ? (
               <div

@@ -3,29 +3,22 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import type { Actividad, PublicUser } from '../../../lib/api';
 import { canEditActividadOperativa } from '../../../lib/actividadPermissions';
 import type { UserRole } from '../../../lib/roles';
-import { isAtrasadaAct } from '../activitiesDashboardSelectors';
 import {
   MilestoneDeepDiveDrawer,
   type MilestoneStepKey,
 } from './MilestoneDeepDiveDrawer';
+import {
+  computeSubtaskBundleRollup,
+  computeTaskBundleSchedule,
+  todayBetweenRangePct,
+} from './taskBundleSchedule';
+import { SubtasksGanttModal } from './SubtasksGanttModal';
 
 function formatDateShort(iso: string | null | undefined): string {
   if (!iso) return '—';
   const d = new Date(`${iso}T12:00:00`);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
-}
-
-function daysLate(a: Actividad): number | null {
-  const due = a.revisionHasta ?? a.revisionDesde;
-  if (!due) return null;
-  const d = new Date(`${due}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return null;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  d.setHours(0, 0, 0, 0);
-  const days = Math.round((today.getTime() - d.getTime()) / 86400000);
-  return days > 0 ? days : null;
 }
 
 function canOpenMilestoneCalendar(rol: UserRole | undefined): boolean {
@@ -59,25 +52,101 @@ function saveMap(
   localStorage.setItem(k, JSON.stringify(map));
 }
 
-type StepMark = 'check' | 'pending' | 'danger' | 'blocked';
+type StepMark = 'check' | 'pending' | 'danger' | 'blocked' | 'warn' | 'fail';
+
+const ESTADO_CERRADO = new Set<string>(['COMPLETADA', 'DADA_BAJA']);
+const ESTADO_LISTO_REV = new Set<string>(['LISTO_REVISAR_A', 'LISTO_REVISAR_B']);
+
+const WARN_DUE_DAYS = 14;
+
+function isActividadListoFase(e: string | undefined) {
+  if (!e) {
+    return false;
+  }
+  return ESTADO_CERRADO.has(e) || ESTADO_LISTO_REV.has(e);
+}
+
+/** ✓: todo el lote en revisión, cerrado, o baja. */
+function bundleTodoListoParaRevisar(tasks: Actividad[]) {
+  if (tasks.length === 0) {
+    return true;
+  }
+  return tasks.every((t) => isActividadListoFase(t.estado));
+}
+
+function parseYmdToNoonMs(iso: string | null | undefined): number | null {
+  if (!iso) {
+    return null;
+  }
+  const t = new Date(`${iso}T12:00:00`).getTime();
+  return Number.isNaN(t) ? null : t;
+}
+
+/**
+ * Aviso de vence respecto a la **misma** fecha YYYY-MM-DD que mostramos bajo el hito
+ * (lote: `schedule.venceIso` = vencimiento más tardío; tarea: hasta/desde de la actividad).
+ * Así no hay “!” por una revisión intermedia otra tarea si el nodo enseña 31 may.
+ */
+function venceStepMark(
+  tasks: Actividad[],
+  venceDisplayIso: string | null,
+): { mark: StepMark; subline?: string } {
+  if (tasks.length === 0) {
+    return { mark: 'pending' };
+  }
+  const allDone = tasks.every((t) => ESTADO_CERRADO.has(t.estado ?? ''));
+  if (allDone) {
+    return { mark: 'check' };
+  }
+  if (!venceDisplayIso) {
+    return { mark: 'pending', subline: 'Sin vencimiento planeado' };
+  }
+  const endMs = parseYmdToNoonMs(venceDisplayIso);
+  if (endMs == null) {
+    return { mark: 'pending' };
+  }
+  const t0 = new Date();
+  t0.setHours(0, 0, 0, 0);
+  const tDue = new Date(endMs);
+  tDue.setHours(0, 0, 0, 0);
+  const diffDays = (tDue.getTime() - t0.getTime()) / 86400000;
+  if (diffDays < 0) {
+    return { mark: 'danger', subline: 'Vencimiento de este hito superado' };
+  }
+  if (diffDays <= WARN_DUE_DAYS) {
+    return {
+      mark: 'warn',
+      subline: `Faltan ${Math.ceil(Math.max(0, diffDays))} d para esta fecha tope · revisar entregas`,
+    };
+  }
+  return { mark: 'pending' };
+}
 
 function TimelineSegment({
   filled,
   pulse,
+  pulseWarn,
 }: {
   filled: boolean;
   pulse: boolean;
+  /** Indica aviso (p. ej. vence pronto) en el nodo a la derecha. */
+  pulseWarn?: boolean;
 }) {
+  const fillClass = pulseWarn
+    ? 'from-amber-500/90 to-amber-400/90'
+    : 'from-emerald-500/95 to-cyan-500/80';
   return (
-    <div className="relative h-1 min-w-[8px] flex-1 self-center rounded-full bg-slate-700/90">
+    <div className="relative h-[5px] min-w-[12px] flex-1 self-center overflow-hidden rounded-full bg-slate-800/80 ring-1 ring-slate-700/30">
       <motion.div
-        className="absolute inset-y-0 left-0 rounded-full bg-emerald-500/90"
+        className={`absolute inset-y-0 left-0 rounded-full bg-gradient-to-r ${fillClass} ${
+          pulseWarn ? 'shadow-[0_0_14px_rgba(250,204,21,0.25)]' : 'shadow-[0_0_12px_rgba(45,212,191,0.22)]'
+        }`}
         initial={false}
         animate={{
           width: filled ? '100%' : pulse ? '100%' : '0%',
         }}
         transition={{
-          duration: pulse ? 0.5 : 0.28,
+          duration: pulse ? 0.5 : 0.32,
           ease: [0.4, 0, 0.2, 1],
         }}
       />
@@ -87,6 +156,7 @@ function TimelineSegment({
 
 export function ExpandedActivityTimeline({
   a,
+  bundleTasks,
   rol,
   userId,
   patchActivityFields,
@@ -94,6 +164,8 @@ export function ExpandedActivityTimeline({
   responsableEquipoOptions,
 }: {
   a: Actividad;
+  /** Actividad raíz + subtareas del mismo lote. Si se omite, se usa solo `a`. */
+  bundleTasks?: Actividad[] | null;
   rol: UserRole | undefined;
   userId: string | undefined;
   patchActivityFields: {
@@ -106,12 +178,32 @@ export function ExpandedActivityTimeline({
   };
   responsableEquipoOptions: PublicUser[];
 }) {
+  const tasks = useMemo(
+    () => (bundleTasks && bundleTasks.length > 0 ? bundleTasks : [a]),
+    [bundleTasks, a],
+  );
+  const isAggregated = tasks.length > 1;
+  const schedule = useMemo(
+    () => computeTaskBundleSchedule(tasks),
+    [tasks],
+  );
+  const todayPct = useMemo(
+    () => todayBetweenRangePct(schedule.rangeStartMs, schedule.rangeEndMs),
+    [schedule.rangeStartMs, schedule.rangeEndMs],
+  );
+  const bundleRollup = useMemo(
+    () => computeSubtaskBundleRollup(tasks),
+    [tasks],
+  );
   const canEditDates = canEditActividadOperativa(rol, a, userId);
-  const canOpenCalendar = canOpenMilestoneCalendar(rol) && canEditDates;
+  const canOpenCalendar =
+    canOpenMilestoneCalendar(rol) && canEditDates && !isAggregated;
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerKey, setDrawerKey] = useState<MilestoneStepKey | null>(null);
   const [drawerLabel, setDrawerLabel] = useState('');
+
+  const [ganttOpen, setGanttOpen] = useState(false);
 
   const [blocked, setBlocked] = useState<Record<string, boolean>>(() => {
     const m = loadMap(a.id, 'blocked');
@@ -145,39 +237,89 @@ export function ExpandedActivityTimeline({
     [a.id],
   );
 
-  const late = daysLate(a);
-  const atrasada = isAtrasadaAct(a);
-  const done = a.estado === 'COMPLETADA' || a.estado === 'DADA_BAJA';
-
   const stepModels = useMemo(() => {
+    if (isAggregated) {
+      /**
+       * Mismas fechas que en la fila (Milestones) de esta `a`, no mín/máx del lote.
+       * Rango, «Hoy» y Gantt siguen con `schedule` sobre todo el lote.
+       */
+      const inicioIso = a.inicioPlaneado || null;
+      const revIso = (a.revisionDesde ?? a.revisionHasta) || null;
+      const venceIsoA = a.revisionHasta ?? a.revisionDesde ?? null;
+      const hasIn = Boolean(inicioIso);
+      const markInicio: StepMark = blocked.inicio
+        ? 'blocked'
+        : hasIn
+          ? 'check'
+          : 'pending';
+      const listoListo = bundleTodoListoParaRevisar(tasks);
+      const markRev: StepMark = blocked.rev
+        ? 'blocked'
+        : listoListo
+          ? 'check'
+          : 'fail';
+      const venceM = venceStepMark(tasks, venceIsoA);
+      const markVence: StepMark = blocked.vence ? 'blocked' : venceM.mark;
+      const revSub = (() => {
+        if (blocked.rev) {
+          return undefined;
+        }
+        if (listoListo) {
+          return 'Lote: todas en cola o cerradas';
+        }
+        return `Cola ${bundleRollup.enListoRevisar}/${
+          bundleRollup.total
+        } tareas en revisión · otras aún en curso`;
+      })();
+      const venceSub = blocked.vence
+        ? undefined
+        : (venceM.subline ?? 'Fecha tope = misma fila en el tablero');
+      return [
+        {
+          key: 'inicio' as const,
+          defaultLabel: 'Inicio',
+          subline: 'Inicio de esta tarea = misma fila en el tablero',
+          date: formatDateShort(inicioIso),
+          iso: inicioIso,
+          mark: markInicio,
+        },
+        {
+          key: 'rev' as const,
+          defaultLabel: 'Revisión',
+          subline: revSub,
+          date: formatDateShort(revIso),
+          iso: revIso,
+          mark: markRev,
+        },
+        {
+          key: 'vence' as const,
+          defaultLabel: 'Vence',
+          subline: venceSub,
+          date: formatDateShort(venceIsoA),
+          iso: venceIsoA,
+          mark: markVence,
+        },
+      ];
+    }
     const markInicio: StepMark = blocked.inicio
       ? 'blocked'
       : a.inicioPlaneado
         ? 'check'
         : 'pending';
-    const hasRev = Boolean(a.revisionDesde ?? a.revisionHasta);
+    const listoOk = isActividadListoFase(a.estado);
     const markRev: StepMark = blocked.rev
       ? 'blocked'
-      : hasRev
+      : listoOk
         ? 'check'
-        : 'pending';
-    const hasV = Boolean(a.revisionHasta ?? a.revisionDesde);
-    const markVence: StepMark = blocked.vence
-      ? 'blocked'
-      : hasV
-        ? 'check'
-        : 'pending';
-    const markRiesgo: StepMark =
-      atrasada && late
-        ? 'danger'
-        : done
-          ? 'check'
-          : 'pending';
-
+        : 'fail';
+    const venceDisplayIso = a.revisionHasta ?? a.revisionDesde ?? null;
+    const venceM = venceStepMark([a], venceDisplayIso);
+    const markVence: StepMark = blocked.vence ? 'blocked' : venceM.mark;
     return [
       {
         key: 'inicio' as const,
-        defaultLabel: 'Milestone',
+        defaultLabel: 'Inicio',
+        subline: 'Fecha de arranque',
         date: formatDateShort(a.inicioPlaneado),
         iso: a.inicioPlaneado || null,
         mark: markInicio,
@@ -185,6 +327,11 @@ export function ExpandedActivityTimeline({
       {
         key: 'rev' as const,
         defaultLabel: 'Revisión',
+        subline: blocked.rev
+          ? undefined
+          : listoOk
+            ? 'Listo, cerrada o en cola de revisión'
+            : 'Aún en curso o pendiente',
         date: formatDateShort(a.revisionDesde ?? a.revisionHasta),
         iso: (a.revisionDesde ?? a.revisionHasta) || null,
         mark: markRev,
@@ -192,27 +339,21 @@ export function ExpandedActivityTimeline({
       {
         key: 'vence' as const,
         defaultLabel: 'Vence',
+        subline: blocked.vence
+          ? undefined
+          : (venceM.subline ?? 'Fecha tope o revisión'),
         date: formatDateShort(a.revisionHasta ?? a.revisionDesde),
         iso: (a.revisionHasta ?? a.revisionDesde) || null,
         mark: markVence,
       },
-      {
-        key: 'riesgo' as const,
-        defaultLabel: atrasada && late ? 'Atraso' : 'Estado',
-        date:
-          atrasada && late
-            ? `${late}d`
-            : done
-              ? 'Listo'
-              : 'En curso',
-        iso: null as string | null,
-        mark: markRiesgo,
-      },
     ];
-  }, [a, atrasada, late, done, blocked]);
+  }, [isAggregated, bundleRollup, tasks, a, blocked]);
 
   const patchDate = useCallback(
     (key: MilestoneStepKey, iso: string | null) => {
+      if (isAggregated) {
+        return;
+      }
       const id = a.id;
       if (key === 'inicio') {
         patchActivityFields.mutate({
@@ -241,7 +382,7 @@ export function ExpandedActivityTimeline({
         });
       }
     },
-    [a.id, patchActivityFields],
+    [a.id, isAggregated, patchActivityFields],
   );
 
   /** Edición inline de caption y fecha */
@@ -301,10 +442,13 @@ export function ExpandedActivityTimeline({
     setDrawerOpen(true);
   };
 
-  const segmentFilled = (segIndex: number) => {
-    const right = stepModels[segIndex + 1];
-    if (!right) return false;
-    return right.mark === 'check' || right.mark === 'danger';
+  /** Tramo entre hito `idx` e `idx+1`: relleno si el hito izquierdo está cumplido. */
+  const segmentAfterMilestone = (milestoneIndex: number) => {
+    const sm = stepModels[milestoneIndex];
+    if (!sm) {
+      return false;
+    }
+    return sm.mark === 'check' || sm.mark === 'danger';
   };
 
   const assigneeSelectOptions = useMemo(() => {
@@ -322,6 +466,21 @@ export function ExpandedActivityTimeline({
   }, [a.responsable, responsableEquipoOptions]);
 
   const tooltipFor = (s: (typeof stepModels)[0]): string => {
+    if (isAggregated && s.key === 'rev') {
+      return `La fecha grande es la revisión de esta tarea (misma que en Milestones). ${bundleRollup.enListoRevisar}/${bundleRollup.total} tareas del lote ya en cola de revisión; el ✓/✕ depende de que el lote esté listo.`;
+    }
+    if (isAggregated && s.key === 'inicio') {
+      return 'Mismo inicio que en la fila de esta tarea. La línea «Hoy» y el Gantt usan el rango del lote completo (matriz + subtareas).';
+    }
+    if (isAggregated && s.key === 'vence') {
+      return 'Mismo vence que en la fila de esta tarea. El aviso ámbar aplica a esta fecha tope. Visión global: Ver Gantt.';
+    }
+    if (s.mark === 'fail') {
+      return 'Aún hay tareas fuera de Listo revisar o no cerradas; el tramo no se considera listo para revisión.';
+    }
+    if (s.mark === 'warn') {
+      return 'Esa fecha tope queda a ≤14 días y aún hay tareas sin cerrar (según el hito Vence).';
+    }
     const who = a.responsable
       ? `${a.responsable.nombre} ${a.responsable.apellido}`
       : 'Equipo';
@@ -337,7 +496,7 @@ export function ExpandedActivityTimeline({
     if (s.mark === 'blocked') {
       return 'Hito marcado como bloqueado (espera de cliente o insumos).';
     }
-    if (canOpenCalendar && s.key !== 'riesgo') {
+    if (canOpenCalendar) {
       return 'Clic para abrir calendario y actualizar fecha · Clic derecho para más acciones.';
     }
     return `Hito · ${s.defaultLabel}`;
@@ -345,24 +504,76 @@ export function ExpandedActivityTimeline({
 
   return (
     <div className="min-w-0 rounded-xl border border-slate-800/80 bg-slate-950/40 p-4 ring-1 ring-slate-800/50">
-      <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
-        Cronograma
-      </p>
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
+          Cronograma
+          {isAggregated ? (
+            <span className="ml-1.5 font-medium normal-case text-slate-500/90">
+              ·{' '}
+              {bundleRollup.subCount > 0
+                ? `${bundleRollup.subCount} subtarea${bundleRollup.subCount === 1 ? '' : 's'} + matriz`
+                : `${bundleRollup.total} tarea${bundleRollup.total === 1 ? '' : 's'}`}
+            </span>
+          ) : null}
+        </p>
+        {isAggregated ? (
+          <p className="mt-1.5 text-[9px] leading-relaxed text-slate-400">
+            Fechas = las de <span className="text-slate-300/90">esta fila</span> (como en Milestones);
+            aviso vence = esa misma fecha. ✓/✕ revisión = tablero del lote. Rango, «Hoy» y Gantt = todo
+            el lote.
+          </p>
+        ) : null}
+        </div>
+        <button
+          type="button"
+          className="shrink-0 self-start rounded-lg border border-slate-600/50 bg-slate-900/60 px-2.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:border-emerald-500/40 hover:bg-slate-800/60 hover:text-emerald-100/90"
+          onClick={() => setGanttOpen(true)}
+        >
+          Ver Gantt
+        </button>
+      </div>
 
-      <div className="relative flex w-full items-center px-0.5">
+      <div
+        className="relative min-h-[2rem] w-full cursor-pointer rounded-lg px-0.5 ring-1 ring-transparent transition hover:ring-slate-600/30"
+        onClick={() => setGanttOpen(true)}
+        title="Clic en la franja o en «Ver Gantt» para abrir el cronograma detallado"
+        role="presentation"
+      >
+        {todayPct != null && (
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 z-[4] h-full min-h-[3.5rem]"
+            aria-hidden
+          >
+            <div
+              className="absolute bottom-0 top-0 w-px -translate-x-1/2 bg-emerald-400/90 shadow-[0_0_8px_rgba(52,211,153,0.45)]"
+              style={{ left: `${todayPct * 100}%` }}
+            />
+            <span
+              className="absolute left-0 top-0 -translate-x-1/2 -translate-y-0.5 rounded border border-emerald-500/40 bg-emerald-950/90 px-1 py-0.5 text-[7px] font-bold uppercase leading-none tracking-wide text-emerald-200"
+              style={{ left: `${todayPct * 100}%` }}
+            >
+              Hoy
+            </span>
+          </div>
+        )}
+        <div className="relative flex w-full items-center px-0.5">
         {stepModels.map((s, i) => (
           <Fragment key={s.key}>
             {i > 0 ? (
               <TimelineSegment
-                filled={segmentFilled(i - 1)}
+                filled={segmentAfterMilestone(i - 1)}
                 pulse={false}
+                pulseWarn={s.mark === 'warn'}
               />
             ) : null}
             <div
               className="group relative flex min-w-0 flex-1 flex-col items-center px-0.5"
+              onClick={(e) => e.stopPropagation()}
               onMouseEnter={() => onStepMouseEnter(s.key)}
               onMouseLeave={onStepMouseLeave}
               onContextMenu={(e) => {
+                e.stopPropagation();
                 e.preventDefault();
                 setMenu({ x: e.clientX, y: e.clientY, key: s.key });
               }}
@@ -372,7 +583,10 @@ export function ExpandedActivityTimeline({
                 className="absolute -right-0 -top-1 z-20 rounded p-0.5 text-[10px] text-slate-500 opacity-0 transition hover:text-slate-200 group-hover:opacity-100"
                 title="Ampliar detalle del hito"
                 aria-label="Ampliar detalle"
-                onClick={() => openDrawer(s.key)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openDrawer(s.key);
+                }}
               >
                 ⤢
               </button>
@@ -395,23 +609,34 @@ export function ExpandedActivityTimeline({
               <motion.button
                 type="button"
                 title={tooltipFor(s)}
-                disabled={!canOpenCalendar || s.key === 'riesgo' || blocked[s.key]}
-                onClick={() => onCircleClick(s.key)}
+                disabled={!canOpenCalendar || blocked[s.key]}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onCircleClick(s.key);
+                }}
                 animate={{ scale: 1 }}
-                className={`relative z-10 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 text-[11px] font-bold transition-shadow ${
+                className={`relative z-10 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 text-[12px] font-bold shadow-sm transition-shadow ${
                   s.mark === 'danger'
-                    ? 'border-rose-500/70 bg-rose-950/50 text-rose-100'
+                    ? 'border-rose-500/75 bg-rose-950/55 text-rose-50 ring-1 ring-rose-500/30'
+                    : s.mark === 'warn'
+                      ? 'border-amber-500/65 bg-amber-950/45 text-amber-100 ring-1 ring-amber-500/35'
+                    : s.mark === 'fail'
+                      ? 'border-slate-500/85 bg-slate-800/70 text-slate-100 ring-1 ring-slate-600/35'
                     : s.mark === 'blocked'
                       ? 'border-amber-500/60 bg-amber-950/40 text-amber-100'
                       : s.mark === 'check'
-                        ? 'border-emerald-500/50 bg-emerald-950/40 text-emerald-200'
-                        : 'border-slate-600 bg-slate-900 text-slate-500 hover:border-slate-500'
-                } ${canOpenCalendar && s.key !== 'riesgo' ? 'cursor-pointer' : 'cursor-default'}`}
+                        ? 'border-emerald-500/55 bg-emerald-950/45 text-emerald-100 ring-1 ring-emerald-500/25'
+                        : 'border-slate-500/70 bg-slate-900/90 text-slate-400 hover:border-slate-500'
+                } ${canOpenCalendar ? 'cursor-pointer' : 'cursor-default'}`}
               >
                 {s.mark === 'blocked'
                   ? '⏸'
                   : s.mark === 'danger'
                     ? '!'
+                  : s.mark === 'warn'
+                    ? '!'
+                  : s.mark === 'fail'
+                    ? '✕'
                     : s.mark === 'check'
                       ? '✓'
                       : '·'}
@@ -419,9 +644,12 @@ export function ExpandedActivityTimeline({
 
               <button
                 type="button"
-                className="mt-3 w-full text-center text-[10px] font-medium text-slate-400 transition hover:text-cyan-200/90"
+                className="mt-3 w-full text-center text-[10px] font-semibold text-slate-200/95 transition hover:text-cyan-200/90"
                 title="Clic: historial y comentarios del hito"
-                onClick={() => openDrawer(s.key)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openDrawer(s.key);
+                }}
               >
                 {s.defaultLabel}
               </button>
@@ -432,6 +660,8 @@ export function ExpandedActivityTimeline({
                   defaultValue={captions[s.key] ?? ''}
                   placeholder="Etiqueta / nota breve"
                   autoFocus
+                  onClick={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
                   onBlur={(e) => {
                     const v = e.target.value.trim();
                     persistCaptions({ ...captions, [s.key]: v });
@@ -445,22 +675,28 @@ export function ExpandedActivityTimeline({
               ) : (
                 <button
                   type="button"
-                  className="mt-1 line-clamp-2 min-h-[1.1rem] w-full px-0.5 text-center text-[10px] text-slate-500 hover:text-slate-400"
-                  title="Doble clic para editar (se guarda en este navegador)"
-                  onDoubleClick={() => setEditCaption(s.key)}
+                  className="mt-1 min-h-[1.1rem] w-full max-w-full px-0.5 text-center text-[10px] text-slate-400 hover:text-slate-300"
+                  title="Doble clic para añadir nota (se guarda en este navegador)"
+                  onClick={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    setEditCaption(s.key);
+                  }}
                 >
-                  {captions[s.key]?.trim()
-                    ? captions[s.key]
-                    : '— · doble clic para nota'}
+                  {captions[s.key]?.trim() ? (
+                    <span className="line-clamp-2 break-words">{captions[s.key]}</span>
+                  ) : null}
                 </button>
               )}
 
-              {editDate === s.key && s.key !== 'riesgo' ? (
+              {editDate === s.key ? (
                 <input
                   type="date"
                   className="mt-1 w-full max-w-[9.5rem] rounded border border-slate-600 bg-slate-900 px-1 py-0.5 text-[10px] text-slate-200"
                   defaultValue={s.iso ?? ''}
                   autoFocus
+                  onClick={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
                   onBlur={(e) => {
                     const v = e.target.value;
                     if (v) patchDate(s.key, v);
@@ -475,11 +711,17 @@ export function ExpandedActivityTimeline({
                 <button
                   type="button"
                   className={`mt-0.5 truncate text-[11px] font-semibold ${
-                    s.mark === 'danger' ? 'text-rose-200' : 'text-slate-200'
+                    s.mark === 'danger'
+                      ? 'text-rose-200'
+                      : s.mark === 'warn'
+                        ? 'text-amber-200/95'
+                        : 'text-slate-200'
                   }`}
                   title={s.date}
-                  onDoubleClick={() => {
-                    if (canOpenCalendar && s.key !== 'riesgo' && !blocked[s.key]) {
+                  onClick={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    if (canOpenCalendar && !blocked[s.key]) {
                       setEditDate(s.key);
                     }
                   }}
@@ -487,9 +729,18 @@ export function ExpandedActivityTimeline({
                   {s.date}
                 </button>
               )}
+              {'subline' in s && (s as { subline?: string }).subline ? (
+                <p
+                  className="mt-1 max-w-[11.5rem] px-0.5 text-center text-[9px] leading-snug text-slate-300/95 sm:max-w-none"
+                  title={(s as { subline?: string }).subline}
+                >
+                  {(s as { subline?: string }).subline}
+                </p>
+              ) : null}
             </div>
           </Fragment>
         ))}
+        </div>
       </div>
 
       <AnimatePresence>
@@ -504,7 +755,12 @@ export function ExpandedActivityTimeline({
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
-            {menu.key !== 'riesgo' ? (
+            {isAggregated ? (
+              <p className="px-3 py-2 text-left text-[11px] text-slate-500">
+                Varias tareas: edita fechas en el tablero. Bloqueo y menú
+                detallado aplican a la tarea matriz.
+              </p>
+            ) : (
               <>
                 <button
                   type="button"
@@ -537,7 +793,7 @@ export function ExpandedActivityTimeline({
                   Eliminar hito (fecha)
                 </button>
               </>
-            ) : null}
+            )}
             <div className="border-t border-slate-800 px-3 py-2">
               <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                 Reasignar responsable
@@ -563,6 +819,15 @@ export function ExpandedActivityTimeline({
           </motion.div>
         ) : null}
       </AnimatePresence>
+
+      <SubtasksGanttModal
+        open={ganttOpen}
+        onClose={() => setGanttOpen(false)}
+        parentTitle={a.titulo?.trim() || 'Actividad'}
+        tasks={tasks}
+        rangeStartMs={schedule.rangeStartMs}
+        rangeEndMs={schedule.rangeEndMs}
+      />
 
       <MilestoneDeepDiveDrawer
         open={drawerOpen}

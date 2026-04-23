@@ -2,6 +2,22 @@
 
 Aplicación web de referencia: **NestJS** (API REST `/api/v1`) + **React** (Vite) con **Motion** y **TanStack Query**.
 
+## Tecnologías
+
+| Área | Tecnologías |
+|------|-------------|
+| **Backend** | [NestJS](https://nestjs.com/) 11, [TypeORM](https://typeorm.io/) 0.3, [PostgreSQL](https://www.postgresql.org/) (driver `pg`), [Passport](http://www.passportjs.org/) + JWT, [bcrypt](https://github.com/kelektiv/node.bcrypt.js), [class-validator](https://github.com/typestack/class-validator) / [class-transformer](https://github.com/typestack/class-transformer), [Socket.IO](https://socket.io/) (WebSockets) |
+| **API y seguridad** | REST bajo `/api/v1`, autenticación JWT, variables con `@nestjs/config` |
+| **Frontend** | [React](https://react.dev/) 19, [Vite](https://vitejs.dev/) 8, [TypeScript](https://www.typescriptlang.org/) 5.9, [Tailwind CSS](https://tailwindcss.com/) 4 (integración Vite) |
+| **UI y datos (SPA)** | [TanStack Query](https://tanstack.com/query) (React Query), [Motion](https://motion.dev/), [React Router](https://reactrouter.com/) 7, [Recharts](https://recharts.org/), [react-day-picker](https://react-day-picker.js.org/) 9, [date-fns](https://date-fns.org/) 4 |
+| **Tiempo real** | Cliente y servidor: [Socket.IO](https://socket.io/) 4.8 |
+| **Calidad (front)** | ESLint 9, TypeScript-ESLint, plugins React Hooks y React Refresh |
+| **Calidad (back)** | ESLint, Prettier, [Jest](https://jestjs.io/) y [Supertest](https://github.com/ladjs/supertest) |
+| **Contenedores** | [Docker](https://www.docker.com/) Compose: **PostgreSQL 16** (`docker-compose.yml`) |
+| **Runtime** | **Node.js** 20+ |
+
+Las versiones exactas de dependencias están en `backend/package.json` y `frontend/package.json`.
+
 ## Requisitos
 
 - Node.js 20+

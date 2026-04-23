@@ -41,8 +41,8 @@ function fmtWhen(iso: string) {
 function milestoneTitle(key: MilestoneStepKey, label: string): string {
   const m: Record<MilestoneStepKey, string> = {
     inicio: 'Milestone / inicio',
-    rev: 'Revisión',
-    vence: 'Vencimiento',
+    rev: 'Revisión (fecha planificada)',
+    vence: 'Vence (fecha tope)',
     riesgo: 'Estado y riesgo',
   };
   return m[key] ?? label;

@@ -1565,6 +1565,7 @@ function TaskRow({
             <div className="act-tree-expand-kanban__stack">
               <ActivityRowExpandedPanel
                 a={a}
+                bundleTasks={[a, ...realSubs]}
                 rol={rol}
                 userId={userId}
                 patchActivityFields={patchActivityFields}

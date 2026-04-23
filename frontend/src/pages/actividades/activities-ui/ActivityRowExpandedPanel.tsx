@@ -724,8 +724,11 @@ export function ActivityRowExpandedPanel({
   canEditDisponible,
   econSource = null,
   econHint,
+  bundleTasks,
 }: {
   a: Actividad;
+  /** Actividad raíz + subtareas: el cronograma agrega fechas (inicio, revisión, vence). */
+  bundleTasks?: Actividad[] | null;
   rol: UserRole | undefined;
   userId: string | undefined;
   patchActivityFields: {
@@ -758,6 +761,7 @@ export function ActivityRowExpandedPanel({
       <div className="grid gap-4 p-5 sm:grid-cols-3 sm:gap-5 sm:p-6">
         <ExpandedActivityTimeline
           a={a}
+          bundleTasks={bundleTasks}
           rol={rol}
           userId={userId}
           patchActivityFields={patchActivityFields}
