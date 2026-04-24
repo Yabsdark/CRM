@@ -121,6 +121,8 @@ export function ActividadesPage() {
   });
 
   const [modal, setModal] = useState(false);
+  /** Desde la tabla (fila de proyecto): formulario mínimo; empresa y proyecto fijos. */
+  const [compactProjectCreate, setCompactProjectCreate] = useState(false);
   const [companyId, setCompanyId] = useState('');
   const [titulo, setTitulo] = useState('');
   const [durEst, setDurEst] = useState(8);
@@ -670,6 +672,11 @@ export function ActividadesPage() {
     setLiveTick((x) => x + 1);
   }
 
+  const closeCreateActivityModal = useCallback(() => {
+    setModal(false);
+    setCompactProjectCreate(false);
+  }, []);
+
   const create = useMutation({
     mutationFn: () => {
       const body: Record<string, unknown> = {
@@ -707,7 +714,7 @@ export function ActividadesPage() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qkActivities });
       bumpLive();
-      setModal(false);
+      closeCreateActivityModal();
       setTitulo('');
       setIdSupervisorAsignador('');
       setIdProyectoCrear('');
@@ -945,6 +952,46 @@ export function ActividadesPage() {
       qc.invalidateQueries({ queryKey: qkEstadosCatalogo }),
   });
 
+  const openCreateActivityModal = (defaults?: {
+    idEmpresa?: string;
+    idProyecto?: string | null;
+    idActividadBaseProyecto?: string | null;
+    idResponsable?: string | null;
+  }) => {
+    setModal(true);
+    setTitulo('');
+    setIdSupervisorAsignador('');
+    setDeadline('');
+    if (typeof defaults?.idResponsable === 'string' && defaults.idResponsable) {
+      setIdResponsable(defaults.idResponsable);
+    } else {
+      setIdResponsable('');
+    }
+    const companyFromRow = defaults?.idEmpresa ?? '';
+    let cid = companyFromRow || empresaFilter;
+    const pid = defaults?.idProyecto ?? proyectoFilter;
+    if (!cid && pid) {
+      const proj = projectsSummary.find((p) => p.id === pid);
+      if (proj) cid = proj.idEmpresa;
+    }
+    setCompanyId(cid || '');
+    setIdProyectoCrear(
+      cid && pid && projectsSummary.some((p) => p.id === pid && p.idEmpresa === cid)
+        ? pid
+        : '',
+    );
+    const baseId = defaults?.idActividadBaseProyecto ?? null;
+    setIdActividadBaseProyectoCrear(baseId && pid ? baseId : '');
+    setCompactProjectCreate(
+      Boolean(
+        typeof defaults?.idEmpresa === 'string' &&
+          defaults.idEmpresa.length > 0 &&
+          typeof defaults.idProyecto === 'string' &&
+          defaults.idProyecto.length > 0,
+      ),
+    );
+  };
+
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!companyId) {
@@ -954,6 +1001,11 @@ export function ActividadesPage() {
       (rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN') &&
       !idResponsable
     ) {
+      if (compactProjectCreate) {
+        window.alert(
+          'Falta asignar responsable. Elige una actividad base que tenga responsable, o abre el formulario completo.',
+        );
+      }
       return;
     }
     create.mutate();
@@ -1013,26 +1065,7 @@ export function ActividadesPage() {
           whileTap={{ scale: 0.985 }}
           type="button"
           className="act-dash-primary-cta inline-flex h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold transition"
-          onClick={() => {
-            setModal(true);
-            setIdSupervisorAsignador('');
-            setDeadline('');
-            let cid = empresaFilter;
-            const pid = proyectoFilter;
-            if (!cid && pid) {
-              const proj = projectsSummary.find((p) => p.id === pid);
-              if (proj) cid = proj.idEmpresa;
-            }
-            setCompanyId(cid || '');
-            setIdProyectoCrear(
-              cid && pid && projectsSummary.some(
-                (p) => p.id === pid && p.idEmpresa === cid,
-              )
-                ? pid
-                : '',
-            );
-            setIdActividadBaseProyectoCrear('');
-          }}
+          onClick={() => openCreateActivityModal()}
         >
           + Registrar actividad
         </motion.button>
@@ -1271,10 +1304,12 @@ export function ActividadesPage() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            onClick={() => setModal(false)}
+            onClick={closeCreateActivityModal}
           >
             <motion.div
-              className="modal modal-actividad-nueva"
+              className={`modal modal-actividad-nueva${
+                compactProjectCreate ? ' max-w-md' : ''
+              }`}
               initial={{ opacity: 0, scale: 0.88 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }}
@@ -1287,7 +1322,205 @@ export function ActividadesPage() {
               onClick={(e) => e.stopPropagation()}
             >
               <h2 id="actividad-modal-title">Nueva actividad</h2>
+              {compactProjectCreate ? (
+                <p
+                  className="muted small"
+                  style={{ marginTop: '0.35rem', marginBottom: 0 }}
+                >
+                  {companies.find((c) => c.id === companyId)?.razonSocial ??
+                    '—'}
+                  {' · '}
+                  {projectsSummary.find((p) => p.id === idProyectoCrear)
+                    ?.nombreProyecto ?? '—'}
+                </p>
+              ) : null}
               <form onSubmit={onSubmit}>
+                {compactProjectCreate ? (
+                  <>
+                    <label className="act-modal-full">
+                      Título de la actividad
+                      <input
+                        value={titulo}
+                        onChange={(e) => setTitulo(e.target.value)}
+                        required
+                        placeholder="Ej. Análisis de pruebas de recorrido"
+                      />
+                    </label>
+                    {canUseBaseActivities && idProyectoCrear ? (
+                      <label className="act-modal-full">
+                        Actividad base aprobada
+                        <span className="muted small" style={{ display: 'block' }}>
+                          Opcional: al elegir, sugiere título y asigna responsable.
+                        </span>
+                        <select
+                          value={idActividadBaseProyectoCrear}
+                          onChange={(e) => {
+                            const selectedId = e.target.value;
+                            setIdActividadBaseProyectoCrear(selectedId);
+                            if (!selectedId) return;
+                            const selected = baseBoardForCreate?.items.find(
+                              (x) => x.id === selectedId,
+                            );
+                            if (!selected) return;
+                            if (!titulo.trim()) {
+                              setTitulo(`${selected.nombre} - Ejecución`);
+                            }
+                            if (
+                              (rol === 'SUPERVISOR' ||
+                                rol === 'DIRECCION' ||
+                                rol === 'SUPERADMIN') &&
+                              selected.idResponsable
+                            ) {
+                              setIdResponsable(selected.idResponsable);
+                            }
+                          }}
+                        >
+                          <option value="">
+                            Sin vinculación (o elige para sugerir datos)
+                          </option>
+                          {(baseBoardForCreate?.items ?? []).map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.nombre} · {item.subactivities.length}{' '}
+                              subactividades
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="btn-link"
+                          onClick={() =>
+                            navigate(
+                              `/proyectos/actividades-base?projectId=${encodeURIComponent(idProyectoCrear)}`,
+                            )
+                          }
+                        >
+                          Abrir tablero de actividades base
+                        </button>
+                      </label>
+                    ) : null}
+                    {rol === 'RESPONSABLE' && (
+                      <label className="act-modal-full">
+                        Supervisor que revisará (opcional)
+                        <select
+                          value={idSupervisorAsignador}
+                          onChange={(e) =>
+                            setIdSupervisorAsignador(e.target.value)
+                          }
+                        >
+                          <option value="">Sin asignar</option>
+                          {misSupervisores.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.nombre} {s.apellido}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <details
+                      className="act-modal-full"
+                      style={{ marginTop: '0.35rem' }}
+                    >
+                      <summary
+                        className="muted small"
+                        style={{ cursor: 'pointer', userSelect: 'none' }}
+                      >
+                        Fechas, duración y demás
+                      </summary>
+                      <div
+                        className="act-modal-grid"
+                        style={{ marginTop: '0.6rem' }}
+                      >
+                        <label>
+                          Inicio planeado
+                          <input
+                            type="date"
+                            value={inicio}
+                            onChange={(e) => setInicio(e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          Fecha límite (deadline)
+                          <input
+                            type="date"
+                            value={deadline}
+                            onChange={(e) => setDeadline(e.target.value)}
+                          />
+                        </label>
+                      </div>
+                      {(rol === 'DIRECCION' || rol === 'SUPERADMIN') ? (
+                        <div
+                          className="act-modal-grid"
+                          style={{ marginTop: '0.5rem' }}
+                        >
+                          <label>
+                            Duración estimada (h)
+                            <input
+                              type="number"
+                              min={0}
+                              step={0.25}
+                              value={durEst}
+                              onChange={(e) =>
+                                setDurEst(Number(e.target.value))
+                              }
+                            />
+                          </label>
+                          {!idProyectoCrear ? (
+                            <label>
+                              Importe propio de la actividad (opcional)
+                              <input
+                                type="number"
+                                min={0}
+                                step={0.01}
+                                value={costo}
+                                onChange={(e) =>
+                                  setCosto(
+                                    e.target.value === ''
+                                      ? ''
+                                      : Number(e.target.value),
+                                  )
+                                }
+                              />
+                            </label>
+                          ) : (
+                            <p
+                              className="muted small"
+                              style={{ alignSelf: 'end' }}
+                            >
+                              Proyecto vinculado: añade importe aquí solo si
+                              aplica partida explícita.
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <label
+                          className="act-modal-full"
+                          style={{ marginTop: '0.5rem' }}
+                        >
+                          Duración estimada (h)
+                          <input
+                            type="number"
+                            min={0}
+                            step={0.25}
+                            value={durEst}
+                            onChange={(e) =>
+                              setDurEst(Number(e.target.value))
+                            }
+                          />
+                        </label>
+                      )}
+                    </details>
+                    <p className="muted small" style={{ marginTop: '0.65rem' }}>
+                      <button
+                        type="button"
+                        className="btn-link"
+                        onClick={() => setCompactProjectCreate(false)}
+                      >
+                        Abrir formulario completo
+                      </button>
+                    </p>
+                  </>
+                ) : (
+                  <>
                 <div className="act-modal-grid">
                   <div className="act-modal-col">
                     <label>
@@ -1500,11 +1733,13 @@ export function ActividadesPage() {
                     />
                   </label>
                 )}
+                </>
+                )}
                 <div className="modal-actions">
                   <button
                     type="button"
                     className="btn-ghost"
-                    onClick={() => setModal(false)}
+                    onClick={closeCreateActivityModal}
                   >
                     Cancelar
                   </button>
@@ -1706,6 +1941,7 @@ export function ActividadesPage() {
               mutateAsync: createSubactivityFromBase.mutateAsync,
               isPending: createSubactivityFromBase.isPending,
             }}
+            onRequestCreateActivity={openCreateActivityModal}
           />
           {!liveLoading && liveRootItems.length === 0 && !liveError && (
             <p className="act-dash-empty act-dash-empty--subtle">

@@ -20,6 +20,7 @@ import { ActivityRowExpandedPanel } from './activities-ui/ActivityRowExpandedPan
 import { EmbeddedSubtasksKanban } from './activities-ui/EmbeddedSubtasksKanban';
 import type { ActivityCardProps } from './activities-ui/ActivityCard';
 import { SubactivityForm } from './activities-ui/SubactivityForm';
+import { EditableTitle } from './activities-ui/EditableTitle';
 import { isAtrasadaAct } from './activitiesDashboardSelectors';
 import {
   canEditActividadOperativa,
@@ -176,6 +177,22 @@ function mergeAreaOptionsForRow(current: string | null | undefined): ColorBadgeO
       dotColor: '#94a3b8',
     },
   ];
+}
+
+/** Quién puede crear una actividad raíz bajo un proyecto (misma regla que subactividad en tarea). */
+function canAddRootActivityInProject(
+  tasks: Actividad[],
+  rol: UserRole | undefined,
+  userId: string | undefined,
+): boolean {
+  return tasks.some(
+    (t) =>
+      !t.idActividadPadre &&
+      !!t.idProyecto &&
+      !!t.idActividadBaseProyecto &&
+      (canEditActividadPadreComoGestor(rol) ||
+        (rol === 'RESPONSABLE' && userIsActivityResponsable(t, userId))),
+  );
 }
 
 const TREE_GRID_CELL = 'act-tree-grid-cell min-w-0';
@@ -923,6 +940,14 @@ export type ActividadesTableTreeProps = {
     }) => Promise<unknown>;
     isPending: boolean;
   };
+  /** Abre el modal de nueva actividad, con empresa/proyecto/actividad base acordes a la fila. */
+  onRequestCreateActivity?: (defaults: {
+    idEmpresa: string;
+    idProyecto?: string | null;
+    idActividadBaseProyecto?: string | null;
+    /** Responsable sugerido (misma tarea de referencia); el modal compacto no muestra el selector. */
+    idResponsable?: string | null;
+  }) => void;
 };
 
 type Props = ActividadesTableTreeProps;
@@ -1409,9 +1434,23 @@ function TaskRow({
                   ›
                 </motion.span>
               </button>
-              <strong className="act-tree-task-title act-tree-task-title--child">
-                {a.titulo}
-              </strong>
+              <EditableTitle
+                variant="inline"
+                instanceId={a.id}
+                value={a.titulo}
+                editable={showCombo}
+                disabled={patchActivityFields.isPending}
+                allowWrap
+                className="act-tree-task-title act-tree-task-title--child min-w-0 flex-1 basis-[min(100%,12rem)]"
+                onCommit={(next) => {
+                  if (next !== a.titulo) {
+                    patchActivityFields.mutate({
+                      id: a.id,
+                      body: { titulo: next },
+                    });
+                  }
+                }}
+              />
               {a.autoAsignada && (
                 <span className="pill tiny" style={{ marginLeft: 6 }}>
                   auto
@@ -1627,6 +1666,7 @@ export function ActividadesTableTree({
   allActivities,
   onOpenCollaboration,
   createSubactivityFromBase,
+  onRequestCreateActivity,
 }: Props) {
   return (
     <div className="table-wrap act-table-wide">
@@ -1717,6 +1757,11 @@ export function ActividadesTableTree({
                 ? cotizadoProyecto - imputadoProyecto
                 : null;
             const empresaLabel = g.tasks[0].empresa?.razonSocial ?? '—';
+            const anchorTask =
+              g.tasks.find((t) => t.idActividadBaseProyecto) ?? g.tasks[0];
+            const canAddRootActivity =
+              typeof onRequestCreateActivity === 'function' &&
+              canAddRootActivityInProject(g.tasks, rol, userId);
 
             return (
               <Fragment key={g.projectId}>
@@ -1757,10 +1802,29 @@ export function ActividadesTableTree({
                       projectNombre={g.proyecto.nombreProyecto}
                     />
                   </div>
-                  <div className={TREE_GRID_CELL}>
-                    <span className="act-parent-task-hint muted small">
-                      {g.tasks.length} tarea{g.tasks.length !== 1 ? 's' : ''}
-                    </span>
+                  <div className={`${TREE_GRID_CELL} min-w-0`}>
+                    <div className="flex min-w-0 flex-col items-start gap-1.5">
+                      <span className="act-parent-task-hint muted small">
+                        {g.tasks.length} tarea{g.tasks.length !== 1 ? 's' : ''}
+                      </span>
+                      {canAddRootActivity ? (
+                        <button
+                          type="button"
+                          className="inline-flex max-w-full shrink-0 rounded-md border border-emerald-700/45 bg-emerald-950/25 px-2 py-0.5 text-[10px] font-semibold leading-tight text-emerald-100 transition hover:border-emerald-500/50 hover:bg-emerald-900/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400/50"
+                          onClick={() =>
+                            onRequestCreateActivity?.({
+                              idEmpresa: anchorTask.idEmpresa,
+                              idProyecto: g.projectId,
+                              idActividadBaseProyecto:
+                                anchorTask.idActividadBaseProyecto ?? null,
+                              idResponsable: anchorTask.idResponsable,
+                            })
+                          }
+                        >
+                          Añadir actividad
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
                   <div className={`${TREE_GRID_CELL} act-tree-muted`}>—</div>
                   <div className={TREE_GRID_CELL}>
