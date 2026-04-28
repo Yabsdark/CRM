@@ -3,6 +3,7 @@ import { io, type Socket } from 'socket.io-client';
 import {
   apiFetch,
   getToken,
+  normalizeActivityLikeDates,
   type ActivitiesQueryResult,
   type ActivitiesSortField,
 } from '../lib/api';
@@ -30,8 +31,11 @@ function normalizeWsResponse(
   const o = raw as Record<string, unknown>;
   if (o.ok !== true) return null;
   if (!Array.isArray(o.items) || typeof o.total !== 'number') return null;
+  const normalizedItems = normalizeActivityLikeDates(
+    o.items,
+  ) as ActivitiesQueryResult['items'];
   return {
-    items: o.items as ActivitiesQueryResult['items'],
+    items: normalizedItems,
     total: o.total,
     stats: o.stats as ActivitiesQueryResult['stats'],
     syncedAt: typeof o.syncedAt === 'string' ? o.syncedAt : new Date().toISOString(),

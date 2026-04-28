@@ -12,6 +12,42 @@ export type ActividadPersona = {
 
 const API_BASE = '/api/v1';
 
+function normalizeYmd(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const s = value.trim();
+  if (!s) return value;
+  // Accept already-normalized YYYY-MM-DD.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  // If backend returns full ISO datetime, keep only date part.
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})T/);
+  if (m) return m[1];
+  return value;
+}
+
+export function normalizeActivityLikeDates(input: unknown): unknown {
+  if (Array.isArray(input)) {
+    return input.map(normalizeActivityLikeDates);
+  }
+  if (!input || typeof input !== 'object') return input;
+
+  const obj = input as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (
+      k === 'inicioPlaneado' ||
+      k === 'revisionDesde' ||
+      k === 'revisionHasta' ||
+      k === 'fechaInicio' ||
+      k === 'fechaFinPlan'
+    ) {
+      out[k] = normalizeYmd(v);
+    } else {
+      out[k] = normalizeActivityLikeDates(v);
+    }
+  }
+  return out;
+}
+
 export function getToken(): string | null {
   return localStorage.getItem('token');
 }
@@ -58,7 +94,10 @@ export async function apiFetch<T>(
           : res.statusText;
     throw new Error(msg || `Error ${res.status}`);
   }
-  return data as T;
+  // Some endpoints may return date-time strings for date-only fields; normalize
+  // to YYYY-MM-DD so date widgets and formatters do not render them as blank.
+  const normalized = normalizeActivityLikeDates(data);
+  return normalized as T;
 }
 
 export type AuthUser = {

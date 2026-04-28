@@ -189,7 +189,6 @@ function canAddRootActivityInProject(
     (t) =>
       !t.idActividadPadre &&
       !!t.idProyecto &&
-      !!t.idActividadBaseProyecto &&
       (canEditActividadPadreComoGestor(rol) ||
         (rol === 'RESPONSABLE' && userIsActivityResponsable(t, userId))),
   );
@@ -940,6 +939,19 @@ export type ActividadesTableTreeProps = {
     }) => Promise<unknown>;
     isPending: boolean;
   };
+  createSubactivityFallback: {
+    mutateAsync: (p: {
+      parentActivityId: string;
+      idEmpresa: string;
+      idProyecto: string;
+      titulo: string;
+      idResponsable: string;
+      inicioPlaneado?: string;
+      revisionDesde?: string | null;
+      revisionHasta?: string | null;
+    }) => Promise<unknown>;
+    isPending: boolean;
+  };
   /** Abre el modal de nueva actividad, con empresa/proyecto/actividad base acordes a la fila. */
   onRequestCreateActivity?: (defaults: {
     idEmpresa: string;
@@ -1179,6 +1191,7 @@ function TaskRow({
   allActivities,
   onOpenCollaboration,
   createSubactivityFromBase,
+  createSubactivityFallback,
   bundleContext = 'standalone',
   projectEconContext,
 }: {
@@ -1226,6 +1239,19 @@ function TaskRow({
       parentActivityId: string;
       titulo: string;
       idResponsable: string;
+    }) => Promise<unknown>;
+    isPending: boolean;
+  };
+  createSubactivityFallback: {
+    mutateAsync: (p: {
+      parentActivityId: string;
+      idEmpresa: string;
+      idProyecto: string;
+      titulo: string;
+      idResponsable: string;
+      inicioPlaneado?: string;
+      revisionDesde?: string | null;
+      revisionHasta?: string | null;
     }) => Promise<unknown>;
     isPending: boolean;
   };
@@ -1317,7 +1343,6 @@ function TaskRow({
   const canManageSubactivities =
     isParentMacroRow &&
     !!a.idProyecto &&
-    !!a.idActividadBaseProyecto &&
     (canEditActividadPadreComoGestor(rol) ||
       (rol === 'RESPONSABLE' && userIsActivityResponsable(a, userId)));
   const forceCreateSubResponsableId =
@@ -1351,6 +1376,7 @@ function TaskRow({
       onOpenCollaboration,
       allActivitiesForSubactivities: allActivities,
       createSubactivityFromBase,
+      createSubactivityFallback,
       layoutDensity: 'compact' as const,
       hideCardProjectContext: false,
     }),
@@ -1379,6 +1405,7 @@ function TaskRow({
       onOpenCollaboration,
       allActivities,
       createSubactivityFromBase,
+      createSubactivityFallback,
     ],
   );
 
@@ -1456,15 +1483,22 @@ function TaskRow({
                   auto
                 </span>
               )}
-              {canManageSubactivities ? (
-                <button
-                  type="button"
-                  className="shrink-0 rounded-md border border-cyan-700/45 bg-cyan-950/25 px-2 py-0.5 text-[10px] font-semibold text-cyan-100 transition hover:border-cyan-500/50 hover:bg-cyan-900/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400/50"
-                  onClick={() => setAddSubRowOpen((v) => !v)}
-                >
-                  {addSubRowOpen ? 'Cerrar' : 'Añadir subactividad'}
-                </button>
-              ) : null}
+              <button
+                type="button"
+                disabled={!canManageSubactivities}
+                title={
+                  canManageSubactivities
+                    ? 'Crear subactividad en esta tarea'
+                    : 'No tienes permisos para añadir subactividad en esta tarea'
+                }
+                className="shrink-0 rounded-md border border-cyan-700/45 bg-cyan-950/25 px-2 py-0.5 text-[10px] font-semibold text-cyan-100 transition hover:border-cyan-500/50 hover:bg-cyan-900/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400/50 disabled:cursor-not-allowed disabled:opacity-45"
+                onClick={() => {
+                  if (!canManageSubactivities) return;
+                  setAddSubRowOpen((v) => !v);
+                }}
+              >
+                {addSubRowOpen ? 'Cerrar' : 'Añadir subactividad'}
+              </button>
             </div>
           </div>
         </div>
@@ -1566,21 +1600,37 @@ function TaskRow({
           <SubactivityForm
             responsableOptions={responsableEquipoOptions}
             defaultResponsableId={a.idResponsable}
-            isSubmitting={createSubactivityFromBase.isPending}
+            isSubmitting={
+              createSubactivityFromBase.isPending ||
+              createSubactivityFallback.isPending
+            }
             forceResponsableId={forceCreateSubResponsableId}
             onSubmit={async ({ titulo, idResponsable }) => {
-              if (!a.idProyecto || !a.idActividadBaseProyecto) {
+              if (!a.idProyecto) {
                 throw new Error(
-                  'Esta actividad no esta vinculada a proyecto/actividad base.',
+                  'Esta actividad no esta vinculada a proyecto.',
                 );
               }
-              await createSubactivityFromBase.mutateAsync({
-                projectId: a.idProyecto,
-                baseActivityId: a.idActividadBaseProyecto,
-                parentActivityId: a.id,
-                titulo,
-                idResponsable,
-              });
+              if (!a.idActividadBaseProyecto) {
+                await createSubactivityFallback.mutateAsync({
+                  parentActivityId: a.id,
+                  idEmpresa: a.idEmpresa,
+                  idProyecto: a.idProyecto,
+                  titulo,
+                  idResponsable,
+                  inicioPlaneado: a.inicioPlaneado,
+                  revisionDesde: a.revisionDesde,
+                  revisionHasta: a.revisionHasta,
+                });
+              } else {
+                await createSubactivityFromBase.mutateAsync({
+                  projectId: a.idProyecto,
+                  baseActivityId: a.idActividadBaseProyecto,
+                  parentActivityId: a.id,
+                  titulo,
+                  idResponsable,
+                });
+              }
               setAddSubRowOpen(false);
               setSubsOpen(true);
             }}
@@ -1666,6 +1716,7 @@ export function ActividadesTableTree({
   allActivities,
   onOpenCollaboration,
   createSubactivityFromBase,
+  createSubactivityFallback,
   onRequestCreateActivity,
 }: Props) {
   return (
@@ -1737,6 +1788,7 @@ export function ActividadesTableTree({
                   allActivities={allActivities}
                   onOpenCollaboration={onOpenCollaboration}
                   createSubactivityFromBase={createSubactivityFromBase}
+                  createSubactivityFallback={createSubactivityFallback}
                 />
               );
             }
@@ -1759,7 +1811,7 @@ export function ActividadesTableTree({
             const empresaLabel = g.tasks[0].empresa?.razonSocial ?? '—';
             const anchorTask =
               g.tasks.find((t) => t.idActividadBaseProyecto) ?? g.tasks[0];
-            const canAddRootActivity =
+            const canAddRootActivityAction =
               typeof onRequestCreateActivity === 'function' &&
               canAddRootActivityInProject(g.tasks, rol, userId);
 
@@ -1807,23 +1859,28 @@ export function ActividadesTableTree({
                       <span className="act-parent-task-hint muted small">
                         {g.tasks.length} tarea{g.tasks.length !== 1 ? 's' : ''}
                       </span>
-                      {canAddRootActivity ? (
-                        <button
-                          type="button"
-                          className="inline-flex max-w-full shrink-0 rounded-md border border-emerald-700/45 bg-emerald-950/25 px-2 py-0.5 text-[10px] font-semibold leading-tight text-emerald-100 transition hover:border-emerald-500/50 hover:bg-emerald-900/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400/50"
-                          onClick={() =>
-                            onRequestCreateActivity?.({
-                              idEmpresa: anchorTask.idEmpresa,
-                              idProyecto: g.projectId,
-                              idActividadBaseProyecto:
-                                anchorTask.idActividadBaseProyecto ?? null,
-                              idResponsable: anchorTask.idResponsable,
-                            })
-                          }
-                        >
-                          Añadir actividad
-                        </button>
-                      ) : null}
+                      <button
+                        type="button"
+                        disabled={!canAddRootActivityAction}
+                        title={
+                          canAddRootActivityAction
+                            ? 'Crear nueva actividad en este proyecto'
+                            : 'No tienes permisos para añadir actividad en este proyecto'
+                        }
+                        className="inline-flex max-w-full shrink-0 rounded-md border border-emerald-700/45 bg-emerald-950/25 px-2 py-0.5 text-[10px] font-semibold leading-tight text-emerald-100 transition hover:border-emerald-500/50 hover:bg-emerald-900/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400/50 disabled:cursor-not-allowed disabled:opacity-45"
+                        onClick={() => {
+                          if (!canAddRootActivityAction) return;
+                          onRequestCreateActivity?.({
+                            idEmpresa: anchorTask.idEmpresa,
+                            idProyecto: g.projectId,
+                            idActividadBaseProyecto:
+                              anchorTask.idActividadBaseProyecto ?? null,
+                            idResponsable: anchorTask.idResponsable,
+                          });
+                        }}
+                      >
+                        Añadir actividad
+                      </button>
                     </div>
                   </div>
                   <div className={`${TREE_GRID_CELL} act-tree-muted`}>—</div>
@@ -1915,6 +1972,9 @@ export function ActividadesTableTree({
                         onOpenCollaboration={onOpenCollaboration}
                         createSubactivityFromBase={
                           createSubactivityFromBase
+                        }
+                        createSubactivityFallback={
+                          createSubactivityFallback
                         }
                       />
                     ))}

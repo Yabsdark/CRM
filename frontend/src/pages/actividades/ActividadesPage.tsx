@@ -889,6 +889,48 @@ export function ActividadesPage() {
     },
   });
 
+  const createSubactivityFallback = useMutation({
+    mutationFn: ({
+      parentActivityId,
+      idEmpresa,
+      idProyecto,
+      titulo,
+      idResponsable,
+      inicioPlaneado,
+      revisionDesde,
+      revisionHasta,
+    }: {
+      parentActivityId: string;
+      idEmpresa: string;
+      idProyecto: string;
+      titulo: string;
+      idResponsable: string;
+      inicioPlaneado?: string;
+      revisionDesde?: string | null;
+      revisionHasta?: string | null;
+    }) =>
+      apiFetch('/activities', {
+        method: 'POST',
+        body: JSON.stringify({
+          idEmpresa,
+          idProyecto,
+          idActividadPadre: parentActivityId,
+          titulo,
+          idResponsable,
+          duracionEstimadaHoras: 0,
+          horasCapacitadasEmpresa: 0,
+          horasCapacitadasActividad: 0,
+          inicioPlaneado: inicioPlaneado || new Date().toISOString().slice(0, 10),
+          revisionDesde: revisionDesde ?? null,
+          revisionHasta: revisionHasta ?? null,
+        }),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qkActivities });
+      bumpLive();
+    },
+  });
+
   const qkEstadosCatalogo = ['activities', 'estados-catalogo'] as const;
   const { data: estadoCatalogRaw = [] } = useQuery({
     queryKey: qkEstadosCatalogo,
@@ -1819,6 +1861,10 @@ export function ActividadesPage() {
               mutateAsync: createSubactivityFromBase.mutateAsync,
               isPending: createSubactivityFromBase.isPending,
             }}
+            createSubactivityFallback={{
+              mutateAsync: createSubactivityFallback.mutateAsync,
+              isPending: createSubactivityFallback.isPending,
+            }}
           />
           {liveTotal > PAGE_SIZE && (
             <nav className="act-pagination" aria-label="Paginación">
@@ -1940,6 +1986,10 @@ export function ActividadesPage() {
             createSubactivityFromBase={{
               mutateAsync: createSubactivityFromBase.mutateAsync,
               isPending: createSubactivityFromBase.isPending,
+            }}
+            createSubactivityFallback={{
+              mutateAsync: createSubactivityFallback.mutateAsync,
+              isPending: createSubactivityFallback.isPending,
             }}
             onRequestCreateActivity={openCreateActivityModal}
           />

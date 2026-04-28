@@ -355,6 +355,19 @@ export type ActividadesDashboardProps = {
     }) => Promise<unknown>;
     isPending: boolean;
   };
+  createSubactivityFallback: {
+    mutateAsync: (p: {
+      parentActivityId: string;
+      idEmpresa: string;
+      idProyecto: string;
+      titulo: string;
+      idResponsable: string;
+      inicioPlaneado?: string;
+      revisionDesde?: string | null;
+      revisionHasta?: string | null;
+    }) => Promise<unknown>;
+    isPending: boolean;
+  };
 };
 
 function FocusTeamWidget({ activities }: { activities: Actividad[] }) {
@@ -427,6 +440,7 @@ export function ActividadesDashboard({
   agruparPorProyecto = false,
   onOpenCollaboration,
   createSubactivityFromBase,
+  createSubactivityFallback,
 }: ActividadesDashboardProps) {
   const mainActivities = useMemo(
     () => activities.filter((a) => !a.idActividadPadre),
@@ -467,6 +481,7 @@ export function ActividadesDashboard({
     onOpenCollaboration,
     allActivitiesForSubactivities: aggregatedActivities,
     createSubactivityFromBase,
+    createSubactivityFallback,
   };
 
   return (

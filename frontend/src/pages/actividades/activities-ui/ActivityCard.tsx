@@ -153,6 +153,19 @@ export type ActivityCardProps = {
     }) => Promise<unknown>;
     isPending: boolean;
   };
+  createSubactivityFallback: {
+    mutateAsync: (p: {
+      parentActivityId: string;
+      idEmpresa: string;
+      idProyecto: string;
+      titulo: string;
+      idResponsable: string;
+      inicioPlaneado?: string;
+      revisionDesde?: string | null;
+      revisionHasta?: string | null;
+    }) => Promise<unknown>;
+    isPending: boolean;
+  };
 };
 
 export function ActivityCard({
@@ -184,6 +197,7 @@ export function ActivityCard({
   layoutDensity = 'default',
   hideCardProjectContext = false,
   createSubactivityFromBase,
+  createSubactivityFallback,
 }: ActivityCardProps) {
   const [addSubCompactOpen, setAddSubCompactOpen] = useState(false);
   const [subsSectionOpen, setSubsSectionOpen] = useState(false);
@@ -237,7 +251,6 @@ export function ActivityCard({
   const canManageSubactivities =
     isParentMacroRow &&
     !!a.idProyecto &&
-    !!a.idActividadBaseProyecto &&
     (canEditActividadPadreComoGestor(rol) ||
       (rol === 'RESPONSABLE' && userIsActivityResponsable(a, userId)));
   const forceCreateSubResponsableId =
@@ -640,21 +653,37 @@ export function ActivityCard({
             <SubactivityForm
               responsableOptions={responsableEquipoOptions}
               defaultResponsableId={a.idResponsable}
-              isSubmitting={createSubactivityFromBase.isPending}
+              isSubmitting={
+                createSubactivityFromBase.isPending ||
+                createSubactivityFallback.isPending
+              }
               forceResponsableId={forceCreateSubResponsableId}
               onSubmit={async ({ titulo, idResponsable }) => {
-                if (!a.idProyecto || !a.idActividadBaseProyecto) {
+                if (!a.idProyecto) {
                   throw new Error(
-                    'Esta actividad no esta vinculada a proyecto/actividad base.',
+                    'Esta actividad no esta vinculada a proyecto.',
                   );
                 }
-                await createSubactivityFromBase.mutateAsync({
-                  projectId: a.idProyecto,
-                  baseActivityId: a.idActividadBaseProyecto,
-                  parentActivityId: a.id,
-                  titulo,
-                  idResponsable,
-                });
+                if (!a.idActividadBaseProyecto) {
+                  await createSubactivityFallback.mutateAsync({
+                    parentActivityId: a.id,
+                    idEmpresa: a.idEmpresa,
+                    idProyecto: a.idProyecto,
+                    titulo,
+                    idResponsable,
+                    inicioPlaneado: a.inicioPlaneado,
+                    revisionDesde: a.revisionDesde,
+                    revisionHasta: a.revisionHasta,
+                  });
+                } else {
+                  await createSubactivityFromBase.mutateAsync({
+                    projectId: a.idProyecto,
+                    baseActivityId: a.idActividadBaseProyecto,
+                    parentActivityId: a.id,
+                    titulo,
+                    idResponsable,
+                  });
+                }
                 setAddSubCompactOpen(false);
               }}
             />
@@ -679,7 +708,10 @@ export function ActivityCard({
             misSupervisoresLocal={misSupervisoresEquipo}
             patchDatesPending={patchActivityFields.isPending}
             responsableOptions={responsableEquipoOptions}
-            isCreating={createSubactivityFromBase.isPending}
+            isCreating={
+              createSubactivityFromBase.isPending ||
+              createSubactivityFallback.isPending
+            }
             onOpenRegisterHours={
               canRegistrarseHoras
                 ? (activityId) => {
@@ -706,18 +738,27 @@ export function ActivityCard({
               })
             }
             onCreate={async ({ titulo, idResponsable }) => {
-              if (!a.idProyecto || !a.idActividadBaseProyecto) {
-                throw new Error(
-                  'Esta actividad no esta vinculada a proyecto/actividad base.',
-                );
+              if (!a.idProyecto) throw new Error('Esta actividad no esta vinculada a proyecto.');
+              if (!a.idActividadBaseProyecto) {
+                await createSubactivityFallback.mutateAsync({
+                  parentActivityId: a.id,
+                  idEmpresa: a.idEmpresa,
+                  idProyecto: a.idProyecto,
+                  titulo,
+                  idResponsable,
+                  inicioPlaneado: a.inicioPlaneado,
+                  revisionDesde: a.revisionDesde,
+                  revisionHasta: a.revisionHasta,
+                });
+              } else {
+                await createSubactivityFromBase.mutateAsync({
+                  projectId: a.idProyecto,
+                  baseActivityId: a.idActividadBaseProyecto,
+                  parentActivityId: a.id,
+                  titulo,
+                  idResponsable,
+                });
               }
-              await createSubactivityFromBase.mutateAsync({
-                projectId: a.idProyecto,
-                baseActivityId: a.idActividadBaseProyecto,
-                parentActivityId: a.id,
-                titulo,
-                idResponsable,
-              });
             }}
             forceCreateSubResponsableId={forceCreateSubResponsableId}
           />

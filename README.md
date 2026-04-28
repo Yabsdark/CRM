@@ -1,5 +1,7 @@
 # ERP + CRM — despacho contable
 
+**Excel / SGI:** mapeo de columnas a campos del CRM: [`docs/SGI_EXCEL_MAPEO_COLUMNAS.md`](docs/SGI_EXCEL_MAPEO_COLUMNAS.md).
+
 Aplicación web de referencia: **NestJS** (API REST `/api/v1`) + **React** (Vite) con **Motion** y **TanStack Query**.
 
 ## Tecnologías
@@ -32,8 +34,6 @@ En la raíz del proyecto:
 ```bash
 docker compose up -d
 ```
-
-
 
 Crea PostgreSQL expuesto en el puerto **`5433`** en tu máquina (mapeado al `5432` interno del contenedor), base `erp_crm`, usuario/contraseña `postgres`/`postgres`.
 
@@ -93,6 +93,7 @@ Documentación de arquitectura: `ARCHITECTURE.md`. Especificación funcional amp
 
 ## Documentación funcional y UX/UI
 
+- Mapeo columnas Excel SGI → CRM: `docs/SGI_EXCEL_MAPEO_COLUMNAS.md`
 - Backlog funcional priorizado (MVP/Fase 2): `docs/BACKLOG_FUNCIONAL_MVP_FASE2.md`
 - Especificación de pantallas lista para Figma: `docs/ESPECIFICACION_PANTALLAS_FIGMA.md`
 - Checklist de faltantes funcionales para desarrollo: `docs/FALTANTES_FUNCIONALES_PARA_DESARROLLO.md`
