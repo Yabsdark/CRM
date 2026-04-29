@@ -862,6 +862,29 @@ export function ActividadesPage() {
     },
   });
 
+  const patchProjectBudget = useMutation({
+    mutationFn: ({
+      id,
+      presupuestoVenta,
+    }: {
+      id: string;
+      presupuestoVenta: number;
+    }) =>
+      apiFetch(`/projects/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ presupuestoVenta }),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['projects-summary', uid] });
+      void qc.invalidateQueries({ queryKey: ['projects'] });
+      void qc.invalidateQueries({ queryKey: qkActivities });
+      bumpLive();
+    },
+    onError: (err: Error) => {
+      window.alert(err.message || 'No se pudo actualizar el presupuesto del proyecto');
+    },
+  });
+
   const createSubactivityFromBase = useMutation({
     mutationFn: ({
       projectId,
@@ -1971,6 +1994,10 @@ export function ActividadesPage() {
             patchActivityFields={{
               mutate: patchActivityFields.mutate,
               isPending: patchActivityFields.isPending,
+            }}
+            patchProjectBudget={{
+              mutate: patchProjectBudget.mutate,
+              isPending: patchProjectBudget.isPending,
             }}
             responsableEquipoOptions={responsableSelectOptions}
             misSupervisoresEquipo={misSupervisores}

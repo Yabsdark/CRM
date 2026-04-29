@@ -126,19 +126,19 @@ export function ActCronogramaColumn({
             <FlagMilestoneIcon />
           </span>
           <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+            <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500">
               Milestones
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-2">
               <div className="flex min-w-0 flex-col items-center gap-0.5">
-                <span className="text-[8px] font-bold uppercase leading-none tracking-wide text-slate-400">
+                <span className="text-[8px] font-bold uppercase leading-none tracking-[0.12em] text-slate-500">
                   Inicio
                 </span>
                 <button
                   ref={inicioRef}
                   type="button"
                   disabled={disabled}
-                  className="rounded-md border border-slate-600/50 bg-slate-900/50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-200 shadow-sm transition hover:border-emerald-500/40 disabled:opacity-50"
+                  className="rounded-md border border-slate-600/50 bg-slate-900/60 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-100 shadow-sm transition hover:border-emerald-500/40 disabled:opacity-50"
                   onClick={(e) => {
                     e.stopPropagation();
                     if (disabled) return;
@@ -149,14 +149,14 @@ export function ActCronogramaColumn({
                 </button>
               </div>
               <div className="flex min-w-0 flex-col items-center gap-0.5">
-                <span className="text-[8px] font-bold uppercase leading-none tracking-wide text-slate-400">
+                <span className="text-[8px] font-bold uppercase leading-none tracking-[0.12em] text-slate-500">
                   Revisión
                 </span>
                 <button
                   ref={revisionRef}
                   type="button"
                   disabled={disabled}
-                  className="rounded-md border border-slate-600/50 bg-slate-900/50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-200 shadow-sm transition hover:border-emerald-500/40 disabled:opacity-50"
+                  className="rounded-md border border-slate-600/50 bg-slate-900/60 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-100 shadow-sm transition hover:border-emerald-500/40 disabled:opacity-50"
                   onClick={(e) => {
                     e.stopPropagation();
                     if (disabled) return;
@@ -167,14 +167,14 @@ export function ActCronogramaColumn({
                 </button>
               </div>
               <div className="flex min-w-0 flex-col items-center gap-0.5">
-                <span className="text-[8px] font-bold uppercase leading-none tracking-wide text-slate-400">
+                <span className="text-[8px] font-bold uppercase leading-none tracking-[0.12em] text-slate-500">
                   Vence
                 </span>
                 <button
                   ref={venceRef}
                   type="button"
                   disabled={disabled}
-                  className="rounded-md border border-slate-600/50 bg-slate-900/50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-200 shadow-sm transition hover:border-emerald-500/40 disabled:opacity-50"
+                  className="rounded-md border border-slate-600/50 bg-slate-900/60 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-100 shadow-sm transition hover:border-emerald-500/40 disabled:opacity-50"
                   onClick={(e) => {
                     e.stopPropagation();
                     if (disabled) return;

@@ -87,6 +87,11 @@ p {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  overflow-y: auto;
 }
 
 .brand {
@@ -1294,6 +1299,19 @@ p {
 .act-sla-pill--crit {
   background: #fef2f2;
   color: #b91c1c;
+}
+
+/* Vista tabla oscura: atrasos críticos — badge rojo sólido de alto contraste */
+.act-table-view-shell .act-sla-pill--crit {
+  background: #dc2626;
+  color: #fef2f2;
+  border: 1px solid rgba(254, 202, 202, 0.55);
+  padding: 0.2rem 0.52rem;
+  border-radius: 999px;
+  font-weight: 700;
+  box-shadow:
+    0 0 0 1px rgba(127, 29, 29, 0.35),
+    0 1px 8px rgba(220, 38, 38, 0.35);
 }
 
 .act-equipo-col {
@@ -3509,6 +3527,7 @@ select {
 }
 
 .app-layout--dashboard-dark .sidebar-footer {
+  margin-top: 1rem;
   border-top-color: rgba(148, 163, 184, 0.12);
 }
 
@@ -4094,14 +4113,16 @@ select {
 .act-table-view-shell .act-tree-parent-row > .act-tree-grid-cell {
   color: #e2e8f0;
   border-bottom-color: rgba(148, 163, 184, 0.15);
-  background: rgba(30, 41, 59, 0.55) !important;
+  background: rgba(30, 41, 59, 0.52) !important;
+  min-height: 6.25rem;
 }
 
 .act-table-view-shell .act-tree-child-row td,
 .act-table-view-shell .act-tree-child-row > .act-tree-grid-cell {
   color: #cbd5e1;
   border-bottom-color: rgba(148, 163, 184, 0.12);
-  background: rgba(15, 23, 42, 0.4);
+  background: rgba(16, 24, 40, 0.56);
+  min-height: 6.5rem;
 }
 
 .act-table-view-shell .act-tree-grid-cell {
@@ -4114,13 +4135,13 @@ select {
 
 /* Actividades bajo cabecera de proyecto (lista expandida, con o sin Kanban) */
 .act-table-view-shell .act-tree-bundle-under-project {
-  padding-left: 1.75rem;
-  margin-left: 0.125rem;
+  padding-left: 1.35rem;
+  margin-left: 0.2rem;
   border-radius: 0 12px 12px 0;
-  border-left: 3px solid rgba(45, 212, 191, 0.32);
-  background: rgba(7, 12, 24, 0.55);
+  border-left: 2px solid rgba(45, 212, 191, 0.28);
+  background: rgba(11, 18, 33, 0.58);
   box-shadow:
-    inset 3px 0 0 0 rgba(52, 211, 153, 0.38),
+    inset 2px 0 0 0 rgba(52, 211, 153, 0.26),
     inset 0 1px 0 rgba(148, 163, 184, 0.05);
 }
 
@@ -4129,34 +4150,29 @@ select {
 }
 
 .act-table-view-shell .act-tree-row-bundle--open {
-  background: rgba(6, 11, 22, 0.42);
-  box-shadow: inset 3px 0 0 0 rgba(52, 211, 153, 0.55);
+  background: rgba(15, 23, 42, 0.52);
+  box-shadow: inset 2px 0 0 0 rgba(56, 189, 248, 0.4);
 }
 
 /* Fila actividad + Kanban: refuerzo cuando el panel está abierto */
 .act-table-view-shell .act-tree-row-bundle--open.act-tree-nested-bundle {
-  padding-left: 2.5rem;
-  margin-left: 0.125rem;
+  padding-left: 1.9rem;
+  margin-left: 0.2rem;
   border-radius: 0 14px 14px 0;
-  border-left: 3px solid rgba(45, 212, 191, 0.42);
-  background: linear-gradient(
-    90deg,
-    rgba(6, 78, 59, 0.16) 0%,
-    rgba(6, 11, 22, 0.52) 38%,
-    rgba(6, 11, 22, 0.62) 100%
-  );
+  border-left: 3px solid rgba(56, 189, 248, 0.42);
+  background: rgba(30, 41, 59, 0.42);
   box-shadow:
-    inset 3px 0 0 0 rgba(52, 211, 153, 0.5),
+    inset 3px 0 0 0 rgba(56, 189, 248, 0.36),
     inset 0 1px 0 rgba(148, 163, 184, 0.06);
 }
 
 .act-table-view-shell .act-tree-row-bundle--open > .act-tree-grid-row > .act-tree-grid-cell {
   border-bottom-color: transparent;
-  background: rgba(10, 18, 32, 0.58);
+  background: rgba(24, 34, 53, 0.62);
 }
 
 .act-table-view-shell .act-tree-nested-bundle > .act-tree-grid-row > .act-tree-grid-cell {
-  background: rgba(12, 22, 40, 0.78);
+  background: rgba(30, 41, 59, 0.5);
 }
 
 .act-table-view-shell .act-tree-sub-row td,
@@ -4168,12 +4184,12 @@ select {
   border-top: 1px solid rgba(148, 163, 184, 0.12);
   background: linear-gradient(
     180deg,
-    rgba(15, 23, 42, 0.52) 0%,
+    rgba(15, 23, 42, 0.66) 0%,
     rgba(2, 6, 14, 0.9) 100%
   );
   box-shadow:
     inset 0 1px 0 rgba(148, 163, 184, 0.06),
-    inset 3px 0 0 0 rgba(52, 211, 153, 0.48);
+    inset 3px 0 0 0 rgba(56, 189, 248, 0.4);
 }
 
 .act-table-view-shell .act-tree-nested-bundle .act-tree-expand-kanban {
@@ -4226,15 +4242,15 @@ select {
 /* Tabla consolidada: identificación · tiempo/subtareas · métricas únicas */
 .act-table-view-shell .act-tree-grid,
 .act-table-view-shell .act-tree-grid-row {
-  column-gap: 0.65rem;
+  column-gap: 0.75rem;
   grid-template-columns:
     2.25rem
-    minmax(12rem, 1.05fr)
-    minmax(9rem, 1.15fr)
+    minmax(12.5rem, 1.05fr)
+    minmax(10.5rem, 1.15fr)
     minmax(11.5rem, 0.72fr)
     minmax(11rem, 1fr)
-    minmax(10.5rem, 0.82fr)
-    minmax(14rem, 1.2fr)
+    minmax(12.5rem, 0.9fr)
+    minmax(17rem, 1.25fr)
     2.75rem;
 }
 
@@ -4253,7 +4269,7 @@ select {
 }
 
 .act-table-view-shell .act-col-time-subs {
-  min-width: 0;
+  min-width: 12rem;
   overflow: hidden;
 }
 
@@ -4327,9 +4343,9 @@ select {
 .act-metrics-col__head {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 0.5rem;
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.4rem;
 }
 
 .act-metrics-col__label {
@@ -4342,13 +4358,51 @@ select {
 }
 
 .act-metrics-col__value {
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   font-weight: 600;
   color: #e2e8f0;
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
   text-align: right;
   min-width: 0;
+  display: inline-flex;
+  justify-content: flex-end;
+}
+
+/* Disponible: fila en columna para evitar solapamiento disponible / cupo */
+.act-metrics-col__disponible-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.act-metrics-col__disponible-label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.act-metrics-col__disponible-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  column-gap: 0.35rem;
+  row-gap: 0.2rem;
+  width: 100%;
+  min-width: 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.act-metrics-col__slash {
+  flex-shrink: 0;
+  color: #64748b;
+  font-weight: 600;
 }
 
 .act-metrics-col__track--thin {
@@ -4382,7 +4436,7 @@ select {
 }
 
 .act-table-view-shell .act-tree-grid-cell {
-  padding: 1rem 0.85rem;
+  padding: 1.15rem 0.9rem;
 }
 
 .act-tree-expand-kanban__stack {
@@ -4408,17 +4462,16 @@ select {
   /* Sobreescribe min-w-0 del grid: piso explícito para que la pista no colapse */
   min-width: 11.5rem;
   max-width: 100%;
-  overflow: hidden;
-  overflow: clip;
+  overflow: visible;
   display: flex;
   align-items: center;
   justify-content: flex-start;
   box-sizing: border-box;
   padding-inline: 0.65rem;
   position: relative;
-  z-index: 0;
-  isolation: isolate;
-  contain: layout;
+  z-index: 12;
+  isolation: auto;
+  contain: none;
 }
 
 .act-table-view-shell .act-area-cell-surface {
@@ -4426,7 +4479,7 @@ select {
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
+  overflow: visible;
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -4618,6 +4671,8 @@ select {
 
 .act-table-view-shell .act-parent-task-hint {
   color: #94a3b8;
+  font-size: 0.57rem;
+  letter-spacing: 0.1em;
 }
 
 .act-table-view-shell .act-person-name {
@@ -5838,6 +5893,21 @@ select {
 .subactivity-dark-input:-webkit-autofill:active {
   -webkit-text-fill-color: rgb(241 245 249);
   -webkit-box-shadow: 0 0 0 1000px rgb(15 23 42 / 0.95) inset;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+/* Económico card: keep editable Disponible input in dark mode */
+.act-disponible-dark-input {
+  color-scheme: dark;
+  caret-color: rgb(226 232 240);
+}
+
+.act-disponible-dark-input:-webkit-autofill,
+.act-disponible-dark-input:-webkit-autofill:hover,
+.act-disponible-dark-input:-webkit-autofill:focus,
+.act-disponible-dark-input:-webkit-autofill:active {
+  -webkit-text-fill-color: rgb(226 232 240);
+  -webkit-box-shadow: 0 0 0 1000px rgb(15 23 42 / 0.98) inset;
   transition: background-color 9999s ease-in-out 0s;
 }
 

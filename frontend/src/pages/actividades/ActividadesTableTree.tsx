@@ -215,6 +215,34 @@ function parseHNum(n: string | number | undefined): number {
   return Number.isFinite(x) ? x : 0;
 }
 
+/** Soporta importes con símbolos/espacios/separadores (ej. "$ 1,250,000.50"). */
+function parseMoneyNum(n: string | number | null | undefined): number | null {
+  if (n === undefined || n === null || n === '') return null;
+  if (typeof n === 'number') return Number.isFinite(n) ? n : null;
+  const raw = String(n).trim();
+  if (!raw) return null;
+
+  const cleaned = raw.replace(/[^\d.,-]/g, '');
+  if (!cleaned) return null;
+
+  const lastComma = cleaned.lastIndexOf(',');
+  const lastDot = cleaned.lastIndexOf('.');
+  const decimalSep =
+    lastComma > lastDot ? ',' : lastDot > lastComma ? '.' : null;
+
+  let normalized = cleaned;
+  if (decimalSep === ',') {
+    normalized = cleaned.replace(/\./g, '').replace(',', '.');
+  } else if (decimalSep === '.') {
+    normalized = cleaned.replace(/,/g, '');
+  } else {
+    normalized = cleaned.replace(/[.,]/g, '');
+  }
+
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
@@ -386,6 +414,187 @@ function TablePlanHoursEditor({
         className="group inline-flex max-w-full shrink-0 items-center gap-1 rounded-md border border-transparent px-1 py-0.5 tabular-nums text-slate-200 transition hover:border-teal-500/40 hover:bg-teal-950/35 hover:text-teal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-400/60 disabled:opacity-45"
       >
         <span>{fmtH(budgetHours)}h</span>
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          className="size-3 shrink-0 text-slate-500 opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100"
+          aria-hidden
+        >
+          <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM12.172 7H11V6.172L9.828 5l-2.5 2.5a1 1 0 001.414 1.414L9.828 9H11v1.828L12.172 12h1.414L16 10.586 12.172 7z" />
+        </svg>
+      </button>
+      {portal}
+    </>
+  );
+}
+
+/** Editor inline para presupuesto/límite monetario (actividad o proyecto). */
+function TableBudgetEditor({
+  amount,
+  currency,
+  canEdit,
+  isPatching,
+  onSave,
+}: {
+  amount: number;
+  currency: string;
+  canEdit: boolean;
+  isPatching: boolean;
+  onSave: (n: number) => void;
+}) {
+  const hintId = useId();
+  const anchorRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open || !anchorRef.current) {
+      setPos(null);
+      return;
+    }
+    const r = anchorRef.current.getBoundingClientRect();
+    const popW = 300;
+    const left = Math.min(
+      Math.max(8, r.right - popW),
+      window.innerWidth - popW - 8,
+    );
+    const top = r.bottom + 8;
+    setPos({ top: Math.max(8, top), left });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const id = window.requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (anchorRef.current?.contains(t)) return;
+      if (popRef.current?.contains(t)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc, true);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc, true);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const commit = () => {
+    const raw = draft.trim().replace(',', '.');
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0) {
+      setDraft(String(round2(amount)));
+      setOpen(false);
+      return;
+    }
+    if (round2(n) !== round2(amount)) onSave(n);
+    setOpen(false);
+  };
+
+  if (!canEdit) {
+    return <span className="tabular-nums">{formatCurrencyCompact(amount, currency)}</span>;
+  }
+
+  const portal =
+    open && pos
+      ? createPortal(
+          <motion.div
+            style={{ position: 'fixed', top: pos.top, left: pos.left, zIndex: 10060 }}
+            initial={{ opacity: 0, scale: 0.97, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.18, ease: [0.4, 0, 0.2, 1] }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              ref={popRef}
+              className="w-[300px] rounded-xl border border-slate-600/60 bg-slate-950/96 p-4 shadow-2xl shadow-black/50 ring-1 ring-teal-500/25 backdrop-blur-md"
+              role="dialog"
+              aria-label="Límite de presupuesto"
+            >
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-teal-200/95">
+                Límite de presupuesto
+              </p>
+              <p id={hintId} className="mt-1.5 text-[11px] leading-snug text-slate-400">
+                Escribe el monto máximo para esta fila ({currency}).
+              </p>
+              <input
+                ref={inputRef}
+                type="number"
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                autoComplete="off"
+                spellCheck={false}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commit();
+                  }
+                  if (e.key === 'Escape') setOpen(false);
+                }}
+                aria-describedby={hintId}
+                className="mt-3 w-full rounded-lg border border-slate-600/70 bg-slate-900/90 px-3 py-2 text-[13px] tabular-nums text-slate-100 outline-none ring-teal-500/0 transition focus:border-teal-500/60 focus:ring-2 focus:ring-teal-500/25"
+              />
+              <div className="mt-3 flex justify-end gap-2">
+                <button
+                  type="button"
+                  className="rounded-lg border border-slate-600/60 bg-transparent px-3 py-1.5 text-[12px] font-medium text-slate-300 transition hover:bg-slate-800/80"
+                  onClick={() => setOpen(false)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isPatching}
+                  className="rounded-lg border border-teal-500/40 bg-teal-600/25 px-3 py-1.5 text-[12px] font-semibold text-teal-50 shadow-sm transition hover:bg-teal-500/35 disabled:opacity-50"
+                  onClick={commit}
+                >
+                  Guardar
+                </button>
+              </div>
+            </div>
+          </motion.div>,
+          document.body,
+        )
+      : null;
+
+  return (
+    <>
+      <button
+        ref={anchorRef}
+        type="button"
+        disabled={isPatching}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (isPatching) return;
+          if (open) {
+            setOpen(false);
+            return;
+          }
+          setDraft(String(round2(amount)));
+          setOpen(true);
+        }}
+        title="Editar límite de presupuesto"
+        className="group inline-flex max-w-full shrink-0 items-center gap-1 rounded-md border border-transparent px-1 py-0.5 tabular-nums text-slate-100 transition hover:border-cyan-500/40 hover:bg-cyan-950/35 hover:text-cyan-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cyan-400/60 disabled:opacity-45"
+      >
+        <span>{formatCurrencyCompact(amount, currency)}</span>
         <svg
           xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 20 20"
@@ -626,6 +835,36 @@ function projectBudgetHours(
   return aggregateProjectTasks(tasks).plan;
 }
 
+/**
+ * Presupuesto de proyecto en tabla:
+ * 1) `presupuestoVenta` del proyecto;
+ * 2) si falta, suma costos explícitos de actividades;
+ * 3) si aún falta, suma "disponible manual" capturado en actividades.
+ */
+function projectBudgetFallbackFromTasks(tasks: Actividad[]): {
+  amount: number;
+  source: 'activity_cost' | 'activity_manual_disponible';
+} | null {
+  let sumCostoExplicito = 0;
+  let sumDisponibleManual = 0;
+  for (const t of tasks) {
+    const explicit = parseMoneyNum(t.costoEstimado);
+    if (explicit != null && explicit > 0) sumCostoExplicito += explicit;
+    const manual = parsePresupuestoDisponibleManual(t.presupuestoDisponibleManual);
+    if (manual != null && manual > 0) sumDisponibleManual += manual;
+  }
+  if (sumCostoExplicito > 0) {
+    return { amount: sumCostoExplicito, source: 'activity_cost' };
+  }
+  if (sumDisponibleManual > 0) {
+    return {
+      amount: sumDisponibleManual,
+      source: 'activity_manual_disponible',
+    };
+  }
+  return null;
+}
+
 function formatDateShort(iso: string | null | undefined): string {
   if (!iso) return '—';
   const d = new Date(`${iso}T12:00:00`);
@@ -736,11 +975,11 @@ function ParentTimeSubtasksColumn({
             <path d="M6 14h12" />
           </svg>
         </span>
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500">
             Milestones
           </div>
-          <div className="text-[11px] font-semibold tabular-nums text-slate-300">
+          <div className="text-[12px] font-semibold tabular-nums text-slate-200">
             {range}
           </div>
         </div>
@@ -752,8 +991,8 @@ function ParentTimeSubtasksColumn({
         >
           <SubtasksListIcon />
         </span>
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500">
             Subtareas
           </div>
           <div className="text-sm font-semibold tabular-nums text-slate-200">
@@ -770,8 +1009,8 @@ function formatCurrencyCompact(value: number, currency: string): string {
     return new Intl.NumberFormat('es-MX', {
       style: 'currency',
       currency,
-      notation: 'compact',
-      maximumFractionDigits: 1,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(value);
   } catch {
     return formatCurrencyAmount(value, currency);
@@ -791,6 +1030,10 @@ function HoursEconMetrics({
   canEditPlanHours = false,
   onPatchPlanHours,
   planHoursPatching = false,
+  canEditBudget = false,
+  onPatchBudget,
+  budgetPatching = false,
+  financialScopeLabel,
 }: {
   reg: number;
   budgetHours: number;
@@ -803,9 +1046,14 @@ function HoursEconMetrics({
   canEditPlanHours?: boolean;
   onPatchPlanHours?: (hours: number) => void;
   planHoursPatching?: boolean;
+  canEditBudget?: boolean;
+  onPatchBudget?: (amount: number) => void;
+  budgetPatching?: boolean;
+  financialScopeLabel?: string;
 }) {
   let fillPct = 0;
   let fillColor = '#34d399';
+  const overBudgetHours = budgetHours > 0 && reg > budgetHours;
   if (budgetHours > 0) {
     fillPct = Math.min(100, (reg / budgetHours) * 100);
     fillColor = reg <= budgetHours ? '#34d399' : '#fb7185';
@@ -816,23 +1064,27 @@ function HoursEconMetrics({
   const pct =
     budgetHours > 0 ? Math.min(999, Math.round((reg / budgetHours) * 100)) : null;
 
-  const showEconBlock =
-    econEnabled &&
-    cotizado !== null &&
-    Number.isFinite(cotizado) &&
-    cotizado > 0;
+  const cotizadoSafe =
+    cotizado !== null && Number.isFinite(cotizado) && cotizado > 0 ? cotizado : 0;
+  const showEconBlock = econEnabled;
   const econFillPct =
-    showEconBlock && imputado !== null
-      ? Math.min(100, (imputado / cotizado) * 100)
+    showEconBlock && imputado !== null && cotizadoSafe > 0
+      ? Math.min(100, (imputado / cotizadoSafe) * 100)
       : 0;
   const econOver =
     showEconBlock &&
     imputado !== null &&
-    imputado > cotizado;
+    cotizadoSafe > 0 &&
+    imputado > cotizadoSafe;
 
   const planEditable = Boolean(canEditPlanHours && onPatchPlanHours);
+  const budgetEditable = Boolean(canEditBudget && onPatchBudget);
   const hoursRight = (
-    <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline justify-end gap-x-0.5 text-right">
+    <span
+      className={`inline-flex min-w-0 max-w-full flex-wrap items-baseline justify-end gap-x-0.5 text-right ${
+        overBudgetHours ? 'text-rose-300' : 'text-slate-100'
+      }`}
+    >
       {pct != null ? (
         <span className="shrink-0 tabular-nums">{pct}% · </span>
       ) : null}
@@ -869,12 +1121,43 @@ function HoursEconMetrics({
           title={econHint ?? undefined}
         >
           <div className="act-metrics-col__head">
-            <span className="act-metrics-col__label">Disponible</span>
-            <span className="act-metrics-col__value">
-              {disponible !== null && Number.isFinite(disponible)
-                ? `${formatCurrencyCompact(disponible, moneda)} / ${formatCurrencyCompact(cotizado, moneda)}`
-                : `— / ${formatCurrencyCompact(cotizado, moneda)}`}
+            <span className="act-metrics-col__label">Imputado</span>
+            <span
+              className={`act-metrics-col__value ${
+                econOver ? 'text-rose-300' : 'text-slate-200'
+              }`}
+            >
+              {imputado !== null && Number.isFinite(imputado)
+                ? formatCurrencyCompact(imputado, moneda)
+                : formatCurrencyCompact(0, moneda)}
             </span>
+          </div>
+          <div className="act-metrics-col__disponible-stack">
+            <div className="act-metrics-col__disponible-label-row">
+              <span className="act-metrics-col__label">Disponible</span>
+              {financialScopeLabel ? (
+                <span className="rounded border border-slate-600/60 bg-slate-900/70 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-300">
+                  {financialScopeLabel}
+                </span>
+              ) : null}
+            </div>
+            <div className="act-metrics-col__disponible-values" aria-live="polite">
+              <span className="shrink-0 tabular-nums text-slate-100">
+                {disponible !== null && Number.isFinite(disponible)
+                  ? formatCurrencyCompact(disponible, moneda)
+                  : formatCurrencyCompact(0, moneda)}
+              </span>
+              <span className="act-metrics-col__slash" aria-hidden>
+                /
+              </span>
+              <TableBudgetEditor
+                amount={cotizadoSafe}
+                currency={moneda}
+                canEdit={budgetEditable}
+                isPatching={budgetPatching}
+                onSave={onPatchBudget ?? (() => {})}
+              />
+            </div>
           </div>
           <div className="act-metrics-col__track act-metrics-col__track--thin act-metrics-col__track--econ">
             <div
@@ -916,6 +1199,10 @@ export type ActividadesTableTreeProps = {
   };
   patchActivityFields: {
     mutate: (p: { id: string; body: Record<string, unknown> }) => void;
+    isPending: boolean;
+  };
+  patchProjectBudget?: {
+    mutate: (p: { id: string; presupuestoVenta: number }) => void;
     isPending: boolean;
   };
   responsableEquipoOptions: PublicUser[];
@@ -1285,8 +1572,7 @@ function TaskRow({
       return projectEconContext.cotizadoProyecto;
     }
     if (!a.proyecto) return null;
-    const p = parseFloat(String(a.proyecto.presupuestoVenta ?? ''));
-    return Number.isFinite(p) && p > 0 ? p : null;
+    return parseMoneyNum(a.proyecto.presupuestoVenta);
   }, [projectEconContext?.cotizadoProyecto, rol, a.proyecto]);
 
   const resolvedCot = useMemo(
@@ -1325,6 +1611,10 @@ function TaskRow({
   }, [imputadoActTitle, econSourceRow]);
 
   const showCombo = canEditActividadOperativa(rol, a, userId);
+  const canEditDisponibleRow =
+    canSeeCosts(rol) &&
+    (canEditActividadPadreComoGestor(rol) ||
+      userIsActivityResponsable(a, userId));
 
   const rowAreaOptions = mergeAreaOptionsForRow(a.area);
   const areaValue = (a.area ?? '').trim();
@@ -1491,13 +1781,13 @@ function TaskRow({
                     ? 'Crear subactividad en esta tarea'
                     : 'No tienes permisos para añadir subactividad en esta tarea'
                 }
-                className="shrink-0 rounded-md border border-cyan-700/45 bg-cyan-950/25 px-2 py-0.5 text-[10px] font-semibold text-cyan-100 transition hover:border-cyan-500/50 hover:bg-cyan-900/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400/50 disabled:cursor-not-allowed disabled:opacity-45"
+                className="shrink-0 whitespace-nowrap rounded-md border border-slate-600/55 bg-transparent px-2 py-0.5 text-[10px] font-medium text-slate-300 transition hover:border-cyan-500/45 hover:bg-cyan-950/20 hover:text-cyan-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400/50 disabled:cursor-not-allowed disabled:opacity-45"
                 onClick={() => {
                   if (!canManageSubactivities) return;
                   setAddSubRowOpen((v) => !v);
                 }}
               >
-                {addSubRowOpen ? 'Cerrar' : 'Añadir subactividad'}
+                {addSubRowOpen ? 'Cerrar' : '+ Subactividad'}
               </button>
             </div>
           </div>
@@ -1509,6 +1799,11 @@ function TaskRow({
               value={areaValue}
               options={rowAreaOptions}
               wrapClassName="act-area-badge-wrap"
+              style={{
+                backgroundColor: 'rgba(15, 23, 42, 0.96)',
+                border: '1px solid rgba(71, 85, 105, 0.92)',
+                boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.035)',
+              }}
               onChange={(v) =>
                 patchActivityFields.mutate({
                   id: a.id,
@@ -1574,6 +1869,18 @@ function TaskRow({
             })
           }
           planHoursPatching={patchActivityFields.isPending}
+          canEditBudget={canEditDisponibleRow}
+          onPatchBudget={(amount) =>
+            patchActivityFields.mutate({
+              id: a.id,
+              body: {
+                costoEstimado: amount,
+                presupuestoDisponibleManual: null,
+              },
+            })
+          }
+          budgetPatching={patchActivityFields.isPending}
+          financialScopeLabel={econSourceRow === 'actividad' ? 'Actividad' : 'Proyecto'}
         />
       </div>
         <div
@@ -1667,9 +1974,7 @@ function TaskRow({
                 disponible={disponibleAct}
                 disponibleComputed={disponibleComputed}
                 disponibleManualActive={manualDisponible !== null}
-                canEditDisponible={Boolean(
-                  showCombo && canSeeCosts(rol),
-                )}
+                canEditDisponible={canEditDisponibleRow}
                 econSource={econSourceRow}
                 econHint={econHintExtended}
               />
@@ -1704,6 +2009,7 @@ export function ActividadesTableTree({
   patchEstado,
   patchEquipo,
   patchActivityFields,
+  patchProjectBudget,
   responsableEquipoOptions,
   misSupervisoresEquipo,
   startT,
@@ -1796,14 +2102,28 @@ export function ActividadesTableTree({
             const budgetH = projectBudgetHours(g.proyecto, g.tasks);
             const expanded = treeExpanded[g.projectId] ?? false;
             const leader = agg.leader;
-            const presupuestoProyecto = canSeeCosts(rol)
-              ? parseFloat(String(g.proyecto.presupuestoVenta ?? ''))
-              : NaN;
-            const cotizadoProyecto = Number.isFinite(presupuestoProyecto)
-              ? presupuestoProyecto
+            const projectBudgetExplicit = canSeeCosts(rol)
+              ? parseMoneyNum(g.proyecto.presupuestoVenta)
               : null;
+            const projectBudgetFallback = canSeeCosts(rol)
+              ? projectBudgetFallbackFromTasks(g.tasks)
+              : null;
+            const cotizadoProyecto =
+              projectBudgetExplicit ?? projectBudgetFallback?.amount ?? null;
             const { imputado: imputadoProyecto, imputadoTitle: imputadoProyectoTitle } =
-              imputadoCostoForProject(g.tasks, agg.reg, cotizadoProyecto, budgetH);
+              projectBudgetFallback?.source === 'activity_manual_disponible' &&
+              projectBudgetExplicit == null
+                ? {
+                    imputado: 0,
+                    imputadoTitle:
+                      'Proyecto sin presupuesto explícito: se muestra el disponible manual agregado de actividades.',
+                  }
+                : imputadoCostoForProject(
+                    g.tasks,
+                    agg.reg,
+                    cotizadoProyecto,
+                    budgetH,
+                  );
             const disponibleProyecto =
               cotizadoProyecto !== null && imputadoProyecto !== null
                 ? cotizadoProyecto - imputadoProyecto
@@ -1867,7 +2187,7 @@ export function ActividadesTableTree({
                             ? 'Crear nueva actividad en este proyecto'
                             : 'No tienes permisos para añadir actividad en este proyecto'
                         }
-                        className="inline-flex max-w-full shrink-0 rounded-md border border-emerald-700/45 bg-emerald-950/25 px-2 py-0.5 text-[10px] font-semibold leading-tight text-emerald-100 transition hover:border-emerald-500/50 hover:bg-emerald-900/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400/50 disabled:cursor-not-allowed disabled:opacity-45"
+                        className="inline-flex max-w-full shrink-0 whitespace-nowrap rounded-md border border-slate-600/55 bg-transparent px-2 py-0.5 text-[10px] font-medium leading-tight text-slate-300 transition hover:border-emerald-500/45 hover:bg-emerald-950/20 hover:text-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400/50 disabled:cursor-not-allowed disabled:opacity-45"
                         onClick={() => {
                           if (!canAddRootActivityAction) return;
                           onRequestCreateActivity?.({
@@ -1879,7 +2199,7 @@ export function ActividadesTableTree({
                           });
                         }}
                       >
-                        Añadir actividad
+                        + Actividad
                       </button>
                     </div>
                   </div>
@@ -1920,6 +2240,15 @@ export function ActividadesTableTree({
                         imputado={imputadoProyecto}
                         disponible={disponibleProyecto}
                         econHint={imputadoProyectoTitle}
+                        canEditBudget={canEditActividadPadreComoGestor(rol)}
+                        onPatchBudget={(amount) =>
+                          patchProjectBudget?.mutate({
+                            id: g.projectId,
+                            presupuestoVenta: amount,
+                          })
+                        }
+                        budgetPatching={patchProjectBudget?.isPending ?? false}
+                        financialScopeLabel="Proyecto"
                       />
                     ) : (
                       <HoursEconMetrics

@@ -52,7 +52,7 @@ function DisponibleEditor({
         : disponibleComputed != null && Number.isFinite(disponibleComputed)
           ? disponibleComputed
           : 0;
-    setDraft(String(v));
+    setDraft(String(Math.round(v * 100) / 100));
   }, [
     actividad.id,
     actividad.presupuestoDisponibleManual,
@@ -77,7 +77,7 @@ function DisponibleEditor({
         disponibleDisplay != null && Number.isFinite(disponibleDisplay)
           ? disponibleDisplay
           : disponibleComputed ?? 0;
-      setDraft(String(v));
+      setDraft(String(Math.round(v * 100) / 100));
       return;
     }
     if (
@@ -118,17 +118,17 @@ function DisponibleEditor({
 
   return (
     <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-2 text-[11px]">
-        <span className="text-slate-400">Disponible</span>
+      <div className="flex items-center justify-between gap-3 text-[11px]">
+        <span className="shrink-0 text-slate-400">Disponible</span>
         {canEdit ? (
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+          <div className="flex min-w-0 items-center justify-end gap-3">
             <input
               type="number"
               min={0}
               step="0.01"
               inputMode="decimal"
               disabled={patchActivityFields.isPending}
-              className="w-[7.5rem] rounded-md border border-slate-600/70 bg-slate-950/80 px-2 py-1 text-right text-xs font-semibold tabular-nums text-slate-100 outline-none ring-teal-500/0 focus:border-teal-500/45 focus:ring-2 focus:ring-teal-500/20"
+              className="act-disponible-dark-input w-[7.25rem] appearance-none rounded-md border border-slate-700 bg-[#0f172a] px-2.5 py-1 text-right text-xs font-semibold tabular-nums text-slate-200 outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onBlur={commit}
@@ -137,12 +137,12 @@ function DisponibleEditor({
               }}
               aria-label="Disponible editable"
             />
-            <span className="text-[10px] font-medium text-slate-500">{moneda}</span>
+            <span className="text-[10px] font-medium text-slate-400">{moneda}</span>
             {disponibleManualActive ? (
               <button
                 type="button"
                 disabled={patchActivityFields.isPending}
-                className="shrink-0 rounded border border-slate-600/60 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-400 transition hover:border-teal-500/40 hover:text-teal-200"
+                className="shrink-0 rounded border border-slate-600 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-300 transition hover:bg-slate-800"
                 onClick={() =>
                   patchActivityFields.mutate({
                     id: actividad.id,
@@ -182,20 +182,28 @@ function DisponibleEditor({
 
 function parseActivityDateMs(iso: string | null | undefined): number | null {
   if (iso == null || String(iso).trim() === '') return null;
-  const t = new Date(`${iso}T12:00:00`).getTime();
-  return Number.isFinite(t) ? t : null;
+  const raw = String(iso).trim();
+  const hasTimeInfo = raw.includes('T');
+  const normalized = hasTimeInfo ? raw : `${raw}T12:00:00`;
+  const t = new Date(normalized).getTime();
+  if (Number.isFinite(t)) return t;
+
+  // Fallback defensivo para formatos inesperados tipo "YYYY-MM-DD HH:mm:ss".
+  const withT = raw.replace(' ', 'T');
+  const t2 = new Date(withT).getTime();
+  return Number.isFinite(t2) ? t2 : null;
 }
 
 /** Estado vacío alineado con la tarjeta Económico cuando no hay datos para la gráfica. */
 function AvanceChartEmptyState() {
   return (
     <div
-      className="flex min-h-[148px] flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-slate-600/50 bg-slate-900/50 px-4 py-6 text-center"
+      className="flex min-h-[148px] flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-slate-700/50 bg-[#111a2a] px-5 py-6 text-center"
       role="status"
       aria-live="polite"
     >
       <svg
-        className="size-10 shrink-0 text-slate-500"
+        className="size-10 shrink-0 text-slate-600"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -207,7 +215,7 @@ function AvanceChartEmptyState() {
         <path d="M4 19V9M9 15l2.5-3 2.5 2 3-4 2 2.5" />
         <path d="M3 21 21 3" />
       </svg>
-      <p className="max-w-[280px] text-[11px] leading-relaxed text-slate-500">
+      <p className="max-w-sm text-center text-sm leading-relaxed text-slate-400">
         Gráfica no disponible. Faltan datos para calcular el avance ideal. Por
         favor, asigna &apos;horas plan&apos; y asegúrate de que las subtareas
         tengan fechas de inicio y fin establecidas.
@@ -233,7 +241,7 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
   const endIso = a.revisionHasta ?? a.revisionDesde;
   const endMs = parseActivityDateMs(endIso);
   const hasValidScheduleRange =
-    startMs !== null && endMs !== null && endMs > startMs;
+    startMs !== null && endMs !== null && endMs >= startMs;
 
   const canRenderChart = planH > 0 && hasValidScheduleRange;
 
@@ -241,7 +249,8 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
 
   let schedulePct: number | null = null;
   if (canRenderChart && startMs !== null && endMs !== null) {
-    schedulePct = clamp(((now - startMs) / (endMs - startMs)) * 100, 0, 100);
+    const rangeMs = Math.max(endMs - startMs, 24 * 60 * 60 * 1000);
+    schedulePct = clamp(((now - startMs) / rangeMs) * 100, 0, 100);
   }
 
   let ritmoHint: { text: string; tone: 'ok' | 'warn' | 'bad' | 'muted' } = {
@@ -299,14 +308,14 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
       : `M ${padL} ${padT + plotH} L ${padL + plotW * 0.92} ${yHours} L ${padL + plotW * 0.92} ${padT + plotH} Z`;
 
   return (
-    <div className="flex min-h-[220px] min-w-0 flex-col rounded-xl border border-teal-500/25 bg-gradient-to-b from-slate-800/90 to-slate-900/95 p-4 shadow-inner shadow-black/20 ring-1 ring-slate-600/40">
+    <div className="flex h-full min-h-[220px] min-w-0 flex-col rounded-xl border border-slate-700/50 bg-[#151e2e] p-4 shadow-inner shadow-black/20">
       <div className="mb-2 flex items-start justify-between gap-2">
-        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-teal-100/90">
+        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-300">
           Avance
         </p>
         <span className="text-right text-[11px] font-semibold tabular-nums text-white">
           {Math.round(hoursPct)}%
-          <span className="block font-normal text-slate-400">
+          <span className="block text-[10px] font-normal text-slate-400">
             {formatDecimalHoursAsHM(reg)}h /{' '}
             {planH > 0 ? `${formatDecimalHoursAsHM(planH)}h plan` : 'sin plan'}
           </span>
@@ -315,7 +324,7 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
 
       {canRenderChart ? (
         <>
-          <div className="relative flex-1 rounded-lg border border-slate-600/50 bg-slate-900/50 px-1 pt-2">
+          <div className="relative flex-1 rounded-lg border border-slate-700/50 bg-[#111a2a] px-1 pt-2">
             <svg
               viewBox={`0 0 ${W} ${H}`}
               className="h-[104px] w-full"
@@ -478,31 +487,41 @@ function ExpandedFinancials({
   econHint?: string;
 }) {
   const donutId = useId().replace(/:/g, '');
-  const showCharts = econEnabled && cotizado != null && cotizado > 0;
+  const fallbackBudget =
+    (imputado != null ? Math.max(0, imputado) : 0) +
+    (disponible != null ? Math.max(0, disponible) : 0);
+  const budgetRef =
+    cotizado != null && cotizado > 0
+      ? cotizado
+      : fallbackBudget > 0
+        ? fallbackBudget
+        : null;
+  const showCharts =
+    econEnabled && budgetRef != null && (imputado != null || disponible != null);
   const actualPct =
-    showCharts && imputado != null
-      ? Math.min(100, (imputado / cotizado) * 100)
+    showCharts && imputado != null && budgetRef != null
+      ? Math.min(100, (imputado / budgetRef) * 100)
       : 0;
   const dispPct =
-    showCharts && disponible != null && cotizado > 0
-      ? Math.max(0, Math.min(100, (disponible / cotizado) * 100))
+    showCharts && disponible != null && budgetRef != null && budgetRef > 0
+      ? Math.max(0, Math.min(100, (disponible / budgetRef) * 100))
       : 0;
 
   const overBudget =
-    showCharts && imputado != null && imputado > cotizado;
+    showCharts && imputado != null && budgetRef != null && imputado > budgetRef;
   const fmt = (n: number) => formatCurrencyAmount(n, moneda);
 
   const r = 36;
   const c = 2 * Math.PI * r;
   const usedArc =
-    showCharts && imputado != null
-      ? Math.min(1, Math.max(0, imputado / cotizado)) * c
+    showCharts && imputado != null && budgetRef != null
+      ? Math.min(1, Math.max(0, imputado / budgetRef)) * c
       : 0;
 
   return (
-    <div className="flex min-h-[220px] min-w-0 flex-col rounded-xl border border-emerald-500/20 bg-gradient-to-b from-slate-800/95 to-slate-950/95 p-4 shadow-inner shadow-black/25 ring-1 ring-slate-600/35">
+    <div className="flex h-full min-h-[220px] min-w-0 flex-col rounded-xl border border-slate-700/50 bg-[#151e2e] p-4 shadow-inner shadow-black/25">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-100/90">
+        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-300">
           Económico
         </p>
         {econSource === 'proyecto' ? (
@@ -523,12 +542,12 @@ function ExpandedFinancials({
       ) : !showCharts ? (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            <div className="relative mx-auto shrink-0 opacity-50 sm:mx-0">
+            <div className="relative mx-auto shrink-0 sm:mx-0">
               <svg
                 width={104}
                 height={104}
                 viewBox="0 0 88 88"
-                className="text-slate-600"
+                className="text-slate-700"
                 aria-hidden
               >
                 <circle
@@ -537,7 +556,7 @@ function ExpandedFinancials({
                   r={r}
                   fill="none"
                   stroke="currentColor"
-                  strokeOpacity={0.35}
+                  strokeOpacity={0.45}
                   strokeWidth={9}
                 />
                 <circle
@@ -545,15 +564,15 @@ function ExpandedFinancials({
                   cy={44}
                   r={r}
                   fill="none"
-                  stroke="rgb(100 116 139)"
-                  strokeOpacity={0.25}
+                  stroke="rgb(71 85 105)"
+                  strokeOpacity={0.55}
                   strokeWidth={9}
                   strokeDasharray="4 6"
                 />
               </svg>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
                 <span className="text-xs font-semibold text-slate-500">—</span>
-                <span className="text-[9px] font-medium uppercase tracking-wide text-slate-600">
+                <span className="text-[9px] font-medium uppercase tracking-[0.14em] text-slate-500">
                   Sin datos
                 </span>
               </div>
@@ -562,28 +581,26 @@ function ExpandedFinancials({
               <div className="h-2.5 w-full max-w-[220px] rounded-full bg-slate-800/80" />
               <div className="h-2.5 w-[85%] max-w-[180px] rounded-full bg-slate-800/60" />
               <div className="h-2.5 w-[65%] max-w-[140px] rounded-full bg-slate-800/50" />
-              <p className="pt-1 text-[11px] leading-relaxed text-slate-500">
+              <p className="max-w-sm pt-1 text-sm leading-relaxed text-slate-400">
                 Presupuesto del proyecto + horas plan en tareas, o costo estimado
                 en la actividad, para ver cupo e imputado automáticos.
               </p>
             </div>
           </div>
-          {canEditDisponible ? (
-            <div className="rounded-lg border border-slate-600/45 bg-slate-900/40 px-3 py-3">
-              <DisponibleEditor
-                cotizado={cotizado}
-                disponibleDisplay={disponible}
-                disponibleComputed={disponibleComputed}
-                disponibleManualActive={disponibleManualActive}
-                dispPct={0}
-                showBar={false}
-                canEdit
-                moneda={moneda}
-                actividad={actividad}
-                patchActivityFields={patchActivityFields}
-              />
-            </div>
-          ) : null}
+          <div className="rounded-lg border border-slate-600/45 bg-slate-900/40 px-3 py-3">
+            <DisponibleEditor
+              cotizado={cotizado}
+              disponibleDisplay={disponible}
+              disponibleComputed={disponibleComputed}
+              disponibleManualActive={disponibleManualActive}
+              dispPct={0}
+              showBar={false}
+              canEdit={false}
+              moneda={moneda}
+              actividad={actividad}
+              patchActivityFields={patchActivityFields}
+            />
+          </div>
         </div>
       ) : (
         <>
@@ -639,8 +656,8 @@ function ExpandedFinancials({
               </svg>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
                 <span className="text-lg font-bold tabular-nums text-white">
-                  {overBudget
-                    ? `${Math.round((imputado! / cotizado) * 100)}%`
+                  {overBudget && budgetRef != null
+                    ? `${Math.round((imputado! / budgetRef) * 100)}%`
                     : `${Math.round(actualPct)}%`}
                 </span>
                 <span className="text-[9px] font-medium uppercase tracking-wide text-slate-400">
@@ -656,7 +673,7 @@ function ExpandedFinancials({
                     Cupo de referencia
                   </span>
                   <span className="shrink-0 tabular-nums font-semibold text-white">
-                    {fmt(cotizado)}
+                    {fmt(budgetRef ?? 0)}
                   </span>
                 </div>
               </div>
@@ -685,7 +702,7 @@ function ExpandedFinancials({
                 disponibleManualActive={disponibleManualActive}
                 dispPct={dispPct}
                 showBar
-                canEdit={canEditDisponible}
+                canEdit={false}
                 moneda={moneda}
                 actividad={actividad}
                 patchActivityFields={patchActivityFields}
