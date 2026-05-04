@@ -275,6 +275,8 @@ export type Actividad = {
     presupuestoVenta?: string;
     monedaPresupuesto?: string;
     horasPlaneadasBase?: string;
+    fechaInicio?: string;
+    fechaFinPlan?: string;
   } | null;
   empresa?: {
     id: string;

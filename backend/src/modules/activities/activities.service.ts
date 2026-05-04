@@ -103,6 +103,8 @@ export class ActivitiesService {
     const base = {
       id: p.id,
       nombreProyecto: p.nombreProyecto,
+      fechaInicio: p.fechaInicio,
+      fechaFinPlan: p.fechaFinPlan,
     };
     if (
       viewer.rol === UserRole.DIRECCION ||

@@ -62,7 +62,8 @@ export function ActivitiesKPIs({
             Indicadores ejecutivos
           </h2>
           <p className="text-[11px] text-slate-400">
-            Corte operativo consolidado · {liveHint}
+            Mismo subconjunto mostrado en la tabla (página actual + filtros) ·{' '}
+            {liveHint}
           </p>
         </div>
       </div>

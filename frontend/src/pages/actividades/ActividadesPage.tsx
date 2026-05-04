@@ -426,7 +426,6 @@ export function ActividadesPage() {
   const {
     items: liveItems,
     total: liveTotal,
-    stats: liveStats,
     loading: liveLoading,
     syncing: liveSyncing,
     transport: liveTransport,
@@ -503,11 +502,11 @@ export function ActividadesPage() {
   const dashboardKpis = useMemo(
     () =>
       mergeDashboardKpis(
-        liveStats,
-        finalFilteredActivities,
+        null,
+        liveItems,
         canSeeCosts(rol),
       ),
-    [liveStats, finalFilteredActivities, rol],
+    [liveItems, rol],
   );
 
   useEffect(() => {
@@ -866,14 +865,35 @@ export function ActividadesPage() {
     mutationFn: ({
       id,
       presupuestoVenta,
+      horasPlaneadasBase,
+      fechaInicio,
+      fechaFinPlan,
     }: {
       id: string;
-      presupuestoVenta: number;
-    }) =>
-      apiFetch(`/projects/${id}`, {
+      presupuestoVenta?: number;
+      horasPlaneadasBase?: number;
+      /** ISO YYYY-MM-DD */
+      fechaInicio?: string;
+      fechaFinPlan?: string;
+    }) => {
+      const body: Record<string, string | number> = {};
+      if (presupuestoVenta !== undefined) {
+        body.presupuestoVenta = presupuestoVenta;
+      }
+      if (horasPlaneadasBase !== undefined) {
+        body.horasPlaneadasBase = horasPlaneadasBase;
+      }
+      if (fechaInicio !== undefined) {
+        body.fechaInicio = fechaInicio;
+      }
+      if (fechaFinPlan !== undefined) {
+        body.fechaFinPlan = fechaFinPlan;
+      }
+      return apiFetch(`/projects/${id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ presupuestoVenta }),
-      }),
+        body: JSON.stringify(body),
+      });
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['projects-summary', uid] });
       void qc.invalidateQueries({ queryKey: ['projects'] });
@@ -881,7 +901,9 @@ export function ActividadesPage() {
       bumpLive();
     },
     onError: (err: Error) => {
-      window.alert(err.message || 'No se pudo actualizar el presupuesto del proyecto');
+      window.alert(
+        err.message || 'No se pudo actualizar el proyecto (presupuesto u horas)',
+      );
     },
   });
 

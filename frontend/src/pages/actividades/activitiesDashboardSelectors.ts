@@ -238,8 +238,11 @@ export type DashboardKpiRowModel = {
 };
 
 /**
- * Combina agregados del servidor (totales, horas sobre el conjunto filtrado) con
- * económicos calculados en cliente (el backend devuelve `dispApprox: 0` fijo).
+ * KPIs alineados al mismo subconjunto que la tabla, export CSV y widgets:
+ * siempre se calculan desde `clientFiltered` (resultado de filtros en cliente).
+ *
+ * Los `stats` del servidor se ignoran para cifras mostradas, para evitar
+ * desalineación con lo que el usuario ve al aplicar filtros / vista actual.
  */
 /** Formato uniforme para horas en KPI (h reg / plan), estilo H:MM. */
 export function formatKpiHoursPair(reg: number, plan: number): string {
@@ -249,29 +252,18 @@ export function formatKpiHoursPair(reg: number, plan: number): string {
 }
 
 export function mergeDashboardKpis(
-  server: ActivitiesQueryStats | null | undefined,
+  _server: ActivitiesQueryStats | null | undefined,
   clientFiltered: Actividad[],
   canEcon: boolean,
 ): DashboardKpiRowModel {
   const econ = computeActividadesKpis(clientFiltered, canEcon);
-  if (!server) {
-    return {
-      total: econ.total,
-      pendientes: econ.pendientes,
-      atrasadas: econ.atrasadas,
-      activasCount: econ.activasCount,
-      hReg: econ.hReg,
-      hPlan: econ.hPlan,
-      dispApprox: econ.dispApprox,
-    };
-  }
   return {
-    total: server.total,
-    pendientes: server.pendientes,
-    atrasadas: server.atrasadas,
-    activasCount: server.activasCount,
-    hReg: server.hReg,
-    hPlan: server.hPlan,
+    total: econ.total,
+    pendientes: econ.pendientes,
+    atrasadas: econ.atrasadas,
+    activasCount: econ.activasCount,
+    hReg: econ.hReg,
+    hPlan: econ.hPlan,
     dispApprox: econ.dispApprox,
   };
 }

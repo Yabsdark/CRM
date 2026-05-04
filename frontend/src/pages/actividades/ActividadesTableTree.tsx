@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { ActDatePopover } from './ActDatePopover';
 import { ActCronogramaColumn } from './ActCronogramaInline';
 import { ActEquipoColumn } from './ActEquipoInline';
 import { ActProyectoBadge } from '../../components/ActProyectoBadge';
@@ -916,6 +917,19 @@ function SubtasksListIcon({ className }: { className?: string }) {
   );
 }
 
+function toIsoDatePick(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function parseIsoToDatePick(iso: string | null | undefined): Date | undefined {
+  if (!iso) return undefined;
+  const d = new Date(`${String(iso).slice(0, 10)}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
+
 function ClientProjectIdentityBlock({
   clientName,
   projectNombre,
@@ -942,18 +956,42 @@ function ClientProjectIdentityBlock({
 }
 
 function ParentTimeSubtasksColumn({
-  minStart,
-  maxEnd,
+  startIso,
+  endIso,
   taskCount,
+  canEdit,
+  isPending,
+  onPatchStart,
+  onPatchEnd,
 }: {
-  minStart: string;
-  maxEnd: string | null;
+  /** Preferir fechas del proyecto; si faltan, agregado de tareas. */
+  startIso: string;
+  endIso: string | null;
   taskCount: number;
+  canEdit: boolean;
+  isPending: boolean;
+  onPatchStart: (iso: string) => void;
+  onPatchEnd: (iso: string) => void;
 }) {
-  const range =
-    !minStart || !minStart.trim()
-      ? '—'
-      : `${formatDateShort(minStart)} → ${maxEnd ? formatDateShort(maxEnd) : '—'}`;
+  const [open, setOpen] = useState<'start' | 'end' | null>(null);
+  const startRef = useRef<HTMLButtonElement>(null);
+  const endRef = useRef<HTMLButtonElement>(null);
+  const disabled = !canEdit || isPending;
+  const anchorRef = open === 'end' ? endRef : startRef;
+  const selected =
+    open === 'start'
+      ? parseIsoToDatePick(startIso)
+      : open === 'end'
+        ? parseIsoToDatePick(endIso)
+        : undefined;
+
+  const onPick = (d: Date) => {
+    const iso = toIsoDatePick(d);
+    if (open === 'start') onPatchStart(iso);
+    else if (open === 'end') onPatchEnd(iso);
+    setOpen(null);
+  };
+
   return (
     <div className="act-time-subs-col flex min-w-0 flex-col gap-3">
       <div className="flex min-w-0 gap-2.5">
@@ -975,15 +1013,72 @@ function ParentTimeSubtasksColumn({
             <path d="M6 14h12" />
           </svg>
         </span>
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-1.5">
           <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500">
             Milestones
           </div>
-          <div className="text-[12px] font-semibold tabular-nums text-slate-200">
-            {range}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-[8px] font-bold uppercase leading-none tracking-[0.12em] text-slate-500">
+                Inicio
+              </span>
+              <button
+                ref={startRef}
+                type="button"
+                disabled={disabled}
+                className="rounded-md border border-slate-600/50 bg-slate-900/60 px-1.5 py-0.5 text-left text-[11px] font-semibold tabular-nums text-slate-100 shadow-sm transition hover:border-emerald-500/40 disabled:opacity-50"
+                title={
+                  canEdit
+                    ? 'Cambiar fecha de inicio del proyecto'
+                    : 'Sin permiso para editar'
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (disabled) return;
+                  setOpen((p) => (p === 'start' ? null : 'start'));
+                }}
+              >
+                {startIso?.trim()
+                  ? formatDateShort(startIso)
+                  : '—'}
+              </button>
+            </div>
+            <span className="pt-3 text-slate-600" aria-hidden>
+              →
+            </span>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-[8px] font-bold uppercase leading-none tracking-[0.12em] text-slate-500">
+                Fin
+              </span>
+              <button
+                ref={endRef}
+                type="button"
+                disabled={disabled}
+                className="rounded-md border border-slate-600/50 bg-slate-900/60 px-1.5 py-0.5 text-left text-[11px] font-semibold tabular-nums text-slate-100 shadow-sm transition hover:border-emerald-500/40 disabled:opacity-50"
+                title={
+                  canEdit
+                    ? 'Cambiar fecha de fin planificada del proyecto'
+                    : 'Sin permiso para editar'
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (disabled) return;
+                  setOpen((p) => (p === 'end' ? null : 'end'));
+                }}
+              >
+                {endIso?.trim() ? formatDateShort(endIso) : '—'}
+              </button>
+            </div>
           </div>
         </div>
       </div>
+      <ActDatePopover
+        open={open !== null}
+        anchorRef={anchorRef}
+        selected={selected}
+        onSelect={onPick}
+        onClose={() => setOpen(null)}
+      />
       <div className="flex min-w-0 gap-2.5">
         <span
           className="mt-0.5 shrink-0 text-sky-400/90"
@@ -1202,7 +1297,13 @@ export type ActividadesTableTreeProps = {
     isPending: boolean;
   };
   patchProjectBudget?: {
-    mutate: (p: { id: string; presupuestoVenta: number }) => void;
+    mutate: (p: {
+      id: string;
+      presupuestoVenta?: number;
+      horasPlaneadasBase?: number;
+      fechaInicio?: string;
+      fechaFinPlan?: string;
+    }) => void;
     isPending: boolean;
   };
   responsableEquipoOptions: PublicUser[];
@@ -2224,9 +2325,33 @@ export function ActividadesTableTree({
                   </div>
                   <div className={`${TREE_GRID_CELL} act-col-time-subs`}>
                     <ParentTimeSubtasksColumn
-                      minStart={agg.minStart}
-                      maxEnd={agg.maxEnd}
+                      startIso={
+                        (g.proyecto.fechaInicio &&
+                          g.proyecto.fechaInicio.trim().slice(0, 10)) ||
+                        agg.minStart ||
+                        ''
+                      }
+                      endIso={
+                        (g.proyecto.fechaFinPlan &&
+                          g.proyecto.fechaFinPlan.trim().slice(0, 10)) ||
+                        agg.maxEnd ||
+                        null
+                      }
                       taskCount={g.tasks.length}
+                      canEdit={canEditActividadPadreComoGestor(rol)}
+                      isPending={patchProjectBudget?.isPending ?? false}
+                      onPatchStart={(iso) =>
+                        patchProjectBudget?.mutate({
+                          id: g.projectId,
+                          fechaInicio: iso,
+                        })
+                      }
+                      onPatchEnd={(iso) =>
+                        patchProjectBudget?.mutate({
+                          id: g.projectId,
+                          fechaFinPlan: iso,
+                        })
+                      }
                     />
                   </div>
                   <div className={`${TREE_GRID_CELL} act-col-metrics`}>
@@ -2240,6 +2365,14 @@ export function ActividadesTableTree({
                         imputado={imputadoProyecto}
                         disponible={disponibleProyecto}
                         econHint={imputadoProyectoTitle}
+                        canEditPlanHours={canEditActividadPadreComoGestor(rol)}
+                        onPatchPlanHours={(hours) =>
+                          patchProjectBudget?.mutate({
+                            id: g.projectId,
+                            horasPlaneadasBase: hours,
+                          })
+                        }
+                        planHoursPatching={patchProjectBudget?.isPending ?? false}
                         canEditBudget={canEditActividadPadreComoGestor(rol)}
                         onPatchBudget={(amount) =>
                           patchProjectBudget?.mutate({
@@ -2259,6 +2392,14 @@ export function ActividadesTableTree({
                         cotizado={null}
                         imputado={null}
                         disponible={null}
+                        canEditPlanHours={canEditActividadPadreComoGestor(rol)}
+                        onPatchPlanHours={(hours) =>
+                          patchProjectBudget?.mutate({
+                            id: g.projectId,
+                            horasPlaneadasBase: hours,
+                          })
+                        }
+                        planHoursPatching={patchProjectBudget?.isPending ?? false}
                       />
                     )}
                   </div>

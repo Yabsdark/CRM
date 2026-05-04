@@ -1,5 +1,6 @@
 from openpyxl import load_workbook
 import psycopg
+import re
 
 
 EXCEL_PATH = r"C:\Users\Conalep2\Documents\Python programas\CRM\Informaicon\infor pruebas transferir.xlsx"
@@ -9,6 +10,17 @@ def normalize_text(value) -> str:
     if value is None:
         return ""
     return str(value).strip()
+
+
+def normalize_project_name(value) -> str:
+    text = normalize_text(value)
+    if not text:
+        return ""
+    text = re.sub(r"\([^)]*\)", " ", text)
+    text = re.sub(r"\s+,", ",", text)
+    text = re.sub(r",\s*,+", ",", text)
+    text = re.sub(r"\s+", " ", text).strip(" ,")
+    return text
 
 
 def main() -> None:
@@ -21,7 +33,9 @@ def main() -> None:
     project_names = set()
     for row in range(2, ws.max_row + 1):
         empresa = normalize_text(ws.cell(row, idx.get("Empresa", 0)).value)
-        proyecto = normalize_text(ws.cell(row, idx.get("Proyectos SGI", 0)).value)
+        proyecto = normalize_project_name(
+            ws.cell(row, idx.get("Proyectos SGI", 0)).value
+        )
         if empresa:
             company_names.add(empresa.lower())
         if proyecto:

@@ -41,6 +41,7 @@ Crea PostgreSQL expuesto en el puerto **`5433`** en tu máquina (mapeado al `543
 
 En **producción** conviene poner `TYPEORM_SYNC=false` y usar **migraciones**, para no alterar el esquema sin control.
 
+
 ### 2. Backend
 
 ```bash
