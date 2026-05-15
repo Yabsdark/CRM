@@ -47,6 +47,8 @@ export type EditableTitleProps = {
   variant?: EditableTitleVariant;
   /** Permite varias líneas (subactividades con título largo). */
   allowWrap?: boolean;
+  /** Texto y campo de edición para tarjetas en modo claro (fondo blanco). */
+  lightSurface?: boolean;
 };
 
 function PencilIcon({ className }: { className?: string }) {
@@ -78,10 +80,26 @@ export function EditableTitle({
   className = '',
   variant = 'inline',
   allowWrap = false,
+  lightSurface = false,
 }: EditableTitleProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
-  const v = VARIANT[variant];
+  const base = VARIANT[variant];
+  const v = lightSurface
+    ? variant === 'card'
+      ? {
+          ...base,
+          viewText: 'text-slate-900',
+          inputText: 'text-slate-900',
+          viewHover: 'hover:text-slate-950',
+        }
+      : {
+          ...base,
+          viewText: 'text-slate-800',
+          inputText: 'text-slate-900',
+          viewHover: 'hover:text-slate-950',
+        }
+    : base;
   const shell = titleShell(variant);
   const wrapView = allowWrap ? 'whitespace-normal break-words' : 'truncate';
   const wrapStatic = allowWrap ? 'whitespace-normal break-words' : 'truncate';
@@ -129,7 +147,9 @@ export function EditableTitle({
     );
   }
 
-  const editFieldClass = `${shell} border-0 bg-slate-800/45 ${v.inputText} shadow-none outline-none ring-0 transition-[background-color,box-shadow] placeholder:text-slate-500 focus:bg-slate-800/65 focus:ring-2 focus:ring-emerald-500/45`;
+  const editFieldClass = lightSurface
+    ? `${shell} border border-slate-200 bg-white ${v.inputText} shadow-sm outline-none ring-0 transition-[background-color,box-shadow] placeholder:text-slate-400 focus:border-blue-400/60 focus:bg-slate-50 focus:ring-2 focus:ring-blue-500/25`
+    : `${shell} border-0 bg-slate-800/45 ${v.inputText} shadow-none outline-none ring-0 transition-[background-color,box-shadow] placeholder:text-slate-500 focus:bg-slate-800/65 focus:ring-2 focus:ring-emerald-500/45`;
 
   return (
     <div className={`relative min-w-0 isolation-isolate ${className}`}>
@@ -207,11 +227,11 @@ export function EditableTitle({
               e.stopPropagation();
               startEdit();
             }}
-            className={`${shell} group relative flex ${v.minH} cursor-text gap-1 ${allowWrap ? 'items-start' : 'items-center'} ${allowWrap ? '' : 'truncate'} ${v.viewText} text-left transition-colors hover:bg-slate-800/40 ${v.viewHover} disabled:cursor-not-allowed disabled:opacity-60`}
+            className={`${shell} group relative flex ${v.minH} cursor-text gap-1 ${allowWrap ? 'items-start' : 'items-center'} ${allowWrap ? '' : 'truncate'} ${v.viewText} text-left transition-colors ${lightSurface ? 'hover:bg-slate-100/90' : 'hover:bg-slate-800/40'} ${v.viewHover} disabled:cursor-not-allowed disabled:opacity-60`}
           >
             <span className={`min-w-0 flex-1 text-left ${wrapView}`}>{value}</span>
             <span
-              className={`pointer-events-none shrink-0 text-slate-500 opacity-0 transition-opacity group-hover:opacity-80 ${allowWrap ? 'mt-0.5 self-start' : ''}`}
+              className={`pointer-events-none shrink-0 opacity-0 transition-opacity group-hover:opacity-80 ${lightSurface ? 'text-slate-400' : 'text-slate-500'} ${allowWrap ? 'mt-0.5 self-start' : ''}`}
               aria-hidden
             >
               <PencilIcon />

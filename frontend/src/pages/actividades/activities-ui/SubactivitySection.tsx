@@ -31,25 +31,51 @@ function SubactivityStats({
   completadas,
   pendientes,
   atrasadas,
+  surfaceLight = false,
 }: {
   total: number;
   completadas: number;
   pendientes: number;
   atrasadas: number;
+  surfaceLight?: boolean;
 }) {
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-      <span className="rounded-full border border-slate-700/70 bg-slate-900/80 px-2 py-0.5 font-medium text-slate-200">
+      <span
+        className={
+          surfaceLight
+            ? 'rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 font-medium text-slate-800'
+            : 'rounded-full border border-slate-700/70 bg-slate-900/80 px-2 py-0.5 font-medium text-slate-200'
+        }
+      >
         {total} total
       </span>
-      <span className="rounded-full border border-emerald-700/45 bg-emerald-900/35 px-2 py-0.5 font-medium text-emerald-100">
+      <span
+        className={
+          surfaceLight
+            ? 'rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-900'
+            : 'rounded-full border border-emerald-700/45 bg-emerald-900/35 px-2 py-0.5 font-medium text-emerald-100'
+        }
+      >
         {completadas} completadas
       </span>
-      <span className="rounded-full border border-slate-700/65 bg-slate-800/75 px-2 py-0.5 font-medium text-slate-300">
+      <span
+        className={
+          surfaceLight
+            ? 'rounded-full border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700'
+            : 'rounded-full border border-slate-700/65 bg-slate-800/75 px-2 py-0.5 font-medium text-slate-300'
+        }
+      >
         {pendientes} pendientes
       </span>
       {atrasadas > 0 && (
-        <span className="rounded-full border border-rose-700/45 bg-rose-900/35 px-2 py-0.5 font-medium text-rose-200">
+        <span
+          className={
+            surfaceLight
+              ? 'rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-medium text-rose-900'
+              : 'rounded-full border border-rose-700/45 bg-rose-900/35 px-2 py-0.5 font-medium text-rose-200'
+          }
+        >
           {atrasadas} atrasadas
         </span>
       )}
@@ -57,17 +83,33 @@ function SubactivityStats({
   );
 }
 
-function SubactivityEmptyState() {
+function SubactivityEmptyState({ surfaceLight = false }: { surfaceLight?: boolean }) {
   return (
     <motion.div
       key="subactivities-empty"
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
-      className="rounded-2xl border border-dashed border-slate-700/70 bg-slate-950/45 px-4 py-5 text-center"
+      className={
+        surfaceLight
+          ? 'rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center'
+          : 'rounded-2xl border border-dashed border-slate-700/70 bg-slate-950/45 px-4 py-5 text-center'
+      }
     >
-      <p className="text-[13px] font-medium text-slate-200">No hay subactividades</p>
-      <p className="mt-1 text-[11px] text-slate-500">
+      <p
+        className={
+          surfaceLight
+            ? 'text-[13px] font-medium text-slate-800'
+            : 'text-[13px] font-medium text-slate-200'
+        }
+      >
+        No hay subactividades
+      </p>
+      <p
+        className={
+          surfaceLight ? 'mt-1 text-[11px] text-slate-600' : 'mt-1 text-[11px] text-slate-500'
+        }
+      >
         Comienza creando una para iniciar el seguimiento operativo.
       </p>
     </motion.div>
@@ -97,6 +139,7 @@ export function SubactivitySection({
   /** Acordeón controlado (p. ej. botón «Añadir subactividad» en el pie de la tarjeta Kanban). */
   expanded,
   onExpandedChange,
+  surfaceLight = false,
 }: {
   parentActivity: Actividad;
   subactivities: Actividad[];
@@ -128,6 +171,8 @@ export function SubactivitySection({
     revisionHasta?: string | null;
   }) => void;
   onOpenRegisterHours?: (activityId: string) => void;
+  /** Tarjeta en modo claro (Kanban / dashboard). */
+  surfaceLight?: boolean;
 }) {
   const controlled = typeof onExpandedChange === 'function';
   const [internalOpen, setInternalOpen] = useState(false);
@@ -139,24 +184,42 @@ export function SubactivitySection({
   const rollup = useMemo(() => subactivityRollup(subactivities), [subactivities]);
 
   return (
-    <section className="border-t border-slate-800/55 pt-3">
+    <section
+      className={
+        surfaceLight ? 'border-t border-slate-200 pt-3' : 'border-t border-slate-800/55 pt-3'
+      }
+    >
       <button
         type="button"
-        className="flex w-full items-center justify-between gap-2 rounded-2xl border border-slate-800/80 bg-gradient-to-r from-[#0a1430]/70 to-[#071125]/70 px-3.5 py-2.5 text-left ring-1 ring-slate-800/35 transition hover:border-slate-700/80 hover:bg-slate-900/55"
+        className={
+          surfaceLight
+            ? 'flex w-full items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-left shadow-sm ring-1 ring-slate-200/80 transition hover:border-slate-300 hover:bg-slate-50'
+            : 'flex w-full items-center justify-between gap-2 rounded-2xl border border-slate-800/80 bg-gradient-to-r from-[#0a1430]/70 to-[#071125]/70 px-3.5 py-2.5 text-left ring-1 ring-slate-800/35 transition hover:border-slate-700/80 hover:bg-slate-900/55'
+        }
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         <span className="min-w-0 flex-1">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+          <span
+            className={
+              surfaceLight
+                ? 'text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500'
+                : 'text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500'
+            }
+          >
             Subactividades
           </span>
-          <SubactivityStats {...rollup} />
+          <SubactivityStats {...rollup} surfaceLight={surfaceLight} />
         </span>
         <motion.span
           aria-hidden
           animate={{ rotate: open ? 180 : 0 }}
           transition={{ duration: 0.18 }}
-          className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-700/70 bg-slate-900/65 text-slate-400"
+          className={
+            surfaceLight
+              ? 'inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600'
+              : 'inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-700/70 bg-slate-900/65 text-slate-400'
+          }
         >
           <svg viewBox="0 0 20 20" className="h-4 w-4 fill-current" focusable="false">
             <path d="M5.2 7.8a.75.75 0 0 1 1.06 0L10 11.54l3.74-3.74a.75.75 0 1 1 1.06 1.06l-4.27 4.27a.75.75 0 0 1-1.06 0L5.2 8.86a.75.75 0 0 1 0-1.06Z" />
@@ -178,7 +241,11 @@ export function SubactivitySection({
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.18 }}
-              className="relative mt-2.5 space-y-3 overflow-visible rounded-2xl border border-slate-800/75 bg-gradient-to-br from-[#08142f]/50 to-[#060d1e]/65 p-3.5 ring-1 ring-slate-800/30"
+              className={
+                surfaceLight
+                  ? 'relative mt-2.5 space-y-3 overflow-visible rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 shadow-sm ring-1 ring-slate-200/70'
+                  : 'relative mt-2.5 space-y-3 overflow-visible rounded-2xl border border-slate-800/75 bg-gradient-to-br from-[#08142f]/50 to-[#060d1e]/65 p-3.5 ring-1 ring-slate-800/30'
+              }
             >
               {canManage && (
                 <SubactivityForm
@@ -191,7 +258,7 @@ export function SubactivitySection({
               )}
               <AnimatePresence mode="popLayout" initial={false}>
                 {subactivities.length === 0 ? (
-                  <SubactivityEmptyState />
+                  <SubactivityEmptyState surfaceLight={surfaceLight} />
                 ) : (
                   <motion.div key="subactivities-list" layout className="space-y-2">
                     {subactivities.map((sub, index) => {

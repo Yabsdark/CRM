@@ -942,7 +942,7 @@ function ClientProjectIdentityBlock({
       <div className="act-client-logo-ph shrink-0" aria-hidden />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span
-          className="truncate text-sm font-semibold tracking-tight text-slate-100"
+          className="truncate text-sm font-semibold tracking-tight text-[color:var(--act-tbl-cli-text,#334155)]"
           title={clientName}
         >
           {clientName}
@@ -1348,6 +1348,7 @@ export type ActividadesTableTreeProps = {
     /** Responsable sugerido (misma tarea de referencia); el modal compacto no muestra el selector. */
     idResponsable?: string | null;
   }) => void;
+  surfaceLight?: boolean;
 };
 
 type Props = ActividadesTableTreeProps;
@@ -1582,6 +1583,7 @@ function TaskRow({
   createSubactivityFallback,
   bundleContext = 'standalone',
   projectEconContext,
+  surfaceLight = false,
 }: {
   a: Actividad;
   indent: boolean;
@@ -1650,6 +1652,7 @@ function TaskRow({
     tasks: Actividad[];
     cotizadoProyecto: number | null;
   };
+  surfaceLight?: boolean;
 }) {
   const plan = parseHNum(a.duracionEstimadaHoras);
   const reg = a.horasRegistradas ?? 0;
@@ -1770,6 +1773,7 @@ function TaskRow({
       createSubactivityFallback,
       layoutDensity: 'compact' as const,
       hideCardProjectContext: false,
+      surfaceLight,
     }),
     [
       rol,
@@ -1797,6 +1801,7 @@ function TaskRow({
       allActivities,
       createSubactivityFromBase,
       createSubactivityFallback,
+      surfaceLight,
     ],
   );
 
@@ -1808,7 +1813,9 @@ function TaskRow({
       } ${
         subsOpen
           ? 'act-tree-row-bundle--open act-tree-nested-bundle'
-          : 'hover:bg-slate-800/12'
+          : surfaceLight
+            ? 'hover:bg-slate-200/40'
+            : 'hover:bg-slate-800/12'
       }`}
     >
       <motion.div
@@ -1900,11 +1907,19 @@ function TaskRow({
               value={areaValue}
               options={rowAreaOptions}
               wrapClassName="act-area-badge-wrap"
-              style={{
-                backgroundColor: 'rgba(15, 23, 42, 0.96)',
-                border: '1px solid rgba(71, 85, 105, 0.92)',
-                boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.035)',
-              }}
+              style={
+                surfaceLight
+                  ? {
+                      backgroundColor: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      boxShadow: '0 1px 2px rgba(15, 23, 42, 0.05)',
+                    }
+                  : {
+                      backgroundColor: 'rgba(15, 23, 42, 0.96)',
+                      border: '1px solid rgba(71, 85, 105, 0.92)',
+                      boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.035)',
+                    }
+              }
               onChange={(v) =>
                 patchActivityFields.mutate({
                   id: a.id,
@@ -2078,12 +2093,14 @@ function TaskRow({
                 canEditDisponible={canEditDisponibleRow}
                 econSource={econSourceRow}
                 econHint={econHintExtended}
+                surfaceLight={surfaceLight}
               />
               <div className="act-tree-expand-kanban__inner px-6 py-6 sm:px-8 sm:py-8">
                 <EmbeddedSubtasksKanban
                   subs={realSubs}
                   estadoCatalog={estadoCatalog}
                   cardProps={embedCardProps}
+                  surfaceLight={surfaceLight}
                 />
               </div>
             </div>
@@ -2125,9 +2142,16 @@ export function ActividadesTableTree({
   createSubactivityFromBase,
   createSubactivityFallback,
   onRequestCreateActivity,
+  surfaceLight = false,
 }: Props) {
   return (
-    <div className="table-wrap act-table-wide">
+    <div
+      className={
+        surfaceLight
+          ? 'table-wrap act-table-wide act-table-tree--surface-light'
+          : 'table-wrap act-table-wide'
+      }
+    >
       <div
         className="data-table act-tree-table act-tree-grid-shell"
         role="treegrid"
@@ -2196,6 +2220,7 @@ export function ActividadesTableTree({
                   onOpenCollaboration={onOpenCollaboration}
                   createSubactivityFromBase={createSubactivityFromBase}
                   createSubactivityFallback={createSubactivityFallback}
+                  surfaceLight={surfaceLight}
                 />
               );
             }
@@ -2446,6 +2471,7 @@ export function ActividadesTableTree({
                         createSubactivityFallback={
                           createSubactivityFallback
                         }
+                        surfaceLight={surfaceLight}
                       />
                     ))}
                 </AnimatePresence>

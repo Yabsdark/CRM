@@ -1,38 +1,35 @@
 import { motion } from 'motion/react';
-import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { NotificationBell } from '../components/notifications/NotificationBell';
 import { RoleBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
-import {
-  ACTIVIDADES_DASHBOARD_THEME_EVENT,
-  readActividadesDashboardLight,
-} from '../lib/actividadesDashboardTheme';
+import { useTheme } from '../context/ThemeContext';
 import { navForRole } from '../lib/roles';
+
+function layoutUserInitials(
+  nombre?: string | null,
+  apellido?: string | null,
+): string {
+  const a = (nombre?.trim()?.[0] ?? '').toUpperCase();
+  const b = (apellido?.trim()?.[0] ?? '').toUpperCase();
+  const s = `${a}${b}`;
+  return s || '?';
+}
 
 export function Layout() {
   const { user, logout } = useAuth();
   const location = useLocation();
+  const { resolvedTheme } = useTheme();
   const items = navForRole(user?.rol);
 
-  const [actividadesLight, setActividadesLight] = useState(() =>
-    typeof window !== 'undefined' ? readActividadesDashboardLight() : false,
-  );
-
-  useEffect(() => {
-    const sync = () => setActividadesLight(readActividadesDashboardLight());
-    window.addEventListener(ACTIVIDADES_DASHBOARD_THEME_EVENT, sync);
-    return () =>
-      window.removeEventListener(ACTIVIDADES_DASHBOARD_THEME_EVENT, sync);
-  }, []);
-
-  const onActividadesRoute = location.pathname.startsWith('/actividades');
-  const dashboardDark = onActividadesRoute && !actividadesLight;
+  /** Oscuro en toda la app (Analítica, inicio, CRM…) — misma shell que Actividades oscuro. */
+  const isDark = resolvedTheme === 'dark';
 
   return (
     <div
       className={
-        dashboardDark ? 'app-layout app-layout--dashboard-dark' : 'app-layout light'
+        isDark ? 'app-layout app-layout--dashboard-dark' : 'app-layout light'
       }
     >
       <aside className="sidebar">
@@ -53,7 +50,12 @@ export function Layout() {
                 const usuariosNested =
                   item.to === '/admin/usuarios' &&
                   location.pathname.startsWith('/admin/usuarios');
-                return isActive || usuariosNested ? 'active' : undefined;
+                const peopleNested =
+                  item.to.startsWith('/people/') &&
+                  location.pathname.startsWith(item.to);
+                return isActive || usuariosNested || peopleNested
+                  ? 'active'
+                  : undefined;
               }}
             >
               {item.label}
@@ -74,6 +76,16 @@ export function Layout() {
       </aside>
       <main className="main">
         <div className="crm-layout-tools" aria-label="Herramientas">
+          <ThemeToggleButton />
+          {user && (
+            <div
+              className="crm-layout-user-avatar"
+              title={`${user.nombre} ${user.apellido ?? ''}`.trim()}
+              aria-hidden
+            >
+              {layoutUserInitials(user.nombre, user.apellido)}
+            </div>
+          )}
           <NotificationBell />
         </div>
         <motion.div

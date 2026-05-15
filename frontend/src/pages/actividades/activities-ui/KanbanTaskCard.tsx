@@ -20,6 +20,10 @@ export function KanbanTaskCard({
 }) {
   const compact = cardProps.layoutDensity === 'compact';
   const stripClass = compact ? 'w-9' : 'w-11';
+  const surfaceLight = cardProps.surfaceLight === true;
+  const dragStripClass = surfaceLight
+    ? `z-20 flex h-full min-h-[5rem] flex-1 cursor-grab touch-none flex-col items-center justify-center gap-1 rounded-l-2xl border-y border-l border-slate-200 bg-slate-50 px-1.5 py-2 text-slate-500 shadow-sm transition hover:border-blue-300 hover:text-blue-800 active:cursor-grabbing ${compact ? 'min-h-[4.5rem] rounded-l-xl' : ''}`
+    : `z-20 flex h-full min-h-[5rem] flex-1 cursor-grab touch-none flex-col items-center justify-center gap-1 rounded-l-2xl border-y border-l border-slate-700/60 bg-slate-950/90 px-1.5 py-2 text-slate-500 shadow-sm backdrop-blur-sm transition hover:border-cyan-500/40 hover:text-cyan-200/90 active:cursor-grabbing ${compact ? 'min-h-[4.5rem] rounded-l-xl' : ''}`;
   return (
     <motion.div
       layout
@@ -35,7 +39,7 @@ export function KanbanTaskCard({
             e.dataTransfer.setData('text/plain', activity.id);
             e.dataTransfer.effectAllowed = 'move';
           }}
-          className={`z-20 flex h-full min-h-[5rem] flex-1 cursor-grab touch-none flex-col items-center justify-center gap-1 rounded-l-2xl border-y border-l border-slate-700/60 bg-slate-950/90 px-1.5 py-2 text-slate-500 shadow-sm backdrop-blur-sm transition hover:border-cyan-500/40 hover:text-cyan-200/90 active:cursor-grabbing ${compact ? 'min-h-[4.5rem] rounded-l-xl' : ''}`}
+          className={`${dragStripClass}`}
           title="Arrastrar desde aquí a otra columna"
           aria-label="Arrastrar tarjeta a otra columna"
           role="button"

@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, type Company, type ProjectListSummary } from '../../lib/api';
 import { MONEDAS_COTIZACION, formatCurrencyAmount } from '../../lib/currency';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import type { UserRole } from '../../lib/roles';
 import { canSeeCosts } from '../../lib/roles';
 
@@ -15,6 +16,9 @@ type SortKey = 'nombre' | 'proyectos';
 export function CompaniesPage() {
   const qc = useQueryClient();
   const { user } = useAuth();
+  const { resolvedTheme } = useTheme();
+  const themeLight = resolvedTheme === 'light';
+  const LIVE_REFRESH_MS = 30_000;
   const uid = user?.id;
   const rol = user?.rol as UserRole | undefined;
   const esResponsable = rol === 'RESPONSABLE';
@@ -26,6 +30,8 @@ export function CompaniesPage() {
     queryFn: () => apiFetch<Company[]>('/companies'),
     enabled: !!uid,
     staleTime: 60_000,
+    refetchInterval: LIVE_REFRESH_MS,
+    refetchIntervalInBackground: false,
   });
 
   const { data: allProjects = [] } = useQuery({
@@ -33,6 +39,8 @@ export function CompaniesPage() {
     queryFn: () => apiFetch<ProjectListSummary[]>('/projects/summary'),
     enabled: !!uid && companies.length > 0,
     staleTime: 60_000,
+    refetchInterval: LIVE_REFRESH_MS,
+    refetchIntervalInBackground: false,
   });
 
   const { data: contactCountMap = {} } = useQuery({
@@ -208,7 +216,7 @@ export function CompaniesPage() {
   }
 
   const inputClass =
-    'mt-1.5 w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20';
+    'mt-1.5 w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20 dark:border-slate-600 dark:bg-slate-900/90 dark:text-slate-100 dark:placeholder:text-slate-500';
 
   return (
     <motion.div
@@ -217,7 +225,7 @@ export function CompaniesPage() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, ease: EASE }}
     >
-      <header className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-white via-slate-50/80 to-teal-50/40 px-5 py-7 shadow-[0_1px_0_rgba(15,23,42,0.06),0_16px_48px_-20px_rgba(15,23,42,0.15)] sm:px-8">
+      <header className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-white via-slate-50/80 to-teal-50/40 px-5 py-7 shadow-[0_1px_0_rgba(15,23,42,0.06),0_16px_48px_-20px_rgba(15,23,42,0.15)] dark:border-slate-700/80 dark:from-slate-900 dark:via-slate-900/90 dark:to-slate-900/70 dark:shadow-[0_16px_48px_-20px_rgba(0,0,0,0.45)] sm:px-8">
         <div
           className="pointer-events-none absolute -right-20 -top-28 h-56 w-56 rounded-full bg-teal-400/10 blur-3xl"
           aria-hidden
@@ -318,7 +326,7 @@ export function CompaniesPage() {
                       ? 'border-amber-200/80 bg-amber-50/40'
                       : item.tone === 'teal'
                         ? 'border-teal-200/80 bg-teal-50/35'
-                        : 'border-slate-200/80 bg-white/85'
+                        : 'border-slate-200/80 bg-white dark:border-slate-700/75 dark:bg-slate-900/85'
               }`}
             >
               <p className="text-[0.62rem] font-semibold uppercase tracking-wider text-slate-500">
@@ -338,7 +346,7 @@ export function CompaniesPage() {
       {puedeAltaCliente && (
         <motion.form
           onSubmit={onSubmitAlta}
-          className="mt-8 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.2)] sm:p-7"
+          className="mt-8 rounded-2xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 p-5 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.2)] sm:p-7"
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.08, duration: 0.35, ease: EASE }}
@@ -355,7 +363,11 @@ export function CompaniesPage() {
             </div>
             <motion.button
               type="submit"
-              className="inline-flex min-h-[2.5rem] items-center justify-center rounded-xl bg-gradient-to-r from-teal-600 to-teal-500 px-5 text-sm font-semibold text-white shadow-md shadow-teal-600/25 disabled:opacity-60"
+              className={
+                themeLight
+                  ? 'inline-flex min-h-[2.5rem] items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 text-sm font-semibold text-white shadow-md shadow-blue-600/25 disabled:opacity-60'
+                  : 'inline-flex min-h-[2.5rem] items-center justify-center rounded-xl bg-gradient-to-r from-teal-600 to-teal-500 px-5 text-sm font-semibold text-white shadow-md shadow-teal-600/25 disabled:opacity-60'
+              }
               disabled={createCompany.isPending}
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.98 }}
@@ -517,7 +529,7 @@ export function CompaniesPage() {
         </p>
       )}
 
-      <div className="mt-8 rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-inner shadow-slate-900/5 sm:p-5">
+      <div className="mt-8 rounded-2xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/92 p-4 shadow-inner shadow-slate-900/5 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <span className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-slate-500">
             Búsqueda y filtros
@@ -554,7 +566,7 @@ export function CompaniesPage() {
             </div>
           </div>
           <select
-            className="h-11 min-w-[9rem] rounded-xl border border-slate-200/90 bg-white px-3 text-sm font-medium text-slate-800"
+            className="h-11 min-w-[9rem] rounded-xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 px-3 text-sm font-medium text-slate-800"
             value={estadoF}
             onChange={(e) =>
               setEstadoF(e.target.value as typeof estadoF)
@@ -565,7 +577,7 @@ export function CompaniesPage() {
             <option value="inactivo">Solo inactivas</option>
           </select>
           <select
-            className="h-11 min-w-[10rem] rounded-xl border border-slate-200/90 bg-white px-3 text-sm font-medium text-slate-800"
+            className="h-11 min-w-[10rem] rounded-xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 px-3 text-sm font-medium text-slate-800"
             value={proyectosF}
             onChange={(e) =>
               setProyectosF(e.target.value as typeof proyectosF)
@@ -576,7 +588,7 @@ export function CompaniesPage() {
             <option value="sin">Sin proyectos</option>
           </select>
           <select
-            className="h-11 min-w-[10rem] rounded-xl border border-slate-200/90 bg-white px-3 text-sm font-medium text-slate-800 disabled:opacity-50"
+            className="h-11 min-w-[10rem] rounded-xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 px-3 text-sm font-medium text-slate-800 disabled:opacity-50"
             value={contactosF}
             onChange={(e) =>
               setContactosF(e.target.value as typeof contactosF)
@@ -593,7 +605,7 @@ export function CompaniesPage() {
             <option value="sin">Sin contactos</option>
           </select>
           <select
-            className="h-11 min-w-[11rem] rounded-xl border border-slate-200/90 bg-white px-3 text-sm font-medium text-slate-800"
+            className="h-11 min-w-[11rem] rounded-xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 px-3 text-sm font-medium text-slate-800"
             value={sort}
             onChange={(e) => setSort(e.target.value as SortKey)}
           >
@@ -613,7 +625,7 @@ export function CompaniesPage() {
           ))}
         </div>
       ) : (
-        <div className="mt-8 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_18px_50px_-24px_rgba(15,23,42,0.2)]">
+        <div className="mt-8 overflow-hidden rounded-2xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 shadow-[0_18px_50px_-24px_rgba(15,23,42,0.2)]">
           {filtered.length === 0 ? (
             <div className="px-6 py-16 text-center">
               <p className="text-sm font-medium text-slate-600">
@@ -697,7 +709,7 @@ export function CompaniesPage() {
                         <td className="px-4 py-3.5 text-right align-top">
                           <Link
                             to={`/crm/empresas/${c.id}`}
-                            className="inline-flex rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-teal-700 shadow-sm transition hover:border-teal-300 hover:bg-teal-50"
+                            className="inline-flex rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-teal-700 shadow-sm transition hover:border-teal-300 hover:bg-teal-50 dark:border-slate-600 dark:bg-slate-900/90 dark:text-teal-300 dark:hover:border-teal-600 dark:hover:bg-slate-800/80"
                           >
                             Ver ficha
                           </Link>

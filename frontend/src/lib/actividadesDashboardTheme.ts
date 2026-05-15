@@ -1,17 +1,23 @@
-const STORAGE_KEY = 'crm-actividades-light';
+/** Evento al cambiar el modo claro/oscuro del dashboard de actividades (localStorage + UI). */
+export const ACTIVIDADES_DASHBOARD_THEME_EVENT = 'actividades-dashboard-theme';
 
-export const ACTIVIDADES_DASHBOARD_THEME_EVENT = 'crm-actividades-theme';
+const STORAGE_KEY = 'crm-actividades-dashboard-light';
 
 export function readActividadesDashboardLight(): boolean {
   if (typeof window === 'undefined') return false;
-  return window.localStorage.getItem(STORAGE_KEY) === '1';
+  try {
+    return localStorage.getItem(STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
 }
 
-export function toggleActividadesDashboardLight(): void {
-  if (readActividadesDashboardLight()) {
-    window.localStorage.removeItem(STORAGE_KEY);
-  } else {
-    window.localStorage.setItem(STORAGE_KEY, '1');
+export function writeActividadesDashboardLight(light: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(STORAGE_KEY, light ? 'true' : 'false');
+  } catch {
+    /* ignore quota / private mode */
   }
-  window.dispatchEvent(new Event(ACTIVIDADES_DASHBOARD_THEME_EVENT));
+  window.dispatchEvent(new CustomEvent(ACTIVIDADES_DASHBOARD_THEME_EVENT));
 }

@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationsProvider } from './context/NotificationsContext';
+import { ThemeProvider } from './context/ThemeContext';
 import type { UserRole } from './lib/roles';
 import { queryClient } from './queryClient';
 import { Layout } from './pages/Layout';
@@ -19,6 +20,9 @@ import { UserProfilePage } from './pages/admin/UserProfilePage';
 import { AnalyticsHubPage } from './pages/analytics/AnalyticsHubPage';
 import { ApprovalsPage } from './pages/operacion/ApprovalsPage';
 import { ProjectBaseActivitiesBoardPage } from './pages/proyectos/ProjectBaseActivitiesBoardPage';
+import { PeopleIncidentsPage } from './pages/people/PeopleIncidentsPage';
+import { PeopleLeavePage } from './pages/people/PeopleLeavePage';
+import { PeopleEvaluationsPage } from './pages/people/PeopleEvaluationsPage';
 
 function PrivateRoute({ children }: { children: ReactNode }) {
   const { token } = useAuth();
@@ -77,6 +81,9 @@ function AppRoutes() {
         />
         <Route path="crm/empresas" element={<CompaniesPage />} />
         <Route path="crm/empresas/:id" element={<CompanyDetailPage />} />
+        <Route path="people/incidencias" element={<PeopleIncidentsPage />} />
+        <Route path="people/ausencias" element={<PeopleLeavePage />} />
+        <Route path="people/evaluaciones" element={<PeopleEvaluationsPage />} />
         <Route
           path="admin/usuarios/:userId"
           element={
@@ -112,9 +119,11 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <NotificationsProvider>
-          <BrowserRouter>
-            <AppRoutes />
-          </BrowserRouter>
+          <ThemeProvider>
+            <BrowserRouter>
+              <AppRoutes />
+            </BrowserRouter>
+          </ThemeProvider>
         </NotificationsProvider>
       </AuthProvider>
     </QueryClientProvider>

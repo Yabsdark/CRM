@@ -41,5 +41,10 @@ export function navForRole(rol: UserRole | undefined) {
           { to: '/operacion/aprobaciones', label: 'Aprobaciones' },
         ]
       : [];
-  return [...base, ...operacion, ...admin, ...users];
+  const talento = [
+    { to: '/people/incidencias', label: 'Incidencias' },
+    { to: '/people/ausencias', label: 'Ausencias' },
+    { to: '/people/evaluaciones', label: 'Evaluaciones' },
+  ];
+  return [...base, ...operacion, ...talento, ...admin, ...users];
 }

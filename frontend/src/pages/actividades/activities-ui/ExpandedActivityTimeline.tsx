@@ -126,17 +126,22 @@ function TimelineSegment({
   filled,
   pulse,
   pulseWarn,
+  surfaceLight = false,
 }: {
   filled: boolean;
   pulse: boolean;
   /** Indica aviso (p. ej. vence pronto) en el nodo a la derecha. */
   pulseWarn?: boolean;
+  surfaceLight?: boolean;
 }) {
   const fillClass = pulseWarn
     ? 'from-amber-500/90 to-amber-400/90'
     : 'from-emerald-500/95 to-cyan-500/80';
+  const trackClass = surfaceLight
+    ? 'bg-slate-200 ring-1 ring-slate-300/70'
+    : 'bg-slate-800/80 ring-1 ring-slate-700/30';
   return (
-    <div className="relative h-[5px] min-w-[12px] flex-1 self-center overflow-hidden rounded-full bg-slate-800/80 ring-1 ring-slate-700/30">
+    <div className={`relative h-[5px] min-w-[12px] flex-1 self-center overflow-hidden rounded-full ${trackClass}`}>
       <motion.div
         className={`absolute inset-y-0 left-0 rounded-full bg-gradient-to-r ${fillClass} ${
           pulseWarn ? 'shadow-[0_0_14px_rgba(250,204,21,0.25)]' : 'shadow-[0_0_12px_rgba(45,212,191,0.22)]'
@@ -162,6 +167,7 @@ export function ExpandedActivityTimeline({
   patchActivityFields,
   patchEquipo,
   responsableEquipoOptions,
+  surfaceLight = false,
 }: {
   a: Actividad;
   /** Actividad raíz + subtareas del mismo lote. Si se omite, se usa solo `a`. */
@@ -177,6 +183,7 @@ export function ExpandedActivityTimeline({
     isPending: boolean;
   };
   responsableEquipoOptions: PublicUser[];
+  surfaceLight?: boolean;
 }) {
   const tasks = useMemo(
     () => (bundleTasks && bundleTasks.length > 0 ? bundleTasks : [a]),
@@ -502,14 +509,69 @@ export function ExpandedActivityTimeline({
     return `Hito · ${s.defaultLabel}`;
   };
 
+  function milestoneCircleClasses(mark: StepMark): string {
+    if (surfaceLight) {
+      if (mark === 'danger') {
+        return 'border-rose-500 bg-rose-50 text-rose-800 ring-1 ring-rose-200/90';
+      }
+      if (mark === 'warn') {
+        return 'border-amber-500 bg-amber-50 text-amber-900 ring-1 ring-amber-200/90';
+      }
+      if (mark === 'fail') {
+        return 'border-slate-400 bg-slate-100 text-slate-800 ring-1 ring-slate-300/80';
+      }
+      if (mark === 'blocked') {
+        return 'border-amber-500 bg-amber-50 text-amber-900 ring-1 ring-amber-200/80';
+      }
+      if (mark === 'check') {
+        return 'border-emerald-600 bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200/90';
+      }
+      return 'border-slate-300 bg-white text-slate-600 ring-1 ring-slate-200 hover:border-slate-400';
+    }
+    if (mark === 'danger') {
+      return 'border-rose-500/75 bg-rose-950/55 text-rose-50 ring-1 ring-rose-500/30';
+    }
+    if (mark === 'warn') {
+      return 'border-amber-500/65 bg-amber-950/45 text-amber-100 ring-1 ring-amber-500/35';
+    }
+    if (mark === 'fail') {
+      return 'border-slate-500/85 bg-slate-800/70 text-slate-100 ring-1 ring-slate-600/35';
+    }
+    if (mark === 'blocked') {
+      return 'border-amber-500/60 bg-amber-950/40 text-amber-100';
+    }
+    if (mark === 'check') {
+      return 'border-emerald-500/55 bg-emerald-950/45 text-emerald-100 ring-1 ring-emerald-500/25';
+    }
+    return 'border-slate-500/70 bg-slate-900/90 text-slate-400 hover:border-slate-500';
+  }
+
   return (
-    <div className="min-w-0 rounded-xl border border-slate-800/80 bg-slate-950/40 p-4 ring-1 ring-slate-800/50">
+    <div
+      className={
+        surfaceLight
+          ? 'min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm ring-1 ring-slate-200/70'
+          : 'min-w-0 rounded-xl border border-slate-800/80 bg-slate-950/40 p-4 ring-1 ring-slate-800/50'
+      }
+    >
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
+        <p
+          className={
+            surfaceLight
+              ? 'text-[10px] font-bold uppercase tracking-[0.14em] text-slate-600'
+              : 'text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500'
+          }
+        >
           Cronograma
           {isAggregated ? (
-            <span className="ml-1.5 font-medium normal-case text-slate-500/90">
+            <span
+              className={
+                surfaceLight
+                  ? 'ml-1.5 font-medium normal-case text-slate-600'
+                  : 'ml-1.5 font-medium normal-case text-slate-500/90'
+              }
+            >
               ·{' '}
               {bundleRollup.subCount > 0
                 ? `${bundleRollup.subCount} subtarea${bundleRollup.subCount === 1 ? '' : 's'} + matriz`
@@ -518,8 +580,14 @@ export function ExpandedActivityTimeline({
           ) : null}
         </p>
         {isAggregated ? (
-          <p className="mt-1.5 text-[9px] leading-relaxed text-slate-400">
-            Fechas = las de <span className="text-slate-300/90">esta fila</span> (como en Milestones);
+          <p
+            className={
+              surfaceLight
+                ? 'mt-1.5 text-[9px] leading-relaxed text-slate-600'
+                : 'mt-1.5 text-[9px] leading-relaxed text-slate-400'
+            }
+          >
+            Fechas = las de <span className={surfaceLight ? 'text-slate-800' : 'text-slate-300/90'}>esta fila</span> (como en Milestones);
             aviso vence = esa misma fecha. ✓/✕ revisión = tablero del lote. Rango, «Hoy» y Gantt = todo
             el lote.
           </p>
@@ -527,7 +595,11 @@ export function ExpandedActivityTimeline({
         </div>
         <button
           type="button"
-          className="shrink-0 self-start rounded-lg border border-slate-600/50 bg-slate-900/60 px-2.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:border-emerald-500/40 hover:bg-slate-800/60 hover:text-emerald-100/90"
+          className={
+            surfaceLight
+              ? 'shrink-0 self-start rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[10px] font-semibold text-slate-700 shadow-sm transition hover:border-blue-400 hover:bg-slate-50 hover:text-blue-800'
+              : 'shrink-0 self-start rounded-lg border border-slate-600/50 bg-slate-900/60 px-2.5 py-1.5 text-[10px] font-semibold text-slate-200 transition hover:border-emerald-500/40 hover:bg-slate-800/60 hover:text-emerald-100/90'
+          }
           onClick={() => setGanttOpen(true)}
         >
           Ver Gantt
@@ -535,7 +607,11 @@ export function ExpandedActivityTimeline({
       </div>
 
       <div
-        className="relative min-h-[2rem] w-full cursor-pointer rounded-lg px-0.5 ring-1 ring-transparent transition hover:ring-slate-600/30"
+        className={
+          surfaceLight
+            ? 'relative min-h-[2rem] w-full cursor-pointer rounded-lg px-0.5 ring-1 ring-transparent transition hover:ring-slate-300/80'
+            : 'relative min-h-[2rem] w-full cursor-pointer rounded-lg px-0.5 ring-1 ring-transparent transition hover:ring-slate-600/30'
+        }
         onClick={() => setGanttOpen(true)}
         title="Clic en la franja o en «Ver Gantt» para abrir el cronograma detallado"
         role="presentation"
@@ -550,7 +626,11 @@ export function ExpandedActivityTimeline({
               style={{ left: `${todayPct * 100}%` }}
             />
             <span
-              className="absolute left-0 top-0 -translate-x-1/2 -translate-y-0.5 rounded border border-emerald-500/40 bg-emerald-950/90 px-1 py-0.5 text-[7px] font-bold uppercase leading-none tracking-wide text-emerald-200"
+              className={
+                surfaceLight
+                  ? 'absolute left-0 top-0 -translate-x-1/2 -translate-y-0.5 rounded border border-emerald-400 bg-emerald-50 px-1 py-0.5 text-[7px] font-bold uppercase leading-none tracking-wide text-emerald-900 shadow-sm'
+                  : 'absolute left-0 top-0 -translate-x-1/2 -translate-y-0.5 rounded border border-emerald-500/40 bg-emerald-950/90 px-1 py-0.5 text-[7px] font-bold uppercase leading-none tracking-wide text-emerald-200'
+              }
               style={{ left: `${todayPct * 100}%` }}
             >
               Hoy
@@ -565,6 +645,7 @@ export function ExpandedActivityTimeline({
                 filled={segmentAfterMilestone(i - 1)}
                 pulse={false}
                 pulseWarn={s.mark === 'warn'}
+                surfaceLight={surfaceLight}
               />
             ) : null}
             <div
@@ -580,7 +661,11 @@ export function ExpandedActivityTimeline({
             >
               <button
                 type="button"
-                className="absolute -right-0 -top-1 z-20 rounded p-0.5 text-[10px] text-slate-500 opacity-0 transition hover:text-slate-200 group-hover:opacity-100"
+                className={
+                  surfaceLight
+                    ? 'absolute -right-0 -top-1 z-20 rounded p-0.5 text-[10px] text-slate-500 opacity-0 transition hover:text-slate-900 group-hover:opacity-100'
+                    : 'absolute -right-0 -top-1 z-20 rounded p-0.5 text-[10px] text-slate-500 opacity-0 transition hover:text-slate-200 group-hover:opacity-100'
+                }
                 title="Ampliar detalle del hito"
                 aria-label="Ampliar detalle"
                 onClick={(e) => {
@@ -594,7 +679,11 @@ export function ExpandedActivityTimeline({
               {(hoverMenuKey === s.key || menu?.key === s.key) && (
                 <button
                   type="button"
-                  className="absolute -left-0 -top-1 z-20 rounded p-0.5 text-slate-500 hover:text-slate-200"
+                  className={
+                    surfaceLight
+                      ? 'absolute -left-0 -top-1 z-20 rounded p-0.5 text-slate-500 hover:text-slate-900'
+                      : 'absolute -left-0 -top-1 z-20 rounded p-0.5 text-slate-500 hover:text-slate-200'
+                  }
                   aria-label="Menú del hito"
                   onClick={(e) => {
                     e.stopPropagation();
@@ -615,19 +704,7 @@ export function ExpandedActivityTimeline({
                   onCircleClick(s.key);
                 }}
                 animate={{ scale: 1 }}
-                className={`relative z-10 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 text-[12px] font-bold shadow-sm transition-shadow ${
-                  s.mark === 'danger'
-                    ? 'border-rose-500/75 bg-rose-950/55 text-rose-50 ring-1 ring-rose-500/30'
-                    : s.mark === 'warn'
-                      ? 'border-amber-500/65 bg-amber-950/45 text-amber-100 ring-1 ring-amber-500/35'
-                    : s.mark === 'fail'
-                      ? 'border-slate-500/85 bg-slate-800/70 text-slate-100 ring-1 ring-slate-600/35'
-                    : s.mark === 'blocked'
-                      ? 'border-amber-500/60 bg-amber-950/40 text-amber-100'
-                      : s.mark === 'check'
-                        ? 'border-emerald-500/55 bg-emerald-950/45 text-emerald-100 ring-1 ring-emerald-500/25'
-                        : 'border-slate-500/70 bg-slate-900/90 text-slate-400 hover:border-slate-500'
-                } ${canOpenCalendar ? 'cursor-pointer' : 'cursor-default'}`}
+                className={`relative z-10 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 text-[12px] font-bold shadow-sm transition-shadow ${milestoneCircleClasses(s.mark)} ${canOpenCalendar ? 'cursor-pointer' : 'cursor-default'}`}
               >
                 {s.mark === 'blocked'
                   ? '⏸'
@@ -644,7 +721,11 @@ export function ExpandedActivityTimeline({
 
               <button
                 type="button"
-                className="mt-3 w-full text-center text-[10px] font-semibold text-slate-200/95 transition hover:text-cyan-200/90"
+                className={
+                  surfaceLight
+                    ? 'mt-3 w-full text-center text-[10px] font-semibold text-slate-800 transition hover:text-blue-700'
+                    : 'mt-3 w-full text-center text-[10px] font-semibold text-slate-200/95 transition hover:text-cyan-200/90'
+                }
                 title="Clic: historial y comentarios del hito"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -656,7 +737,11 @@ export function ExpandedActivityTimeline({
 
               {editCaption === s.key ? (
                 <input
-                  className="mt-1 w-full rounded border border-slate-600 bg-slate-900 px-1 py-0.5 text-center text-[10px] text-slate-200"
+                  className={
+                    surfaceLight
+                      ? 'mt-1 w-full rounded border border-slate-300 bg-white px-1 py-0.5 text-center text-[10px] text-slate-900'
+                      : 'mt-1 w-full rounded border border-slate-600 bg-slate-900 px-1 py-0.5 text-center text-[10px] text-slate-200'
+                  }
                   defaultValue={captions[s.key] ?? ''}
                   placeholder="Etiqueta / nota breve"
                   autoFocus
@@ -675,7 +760,11 @@ export function ExpandedActivityTimeline({
               ) : (
                 <button
                   type="button"
-                  className="mt-1 min-h-[1.1rem] w-full max-w-full px-0.5 text-center text-[10px] text-slate-400 hover:text-slate-300"
+                  className={
+                    surfaceLight
+                      ? 'mt-1 min-h-[1.1rem] w-full max-w-full px-0.5 text-center text-[10px] text-slate-600 hover:text-slate-900'
+                      : 'mt-1 min-h-[1.1rem] w-full max-w-full px-0.5 text-center text-[10px] text-slate-400 hover:text-slate-300'
+                  }
                   title="Doble clic para añadir nota (se guarda en este navegador)"
                   onClick={(e) => e.stopPropagation()}
                   onDoubleClick={(e) => {
@@ -692,7 +781,11 @@ export function ExpandedActivityTimeline({
               {editDate === s.key ? (
                 <input
                   type="date"
-                  className="mt-1 w-full max-w-[9.5rem] rounded border border-slate-600 bg-slate-900 px-1 py-0.5 text-[10px] text-slate-200"
+                  className={
+                    surfaceLight
+                      ? 'mt-1 w-full max-w-[9.5rem] rounded border border-slate-300 bg-white px-1 py-0.5 text-[10px] text-slate-900'
+                      : 'mt-1 w-full max-w-[9.5rem] rounded border border-slate-600 bg-slate-900 px-1 py-0.5 text-[10px] text-slate-200'
+                  }
                   defaultValue={s.iso ?? ''}
                   autoFocus
                   onClick={(e) => e.stopPropagation()}
@@ -712,10 +805,16 @@ export function ExpandedActivityTimeline({
                   type="button"
                   className={`mt-0.5 truncate text-[11px] font-semibold ${
                     s.mark === 'danger'
-                      ? 'text-rose-200'
+                      ? surfaceLight
+                        ? 'text-rose-700'
+                        : 'text-rose-200'
                       : s.mark === 'warn'
-                        ? 'text-amber-200/95'
-                        : 'text-slate-200'
+                        ? surfaceLight
+                          ? 'text-amber-800'
+                          : 'text-amber-200/95'
+                        : surfaceLight
+                          ? 'text-slate-800'
+                          : 'text-slate-200'
                   }`}
                   title={s.date}
                   onClick={(e) => e.stopPropagation()}
@@ -731,7 +830,11 @@ export function ExpandedActivityTimeline({
               )}
               {'subline' in s && (s as { subline?: string }).subline ? (
                 <p
-                  className="mt-1 max-w-[11.5rem] px-0.5 text-center text-[9px] leading-snug text-slate-300/95 sm:max-w-none"
+                  className={
+                    surfaceLight
+                      ? 'mt-1 max-w-[11.5rem] px-0.5 text-center text-[9px] leading-snug text-slate-600 sm:max-w-none'
+                      : 'mt-1 max-w-[11.5rem] px-0.5 text-center text-[9px] leading-snug text-slate-300/95 sm:max-w-none'
+                  }
                   title={(s as { subline?: string }).subline}
                 >
                   {(s as { subline?: string }).subline}

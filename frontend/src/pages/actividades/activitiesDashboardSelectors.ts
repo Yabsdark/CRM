@@ -29,6 +29,130 @@ export function activityExplicitCosto(
   return x;
 }
 
+/** Soporta importes con símbolos/espacios/separadores (ej. "$ 1,250,000.50"). */
+function parseMoneyNum(n: string | number | null | undefined): number | null {
+  if (n === undefined || n === null || n === '') return null;
+  if (typeof n === 'number') return Number.isFinite(n) ? n : null;
+  const raw = String(n).trim();
+  if (!raw) return null;
+  const cleaned = raw.replace(/[^\d.,-]/g, '');
+  if (!cleaned) return null;
+  const lastComma = cleaned.lastIndexOf(',');
+  const lastDot = cleaned.lastIndexOf('.');
+  const decimalSep =
+    lastComma > lastDot ? ',' : lastDot > lastComma ? '.' : null;
+  let normalized = cleaned;
+  if (decimalSep === ',') {
+    normalized = cleaned.replace(/\./g, '').replace(',', '.');
+  } else if (decimalSep === '.') {
+    normalized = cleaned.replace(/,/g, '');
+  } else {
+    normalized = cleaned.replace(/[.,]/g, '');
+  }
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function parsePresupuestoDisponibleManual(
+  raw: string | null | undefined,
+): number | null {
+  if (raw == null || raw === '') return null;
+  const n = parseFloat(String(raw));
+  return Number.isFinite(n) ? n : null;
+}
+
+function aggregateProjectTasksPlanReg(tasks: Actividad[]): {
+  plan: number;
+  reg: number;
+} {
+  let plan = 0;
+  let reg = 0;
+  for (const t of tasks) {
+    plan += parseHours(t.duracionEstimadaHoras);
+    reg += t.horasRegistradas ?? 0;
+  }
+  return { plan, reg };
+}
+
+function projectBudgetHours(
+  proyecto: NonNullable<Actividad['proyecto']>,
+  tasks: Actividad[],
+): number {
+  const base = proyecto.horasPlaneadasBase;
+  if (base != null && base !== '') {
+    const p = parseHours(base);
+    if (p > 0) return p;
+  }
+  return aggregateProjectTasksPlanReg(tasks).plan;
+}
+
+/**
+ * Presupuesto de proyecto (misma prioridad que la tabla de actividades):
+ * `presupuestoVenta` del proyecto; si falta, suma costos explícitos de tareas;
+ * si aún falta, suma disponible manual de actividades.
+ */
+function projectBudgetFallbackFromTasks(tasks: Actividad[]): {
+  amount: number;
+  source: 'activity_cost' | 'activity_manual_disponible';
+} | null {
+  let sumCostoExplicito = 0;
+  let sumDisponibleManual = 0;
+  for (const t of tasks) {
+    const explicit = parseMoneyNum(t.costoEstimado);
+    if (explicit != null && explicit > 0) sumCostoExplicito += explicit;
+    const manual = parsePresupuestoDisponibleManual(t.presupuestoDisponibleManual);
+    if (manual != null && manual > 0) sumDisponibleManual += manual;
+  }
+  if (sumCostoExplicito > 0) {
+    return { amount: sumCostoExplicito, source: 'activity_cost' };
+  }
+  if (sumDisponibleManual > 0) {
+    return {
+      amount: sumDisponibleManual,
+      source: 'activity_manual_disponible',
+    };
+  }
+  return null;
+}
+
+function tasksInProjectLookup(
+  lookupActs: Actividad[],
+  idProyecto: string,
+): Actividad[] {
+  return lookupActs.filter(
+    (x) => x.idProyecto === idProyecto && x.activo !== false,
+  );
+}
+
+/**
+ * Monto de referencia por actividad: `costoEstimado` explícito, o parte del
+ * presupuesto del proyecto prorrateada por horas plan de la tarea / horas
+ * base del proyecto (alineado con `ActividadesTableTree`).
+ */
+export function activityReferenceCosto(
+  a: Actividad,
+  lookupActs: Actividad[],
+): number | null {
+  const explicit = activityExplicitCosto(a);
+  if (explicit != null) return explicit;
+  const pid = a.idProyecto;
+  if (!pid) return null;
+  const tasks = tasksInProjectLookup(lookupActs, pid);
+  if (tasks.length === 0) return null;
+  const proyecto =
+    a.proyecto ?? tasks.find((t) => t.proyecto)?.proyecto ?? null;
+  if (!proyecto) return null;
+  const projectBudgetExplicit = parseMoneyNum(proyecto.presupuestoVenta);
+  const projectBudgetFallback = projectBudgetFallbackFromTasks(tasks);
+  const cotizadoProyecto =
+    projectBudgetExplicit ?? projectBudgetFallback?.amount ?? null;
+  if (cotizadoProyecto == null || cotizadoProyecto <= 0) return null;
+  const budgetH = projectBudgetHours(proyecto, tasks);
+  const plan = parseHours(a.duracionEstimadaHoras);
+  if (budgetH <= 0 || plan <= 0) return null;
+  return (plan / budgetH) * cotizadoProyecto;
+}
+
 export function isPastDueDate(iso: string): boolean {
   const d = new Date(`${iso}T12:00:00`);
   const today = new Date();
@@ -171,14 +295,22 @@ export type DashboardKpisClient = {
   dispApprox: number;
 };
 
+export type ComputeActividadesKpisOpts = {
+  /** Lista completa (o suficiente) para prorratear presupuesto por proyecto; por defecto `acts`. */
+  projectLookupActs?: Actividad[];
+};
+
 /**
- * KPIs solo con datos locales. Solo suma dinero si existe `costoEstimado` explícito en la actividad.
+ * KPIs en cliente. Costo de referencia: `costoEstimado` explícito o parte del
+ * presupuesto del proyecto (misma lógica que la tabla de actividades).
  * `dispApprox`: suma de (cot - reg/plan*cot) por actividad con costo y plan > 0.
  */
 export function computeActividadesKpis(
   acts: Actividad[],
   canEcon: boolean,
+  opts?: ComputeActividadesKpisOpts,
 ): DashboardKpisClient {
+  const lookup = opts?.projectLookupActs ?? acts;
   const total = acts.length;
   const pendientes = acts.filter((a) =>
     ['PENDIENTE', 'EN_PROGRESO'].includes(a.estado),
@@ -202,7 +334,7 @@ export function computeActividadesKpis(
       }
     }
     if (!canEcon) continue;
-    const cot = activityExplicitCosto(a);
+    const cot = activityReferenceCosto(a, lookup);
     if (cot === null) continue;
     cotSum += cot;
     const plan = parseHours(a.duracionEstimadaHoras);
@@ -255,8 +387,9 @@ export function mergeDashboardKpis(
   _server: ActivitiesQueryStats | null | undefined,
   clientFiltered: Actividad[],
   canEcon: boolean,
+  opts?: ComputeActividadesKpisOpts,
 ): DashboardKpiRowModel {
-  const econ = computeActividadesKpis(clientFiltered, canEcon);
+  const econ = computeActividadesKpis(clientFiltered, canEcon, opts);
   return {
     total: econ.total,
     pendientes: econ.pendientes,

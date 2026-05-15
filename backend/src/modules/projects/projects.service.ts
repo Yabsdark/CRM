@@ -62,6 +62,34 @@ export class ProjectsService {
     }
   }
 
+  private normalizeProjectName(value: string): string {
+    const text = value.trim();
+    if (!text) {
+      throw new BadRequestException('El nombre del proyecto es obligatorio');
+    }
+    return text;
+  }
+
+  private async assertUniqueProjectName(
+    nombreProyecto: string,
+    excludeId?: string,
+  ): Promise<void> {
+    const qb = this.repo
+      .createQueryBuilder('p')
+      .where('LOWER(BTRIM(p.nombreProyecto)) = LOWER(BTRIM(:nombreProyecto))', {
+        nombreProyecto,
+      });
+    if (excludeId) {
+      qb.andWhere('p.id <> :excludeId', { excludeId });
+    }
+    const existing = await qb.select(['p.id', 'p.nombreProyecto']).getOne();
+    if (existing) {
+      throw new BadRequestException(
+        `Ya existe un proyecto con el nombre "${existing.nombreProyecto}"`,
+      );
+    }
+  }
+
   private async loadProject(id: string): Promise<Project> {
     const p = await this.repo.findOne({ where: { id } });
     if (!p) {
@@ -337,6 +365,8 @@ export class ProjectsService {
   }
 
   async create(dto: CreateProjectDto, user?: User) {
+    const nombreProyecto = this.normalizeProjectName(dto.nombreProyecto);
+    await this.assertUniqueProjectName(nombreProyecto);
     const company = await this.companies.findOne({
       where: { id: dto.idEmpresa },
     });
@@ -381,7 +411,7 @@ export class ProjectsService {
     const moneda = (dto.monedaPresupuesto ?? 'MXN').toUpperCase();
     const row = this.repo.create({
       idEmpresa: dto.idEmpresa,
-      nombreProyecto: dto.nombreProyecto,
+      nombreProyecto,
       tipoFacturacion: dto.tipoFacturacion,
       folioProyecto: dto.folioProyecto ?? null,
       presupuestoVenta: String(dto.presupuestoVenta ?? 0),
@@ -425,7 +455,9 @@ export class ProjectsService {
       throw new NotFoundException('Proyecto no encontrado');
     }
     if (dto.nombreProyecto !== undefined) {
-      p.nombreProyecto = dto.nombreProyecto;
+      const nombreProyecto = this.normalizeProjectName(dto.nombreProyecto);
+      await this.assertUniqueProjectName(nombreProyecto, p.id);
+      p.nombreProyecto = nombreProyecto;
     }
     if (dto.estado !== undefined) {
       p.estado = dto.estado;

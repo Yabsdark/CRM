@@ -200,6 +200,27 @@ export class ActivitiesService {
     return text;
   }
 
+  /**
+   * Alias legado del Excel: en subactividades, "Liberado" debe persistirse
+   * como el estado de sistema `COMPLETADA`.
+   */
+  private normalizeIncomingEstado(
+    estado: string | undefined,
+    isSubactivity: boolean,
+  ): string | undefined {
+    if (estado === undefined) {
+      return undefined;
+    }
+    const text = estado.trim();
+    if (!text) {
+      return text;
+    }
+    if (isSubactivity && text.replace(/\s+/g, ' ').toUpperCase() === 'LIBERADO') {
+      return ActivityEstado.COMPLETADA;
+    }
+    return text;
+  }
+
   private canAssignAsResponsable(
     target: User,
     supervisorIds: string[],
@@ -976,14 +997,18 @@ export class ActivitiesService {
       (user.rol === UserRole.RESPONSABLE || user.rol === UserRole.SUPERVISOR) &&
       (dto.costoEstimado !== undefined ||
         dto.presupuestoDisponibleManual !== undefined);
+    const requestedEstado = this.normalizeIncomingEstado(
+      dto.estado,
+      Boolean(a.idActividadPadre),
+    );
 
     if (
       needSupervisorApproval &&
-      dto.estado !== undefined &&
-      !(await this.isEstadoCodigoKnown(dto.estado))
+      requestedEstado !== undefined &&
+      !(await this.isEstadoCodigoKnown(requestedEstado))
     ) {
       throw new BadRequestException(
-        `Estado desconocido o no registrado en cat?logo: ${dto.estado}`,
+        `Estado desconocido o no registrado en cat?logo: ${requestedEstado}`,
       );
     }
 
@@ -997,11 +1022,11 @@ export class ActivitiesService {
       if (dto.revisionHasta !== undefined) {
         a.revisionHasta = dto.revisionHasta;
       }
-      if (dto.estado !== undefined) {
-        if (!(await this.canSetEstado(user, dto.estado))) {
+      if (requestedEstado !== undefined) {
+        if (!(await this.canSetEstado(user, requestedEstado))) {
           throw new ForbiddenException('No puedes asignar ese estado');
         }
-        a.estado = dto.estado;
+        a.estado = requestedEstado;
       }
     }
     if (dto.area !== undefined) {
@@ -1045,7 +1070,7 @@ export class ActivitiesService {
                 revisionHasta: a.revisionHasta,
               },
               requested: {
-                estado: dto.estado,
+                estado: requestedEstado,
                 inicioPlaneado: dto.inicioPlaneado,
                 revisionDesde: dto.revisionDesde,
                 revisionHasta: dto.revisionHasta,

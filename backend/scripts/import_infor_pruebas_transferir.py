@@ -1,4 +1,5 @@
 import os
+import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -7,6 +8,7 @@ from openpyxl import load_workbook
 
 
 EXCEL_PATH = r"C:\Users\Conalep2\Documents\Python programas\CRM\Informaicon\infor pruebas transferir.xlsx"
+MAX_SCAN_COL = 128
 
 
 def normalize_text(value) -> str:
@@ -19,6 +21,74 @@ def normalize_key(value: str) -> str:
     return normalize_text(value).lower()
 
 
+def normalize_project_name(value) -> str:
+    text = normalize_text(value)
+    if not text:
+        return ""
+    text = re.sub(r"\([^)]*https?://[^)]*\)", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*\([^)]*\)$", " ", text)
+    text = re.sub(r"\s+,", ",", text)
+    text = re.sub(r",\s*,+", ",", text)
+    text = re.sub(r"\s+", " ", text).strip(" ,")
+    return text
+
+
+def normalize_sgi_title(value) -> str:
+    text = normalize_text(value)
+    if not text:
+        return ""
+    m = re.fullmatch(r"(\d+)", text)
+    if m:
+        return f"Actividad SGI [{m.group(1)}]"
+    m = re.fullmatch(r"Actividad\s+SGI\s*\[(\d+)\]", text, flags=re.IGNORECASE)
+    if m:
+        return f"Actividad SGI [{m.group(1)}]"
+    return text
+
+
+def build_subactivity_title(general, specific) -> str:
+    g = normalize_text(general)
+    s = normalize_text(specific)
+    if g and s:
+        return f"{g} — {s}"
+    return g or s
+
+
+def normalize_estado_for_activity(estado: str, *, is_subactivity: bool) -> str:
+    text = normalize_text(estado) or "PENDIENTE"
+    if is_subactivity and normalize_key(text) == "liberado":
+        return "COMPLETADA"
+    return text
+
+
+SPANISH_MONTHS = {
+    "enero": 1,
+    "febrero": 2,
+    "marzo": 3,
+    "abril": 4,
+    "mayo": 5,
+    "junio": 6,
+    "julio": 7,
+    "agosto": 8,
+    "septiembre": 9,
+    "setiembre": 9,
+    "octubre": 10,
+    "noviembre": 11,
+    "diciembre": 12,
+}
+
+
+def today_iso() -> str:
+    return date.today().isoformat()
+
+
+def cell_value(ws, row: int, idx: dict[str, int], header: str):
+    col = idx.get(header)
+    if not col:
+        return None
+    return ws.cell(row, col).value
+
+
 def as_iso_date(value) -> str | None:
     if value is None or value == "":
         return None
@@ -29,21 +99,51 @@ def as_iso_date(value) -> str | None:
     text = normalize_text(value)
     if not text:
         return None
+
+    # Ej.: "07/02/2026 12:49 (GMT-6)".
+    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", text)
+    if m:
+        try:
+            d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            return date(y, mo, d).isoformat()
+        except Exception:
+            pass
+
+    # Ej.: "10 de junio de 2025 11:02" o ", 10 de junio de 202510 de junio de 2025 11:02".
+    m = re.search(
+        r"(\d{1,2})\s+de\s+([A-Za-zÁÉÍÓÚáéíóúñÑ]+)\s+de\s+(\d{4})",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if m:
+        try:
+            d = int(m.group(1))
+            mo = SPANISH_MONTHS[m.group(2).strip().lower()]
+            y = int(m.group(3))
+            return date(y, mo, d).isoformat()
+        except Exception:
+            pass
+
+    text = re.sub(r"\(GMT[^\)]*\)", "", text, flags=re.IGNORECASE)
     text = text.replace("\\", "/").replace("-", "/")
     parts = [p for p in text.split("/") if p]
-    if len(parts) == 3:
-        # Try dd/mm/yyyy first.
-        try:
-            d, m, y = int(parts[0]), int(parts[1]), int(parts[2])
-            return date(y, m, d).isoformat()
-        except Exception:
-            pass
-        # Then yyyy/mm/dd.
-        try:
-            y, m, d = int(parts[0]), int(parts[1]), int(parts[2])
-            return date(y, m, d).isoformat()
-        except Exception:
-            pass
+    if len(parts) >= 3:
+        raw0 = re.sub(r"\D", "", parts[0])
+        raw1 = re.sub(r"\D", "", parts[1])
+        raw2 = re.sub(r"\D", "", parts[2])
+        if raw0 and raw1 and raw2:
+            # Try dd/mm/yyyy first.
+            try:
+                d, mo, y = int(raw0), int(raw1), int(raw2[:4])
+                return date(y, mo, d).isoformat()
+            except Exception:
+                pass
+            # Then yyyy/mm/dd.
+            try:
+                y, mo, d = int(raw0[:4]), int(raw1), int(raw2)
+                return date(y, mo, d).isoformat()
+            except Exception:
+                pass
     return None
 
 
@@ -178,11 +278,10 @@ def ensure_project(
         """
         select id
         from proyectos
-        where id_empresa = %s
-          and lower(nombre_proyecto) = lower(%s)
+        where lower(btrim(nombre_proyecto)) = lower(btrim(%s))
         limit 1
         """,
-        (company_id, project_name),
+        (project_name,),
     )
     found = cur.fetchone()
     if found:
@@ -326,7 +425,8 @@ def main() -> None:
     wb = load_workbook(EXCEL_PATH, data_only=True)
     ws = wb["Hoja1"]
 
-    headers = [ws.cell(1, c).value for c in range(1, ws.max_column + 1)]
+    scan_col_limit = min(ws.max_column, MAX_SCAN_COL)
+    headers = [ws.cell(1, c).value for c in range(1, scan_col_limit + 1)]
     idx = {normalize_text(h): i + 1 for i, h in enumerate(headers) if h}
 
     required = [
@@ -335,9 +435,9 @@ def main() -> None:
         "Actividad General",
         "Asignación act. SGI",
         "Estado",
-        "Fecha Entrega Cliente",
-        "Fecha de Revisión (dependiente)",
         "Fecha de inicio",
+        "Fecha revision",
+        "Fecha de liberación",
         "Hrs SGI General",
     ]
     missing = [c for c in required if c not in idx]
@@ -366,6 +466,9 @@ def main() -> None:
 
     company_ids_seen = set()
     project_ids_seen = set()
+    last_project_by_company: dict[str, str] = {}
+    last_sgi_by_company: dict[str, str] = {}
+    last_sgi_by_company_project: dict[tuple[str, str], str] = {}
 
     with psycopg.connect(conn_str) as conn:
         with conn.cursor() as cur:
@@ -375,25 +478,54 @@ def main() -> None:
             for row in range(2, ws.max_row + 1):
                 stats["rows_scanned"] += 1
 
-                empresa = normalize_text(ws.cell(row, idx["Empresa"]).value)
-                proyecto = normalize_text(ws.cell(row, idx["Proyectos SGI"]).value)
-                actividad = normalize_text(ws.cell(row, idx["Asignación act. SGI"]).value)
-                subactividad = normalize_text(ws.cell(row, idx.get("Actividad General", 0)).value)
-                estado = normalize_text(ws.cell(row, idx["Estado"]).value) or "PENDIENTE"
-                responsable_excel = normalize_text(ws.cell(row, idx.get("Responsable", 0)).value)
-                fecha_inicio = as_iso_date(ws.cell(row, idx["Fecha de inicio"]).value) or "2026-01-01"
+                empresa = normalize_text(cell_value(ws, row, idx, "Empresa"))
+                proyecto_raw = normalize_project_name(
+                    cell_value(ws, row, idx, "Proyectos SGI")
+                )
+                actividad_raw = normalize_sgi_title(
+                    cell_value(ws, row, idx, "Asignación act. SGI")
+                )
+                subactividad = build_subactivity_title(
+                    cell_value(ws, row, idx, "Actividad General"),
+                    cell_value(ws, row, idx, "Actividad Específica"),
+                )
+                estado_excel = normalize_text(cell_value(ws, row, idx, "Estado")) or "PENDIENTE"
+                responsable_excel = normalize_text(cell_value(ws, row, idx, "Responsable"))
+                empresa_key = normalize_key(empresa)
+                if proyecto_raw:
+                    proyecto = proyecto_raw
+                    last_project_by_company[empresa_key] = proyecto_raw
+                else:
+                    proyecto = last_project_by_company.get(empresa_key, "")
+                if actividad_raw:
+                    actividad = actividad_raw
+                    last_sgi_by_company[empresa_key] = actividad_raw
+                    if proyecto:
+                        last_sgi_by_company_project[(empresa_key, normalize_key(proyecto))] = (
+                            actividad_raw
+                        )
+                else:
+                    actividad = (
+                        last_sgi_by_company_project.get(
+                            (empresa_key, normalize_key(proyecto))
+                        )
+                        or last_sgi_by_company.get(empresa_key, "")
+                    )
+                fecha_inicio = (
+                    as_iso_date(cell_value(ws, row, idx, "Fecha de inicio"))
+                    or today_iso()
+                )
                 fecha_revision = (
-                    as_iso_date(ws.cell(row, idx["Fecha de Revisión (dependiente)"]).value)
+                    as_iso_date(cell_value(ws, row, idx, "Fecha revision"))
                     or fecha_inicio
                 )
                 fecha_fin = (
-                    as_iso_date(ws.cell(row, idx["Fecha Entrega Cliente"]).value)
-                    or fecha_revision
-                    or fecha_inicio
+                    as_iso_date(cell_value(ws, row, idx, "Fecha de liberación"))
+                    or today_iso()
                 )
-                hrs = as_decimal_text(ws.cell(row, idx["Hrs SGI General"]).value, "0.00")
+                hrs = as_decimal_text(cell_value(ws, row, idx, "Hrs SGI General"), "0.00")
 
-                if not empresa or not proyecto or not actividad:
+                if not empresa or not proyecto or not actividad or not subactividad:
                     stats["rows_skipped"] += 1
                     continue
 
@@ -438,7 +570,9 @@ def main() -> None:
                         titulo=actividad,
                         descripcion=actividad,
                         id_responsable=responsable_id,
-                        estado=estado,
+                        estado=normalize_estado_for_activity(
+                            estado_excel, is_subactivity=False
+                        ),
                         horas=hrs,
                         fecha_inicio=fecha_inicio,
                         fecha_revision=fecha_revision,
@@ -458,7 +592,9 @@ def main() -> None:
                         titulo=subactividad,
                         descripcion=subactividad,
                         id_responsable=responsable_id,
-                        estado=estado,
+                        estado=normalize_estado_for_activity(
+                            estado_excel, is_subactivity=True
+                        ),
                         horas=hrs,
                         fecha_inicio=fecha_inicio,
                         fecha_revision=fecha_revision,

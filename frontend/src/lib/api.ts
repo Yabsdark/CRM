@@ -38,7 +38,8 @@ export function normalizeActivityLikeDates(input: unknown): unknown {
       k === 'revisionDesde' ||
       k === 'revisionHasta' ||
       k === 'fechaInicio' ||
-      k === 'fechaFinPlan'
+      k === 'fechaFinPlan' ||
+      k === 'fechaFin'
     ) {
       out[k] = normalizeYmd(v);
     } else {
@@ -382,4 +383,112 @@ export type ApprovalRequestDto = {
   resolvedAt: string | null;
   solicitante: { id: string; nombre: string; apellido: string } | null;
   resolutor: { id: string; nombre: string; apellido: string } | null;
+};
+
+export type HrIncidentDto = {
+  id: string;
+  idAutor: string;
+  idAsignado: string | null;
+  tipo: string;
+  estado: string;
+  titulo: string;
+  descripcion: string;
+  createdAt: string;
+  updatedAt: string;
+  autor?: PublicUser;
+  asignado?: PublicUser | null;
+};
+
+export type LeaveRequestDto = {
+  id: string;
+  idUsuario: string;
+  fechaInicio: string;
+  fechaFin: string;
+  tipo: string;
+  motivo: string | null;
+  estado: string;
+  idAprobador: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  usuario?: PublicUser;
+};
+
+export type EvaluationCriterionDto = {
+  id: string;
+  idTemplate: string;
+  bloque: string;
+  etiqueta: string;
+  peso: string;
+  orden: number;
+  escalaMin: number;
+  escalaMax: number;
+  textoAyuda?: string | null;
+};
+
+export type EvaluationSummaryDto = {
+  assignmentId: string;
+  indice100: number;
+  /** Índice 0–100 por rubro F.E.D. (Focus, Engagement, Discipline). */
+  porBloque?: Record<string, number>;
+  items: Array<{
+    etiqueta: string;
+    bloque: string;
+    score: number;
+    peso: number;
+    escalaMin: number;
+    escalaMax: number;
+    textoAyuda: string | null;
+  }>;
+};
+
+export type EvaluationTemplateDto = {
+  id: string;
+  nombre: string;
+  version: number;
+  createdAt: string;
+  criterios?: EvaluationCriterionDto[];
+};
+
+export type EvaluationCycleDto = {
+  id: string;
+  nombre: string;
+  estado: string;
+  idTemplate: string | null;
+  fechaInicio: string | null;
+  fechaFin: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type EvaluationAssignmentDto = {
+  id: string;
+  idCiclo: string;
+  idEvaluador: string;
+  idEvaluado: string;
+  /** Primer día del mes (YYYY-MM-DD). */
+  periodoMes: string;
+  estado: string;
+  submittedAt: string | null;
+  fechaEvaluacion: string | null;
+  respuestasModificadasAt: string | null;
+  activo: boolean;
+  fechaBaja: string | null;
+  motivoBaja: string | null;
+  createdAt: string;
+  updatedAt: string;
+  evaluador?: PublicUser;
+  evaluado?: PublicUser;
+  ciclo?: EvaluationCycleDto;
+  /** 0–100 cuando hay respuestas completas (mismo criterio que resumen). */
+  indiceFed100?: number | null;
+  /** Subíndices por bloque F.E.D. (Focus, Engagement, Discipline). */
+  fedPorBloque?: Record<string, number> | null;
+  respuestas?: Array<{
+    id: string;
+    score: number;
+    comentario: string | null;
+    criterio: EvaluationCriterionDto;
+  }>;
+  criteriosPlantilla?: EvaluationCriterionDto[];
 };

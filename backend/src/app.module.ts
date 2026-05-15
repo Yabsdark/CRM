@@ -23,6 +23,14 @@ import { CollaborationEntry } from './modules/operations/entities/collaboration-
 import { ApprovalRequest } from './modules/operations/entities/approval-request.entity';
 import { UserNotification } from './modules/operations/entities/user-notification.entity';
 import { OperationsModule } from './modules/operations/operations.module';
+import { PeopleModule } from './modules/people/people.module';
+import { HrIncident } from './modules/people/entities/hr-incident.entity';
+import { LeaveRequest } from './modules/people/entities/leave-request.entity';
+import { EvaluationTemplate } from './modules/people/entities/evaluation-template.entity';
+import { EvaluationCriterion } from './modules/people/entities/evaluation-criterion.entity';
+import { EvaluationCycle } from './modules/people/entities/evaluation-cycle.entity';
+import { EvaluationAssignment } from './modules/people/entities/evaluation-assignment.entity';
+import { EvaluationResponse } from './modules/people/entities/evaluation-response.entity';
 
 @Module({
   imports: [
@@ -52,6 +60,13 @@ import { OperationsModule } from './modules/operations/operations.module';
           CollaborationEntry,
           ApprovalRequest,
           UserNotification,
+          HrIncident,
+          LeaveRequest,
+          EvaluationTemplate,
+          EvaluationCriterion,
+          EvaluationCycle,
+          EvaluationAssignment,
+          EvaluationResponse,
         ],
         synchronize: config.get('TYPEORM_SYNC', 'true') === 'true',
         logging: config.get('TYPEORM_LOG', 'false') === 'true',
@@ -64,6 +79,7 @@ import { OperationsModule } from './modules/operations/operations.module';
     ActivitiesModule,
     UsersModule,
     OperationsModule,
+    PeopleModule,
   ],
   controllers: [HealthController],
 })

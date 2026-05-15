@@ -4,6 +4,7 @@ import re
 
 
 EXCEL_PATH = r"C:\Users\Conalep2\Documents\Python programas\CRM\Informaicon\infor pruebas transferir.xlsx"
+MAX_SCAN_COL = 128
 
 
 def normalize_text(value) -> str:
@@ -26,7 +27,8 @@ def normalize_project_name(value) -> str:
 def main() -> None:
     wb = load_workbook(EXCEL_PATH, data_only=True)
     ws = wb["Hoja1"]
-    headers = [ws.cell(1, c).value for c in range(1, ws.max_column + 1)]
+    scan_col_limit = min(ws.max_column, MAX_SCAN_COL)
+    headers = [ws.cell(1, c).value for c in range(1, scan_col_limit + 1)]
     idx = {normalize_text(h): i + 1 for i, h in enumerate(headers) if h}
 
     company_names = set()

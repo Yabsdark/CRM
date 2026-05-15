@@ -182,20 +182,38 @@ function FlowBranchRow({ branch }: { branch: FlowProjectSection['roots'][0] }) {
 
 export function ActivitiesFlowView({
   sections,
+  surfaceLight = false,
 }: {
   sections: FlowProjectSection[];
+  surfaceLight?: boolean;
 }) {
   if (sections.length === 0) {
     return (
       <motion.div
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        className="rounded-2xl border border-dashed border-slate-700/70 bg-slate-950/40 px-6 py-12 text-center ring-1 ring-slate-800/45"
+        className={
+          surfaceLight
+            ? 'rounded-2xl border border-dashed border-slate-300/90 bg-slate-50/90 px-6 py-12 text-center ring-1 ring-slate-200/70'
+            : 'rounded-2xl border border-dashed border-slate-700/70 bg-slate-950/40 px-6 py-12 text-center ring-1 ring-slate-800/45'
+        }
       >
-        <p className="text-[14px] font-medium text-slate-200">
+        <p
+          className={
+            surfaceLight
+              ? 'text-[14px] font-medium text-slate-800'
+              : 'text-[14px] font-medium text-slate-200'
+          }
+        >
           Sin datos para el diagrama
         </p>
-        <p className="mx-auto mt-2 max-w-md text-[12px] text-slate-500">
+        <p
+          className={
+            surfaceLight
+              ? 'mx-auto mt-2 max-w-md text-[12px] text-slate-600'
+              : 'mx-auto mt-2 max-w-md text-[12px] text-slate-500'
+          }
+        >
           Ajusta los filtros o registra actividades con proyecto. El diagrama
           muestra proyecto → actividades → subactividades según el mismo criterio
           que el tablero y la tabla.
@@ -211,9 +229,25 @@ export function ActivitiesFlowView({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22 }}
     >
-      <div className="rounded-2xl border border-slate-800/70 bg-slate-950/35 px-3 py-2.5 ring-1 ring-slate-800/45">
-        <p className="text-[11px] text-slate-400">
-          <span className="font-semibold text-slate-300">Diagrama de flujo</span>
+      <div
+        className={
+          surfaceLight
+            ? 'rounded-2xl border border-slate-200/90 bg-white/90 px-3 py-2.5 ring-1 ring-slate-200/70'
+            : 'rounded-2xl border border-slate-800/70 bg-slate-950/35 px-3 py-2.5 ring-1 ring-slate-800/45'
+        }
+      >
+        <p
+          className={
+            surfaceLight ? 'text-[11px] text-slate-600' : 'text-[11px] text-slate-400'
+          }
+        >
+          <span
+            className={
+              surfaceLight
+                ? 'font-semibold text-slate-800'
+                : 'font-semibold text-slate-300'
+            }
+          >Diagrama de flujo</span>
           {' · '}
           Cada bloque resume fechas y horas como en las tarjetas de actividad. Las
           ramas conectan proyecto, actividades principales y subactividades.
@@ -227,7 +261,11 @@ export function ActivitiesFlowView({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: Math.min(sIdx * 0.04, 0.2), duration: 0.22 }}
-          className="overflow-hidden rounded-3xl border border-slate-800/70 bg-gradient-to-br from-[#071127]/95 via-[#0a142d]/92 to-[#060d20]/95 p-4 shadow-[0_14px_42px_rgba(2,6,23,0.55)] ring-1 ring-slate-800/50"
+          className={
+            surfaceLight
+              ? 'overflow-hidden rounded-3xl border border-slate-200/90 bg-gradient-to-br from-white via-slate-50 to-slate-100/90 p-4 shadow-[0_14px_42px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/70'
+              : 'overflow-hidden rounded-3xl border border-slate-800/70 bg-gradient-to-br from-[#071127]/95 via-[#0a142d]/92 to-[#060d20]/95 p-4 shadow-[0_14px_42px_rgba(2,6,23,0.55)] ring-1 ring-slate-800/50'
+          }
           aria-label={`Proyecto ${section.nombre}`}
         >
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start">

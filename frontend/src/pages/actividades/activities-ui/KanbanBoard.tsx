@@ -93,6 +93,34 @@ function accentForCustomEstado(estado: string): string {
   return EXTRA_COLUMN_ACCENTS[Math.abs(h) % EXTRA_COLUMN_ACCENTS.length];
 }
 
+const KANBAN_HEADER_ACCENT_LIGHT: Record<string, string> = {
+  PENDIENTE: 'border-violet-200/90 bg-violet-50 ring-violet-200/75',
+  EN_PROGRESO: 'border-sky-200/90 bg-sky-50 ring-sky-200/75',
+  LISTO_REVISAR_A: 'border-amber-200/90 bg-amber-50 ring-amber-200/70',
+  LISTO_REVISAR_B: 'border-fuchsia-200/90 bg-fuchsia-50 ring-fuchsia-200/75',
+  COMPLETADA: 'border-emerald-200/90 bg-emerald-50 ring-emerald-200/75',
+  DADA_BAJA: 'border-slate-200/90 bg-slate-100 ring-slate-200/75',
+};
+
+const EXTRA_LIGHT_HEADER_ACCENTS = [
+  'border-teal-200/90 bg-teal-50 ring-teal-200/75',
+  'border-cyan-200/90 bg-cyan-50 ring-cyan-200/75',
+  'border-indigo-200/90 bg-indigo-50 ring-indigo-200/75',
+  'border-rose-200/90 bg-rose-50 ring-rose-200/75',
+  'border-lime-200/90 bg-lime-50 ring-lime-200/70',
+  'border-pink-200/90 bg-pink-50 ring-pink-200/75',
+];
+
+function lightHeaderAccentForCustomEstado(estado: string): string {
+  let h = 0;
+  for (let i = 0; i < estado.length; i += 1) {
+    h = (h * 31 + estado.charCodeAt(i)) | 0;
+  }
+  return EXTRA_LIGHT_HEADER_ACCENTS[
+    Math.abs(h) % EXTRA_LIGHT_HEADER_ACCENTS.length
+  ];
+}
+
 function columnWidthBounds(embedded: boolean): {
   defaultW: number;
   minW: number;
@@ -149,12 +177,15 @@ export function KanbanBoard({
   estadoCatalog,
   cardProps,
   embedded = false,
+  surfaceLight = false,
 }: {
   activities: Actividad[];
   estadoCatalog: ColorBadgeOption[];
   cardProps: CardProps;
   /** Tablero dentro de fila expandida: columnas más estrechas, sin ayuda superior. */
   embedded?: boolean;
+  /** Alineado al modo claro (SaaS) del dashboard. */
+  surfaceLight?: boolean;
 }) {
   const [dropHoverEstado, setDropHoverEstado] = useState<string | null>(null);
   const [columnDragHoverEstado, setColumnDragHoverEstado] = useState<
@@ -182,6 +213,16 @@ export function KanbanBoard({
     () => applySavedColumnOrder(columns, savedColumnOrder),
     [columns, savedColumnOrder],
   );
+
+  const kanbanColumnsForUi = useMemo(() => {
+    if (!surfaceLight) return displayColumns;
+    return displayColumns.map((c) => ({
+      ...c,
+      accentClassName:
+        KANBAN_HEADER_ACCENT_LIGHT[c.estado] ??
+        lightHeaderAccentForCustomEstado(c.estado),
+    }));
+  }, [displayColumns, surfaceLight]);
 
   const { defaultW, minW, maxW } = columnWidthBounds(embedded);
   const [widthsByEstado, setWidthsByEstado] = useState<
@@ -285,29 +326,63 @@ export function KanbanBoard({
 
   return (
     <div
-      className={
-        embedded
-          ? 'act-kanban-embed-scroll pb-1.5'
-          : 'overflow-x-auto pb-2'
-      }
+      className={`act-kanban-root ${
+        embedded ? 'act-kanban-embed-scroll pb-1.5' : 'overflow-x-auto pb-2'
+      }`}
     >
       {!embedded && (
         <div className="mb-2.5 flex flex-wrap items-start justify-between gap-2">
-          <p className="max-w-xl text-[11px] text-slate-500">
-            <span className="font-medium text-slate-400">Tarjetas:</span>{' '}
+          <p
+            className={
+              surfaceLight
+                ? 'act-kanban-help max-w-xl text-[11px] text-slate-600'
+                : 'act-kanban-help max-w-xl text-[11px] text-slate-500'
+            }
+          >
+            <span
+              className={
+                surfaceLight ? 'font-medium text-slate-700' : 'font-medium text-slate-400'
+              }
+            >
+              Tarjetas:
+            </span>{' '}
             Arrastra desde la izquierda → suelta en la columna.
-            <span className="mx-1.5 text-slate-600">·</span>
-            <span className="font-medium text-slate-400">Columnas:</span>{' '}
+            <span
+              className={surfaceLight ? 'mx-1.5 text-slate-400' : 'mx-1.5 text-slate-600'}
+            >
+              ·
+            </span>
+            <span
+              className={
+                surfaceLight ? 'font-medium text-slate-700' : 'font-medium text-slate-400'
+              }
+            >
+              Columnas:
+            </span>{' '}
             arrastra el asa en el encabezado → suelta sobre otra columna para
             reordenar (se guarda en este navegador).
-            <span className="mx-1.5 text-slate-600">·</span>
-            <span className="font-medium text-slate-400">Ancho:</span> arrastra
-            el separador a la derecha de una columna para cambiar solo esa
+            <span
+              className={surfaceLight ? 'mx-1.5 text-slate-400' : 'mx-1.5 text-slate-600'}
+            >
+              ·
+            </span>
+            <span
+              className={
+                surfaceLight ? 'font-medium text-slate-700' : 'font-medium text-slate-400'
+              }
+            >
+              Ancho:
+            </span>{' '}
+            arrastra el separador a la derecha de una columna para cambiar solo esa
             columna (se guarda en este navegador).
           </p>
           <button
             type="button"
-            className="shrink-0 rounded-lg border border-slate-700/70 bg-slate-900/70 px-2.5 py-1 text-[10px] font-medium text-slate-400 transition hover:border-slate-500/60 hover:text-slate-200"
+            className={
+              surfaceLight
+                ? 'shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-medium text-slate-700 shadow-sm transition hover:border-blue-300 hover:bg-slate-50'
+                : 'shrink-0 rounded-lg border border-slate-700/70 bg-slate-900/70 px-2.5 py-1 text-[10px] font-medium text-slate-400 transition hover:border-slate-500/60 hover:text-slate-200'
+            }
             onClick={() => {
               clearSavedColumnOrder();
               setSavedColumnOrder(null);
@@ -318,7 +393,7 @@ export function KanbanBoard({
         </div>
       )}
       <motion.div layout className="flex min-w-max items-stretch">
-        {displayColumns.map((column) => (
+        {kanbanColumnsForUi.map((column) => (
           <Fragment key={column.estado}>
             <div
               className="shrink-0 min-w-0"
@@ -334,6 +409,7 @@ export function KanbanBoard({
                 items={byEstado.get(column.estado) ?? []}
                 cardProps={cardProps}
                 embedded={embedded}
+                surfaceLight={surfaceLight}
                 dropTargetActive={
                   dropHoverEstado === column.estado &&
                   columnDragHoverEstado === null
@@ -357,11 +433,21 @@ export function KanbanBoard({
               onMouseDown={(e) => startResizeColumn(column.estado, e)}
               className="group/kres relative z-[2] flex w-2.5 shrink-0 cursor-col-resize select-none items-stretch justify-center self-stretch py-2"
             >
-              <span className="pointer-events-none my-auto flex h-14 w-full flex-col items-center justify-center gap-0.5 rounded-full border border-slate-700/50 bg-slate-950/70 px-0.5 opacity-80 shadow-sm transition group-hover/kres:border-cyan-500/40 group-hover/kres:bg-slate-900/90 group-hover/kres:opacity-100">
+              <span
+                className={
+                  surfaceLight
+                    ? 'pointer-events-none my-auto flex h-14 w-full flex-col items-center justify-center gap-0.5 rounded-full border border-slate-200 bg-white px-0.5 opacity-90 shadow-sm transition group-hover/kres:border-blue-300 group-hover/kres:bg-slate-50 group-hover/kres:opacity-100'
+                    : 'pointer-events-none my-auto flex h-14 w-full flex-col items-center justify-center gap-0.5 rounded-full border border-slate-700/50 bg-slate-950/70 px-0.5 opacity-80 shadow-sm transition group-hover/kres:border-cyan-500/40 group-hover/kres:bg-slate-900/90 group-hover/kres:opacity-100'
+                }
+              >
                 {[0, 1, 2, 3, 4, 5].map((i) => (
                   <span
                     key={i}
-                    className="h-0.5 w-0.5 rounded-full bg-slate-400 group-hover/kres:bg-cyan-200/80"
+                    className={
+                      surfaceLight
+                        ? 'h-0.5 w-0.5 rounded-full bg-slate-400 group-hover/kres:bg-blue-500/80'
+                        : 'h-0.5 w-0.5 rounded-full bg-slate-400 group-hover/kres:bg-cyan-200/80'
+                    }
                     aria-hidden
                   />
                 ))}

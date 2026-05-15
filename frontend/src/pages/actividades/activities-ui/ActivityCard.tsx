@@ -166,6 +166,8 @@ export type ActivityCardProps = {
     }) => Promise<unknown>;
     isPending: boolean;
   };
+  /** Tarjeta en tablero / tabla con fondo claro (#fff / slate-50). */
+  surfaceLight?: boolean;
 };
 
 export function ActivityCard({
@@ -198,6 +200,7 @@ export function ActivityCard({
   hideCardProjectContext = false,
   createSubactivityFromBase,
   createSubactivityFallback,
+  surfaceLight = false,
 }: ActivityCardProps) {
   const [addSubCompactOpen, setAddSubCompactOpen] = useState(false);
   const [subsSectionOpen, setSubsSectionOpen] = useState(false);
@@ -290,12 +293,22 @@ export function ActivityCard({
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: Math.min(index * 0.04, 0.28), duration: 0.22 }}
-        className={`group relative overflow-hidden rounded-xl border bg-gradient-to-br from-[#0b1428]/95 to-[#060d1a]/95 ring-1 ring-slate-800/70 transition hover:ring-cyan-500/25 ${
+        className={`group relative overflow-hidden rounded-xl border bg-gradient-to-br ring-1 transition ${
+          surfaceLight
+            ? 'from-white to-slate-50/95 shadow-sm ring-slate-200/80 hover:ring-blue-300/25'
+            : 'from-[#0b1428]/95 to-[#060d1a]/95 ring-slate-800/70 hover:ring-cyan-500/25'
+        } ${
           atrasada
-            ? 'border-rose-500/35'
+            ? surfaceLight
+              ? 'border-rose-300/80'
+              : 'border-rose-500/35'
             : dueSoon
-              ? 'border-amber-500/25'
-              : 'border-slate-700/55'
+              ? surfaceLight
+                ? 'border-amber-200/90'
+                : 'border-amber-500/25'
+              : surfaceLight
+                ? 'border-slate-200/90'
+                : 'border-slate-700/55'
         }`}
         style={{ ['--act-accent' as string]: accent }}
       >
@@ -307,7 +320,8 @@ export function ActivityCard({
           <div className="min-w-0 flex-1">
             <EditableTitle
               variant="card"
-              className="min-w-0 text-[0.8125rem] font-semibold leading-snug text-slate-100"
+              lightSurface={surfaceLight}
+              className="min-w-0 text-[0.8125rem] font-semibold leading-snug"
               instanceId={a.id}
               value={a.titulo}
               editable={showCombo}
@@ -325,15 +339,27 @@ export function ActivityCard({
               <span
                 className={`rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ring-1 ${
                   pr.tone === 'critical'
-                    ? 'bg-rose-950/50 text-rose-100 ring-rose-700/40'
+                    ? surfaceLight
+                      ? 'bg-rose-100 text-rose-900 ring-rose-200/80'
+                      : 'bg-rose-950/50 text-rose-100 ring-rose-700/40'
                     : pr.tone === 'warning'
-                      ? 'bg-amber-950/40 text-amber-100 ring-amber-700/35'
-                      : 'bg-slate-800/70 text-slate-300 ring-slate-600/50'
+                      ? surfaceLight
+                        ? 'bg-amber-100 text-amber-950 ring-amber-200/70'
+                        : 'bg-amber-950/40 text-amber-100 ring-amber-700/35'
+                      : surfaceLight
+                        ? 'bg-slate-100 text-slate-700 ring-slate-200/80'
+                        : 'bg-slate-800/70 text-slate-300 ring-slate-600/50'
                 }`}
               >
                 {pr.code} · {pr.label}
               </span>
-              <span className="rounded-md bg-slate-900/80 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-400 ring-1 ring-slate-700/55">
+              <span
+                className={
+                  surfaceLight
+                    ? 'rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-700 ring-1 ring-slate-200/80'
+                    : 'rounded-md bg-slate-900/80 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-400 ring-1 ring-slate-700/55'
+                }
+              >
                 {a.estado.replace(/_/g, ' ')}
               </span>
             </div>
@@ -343,7 +369,11 @@ export function ActivityCard({
               {avatarPeople.map((p) => (
                 <span
                   key={p.id}
-                  className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-slate-900 bg-slate-800 text-[10px] font-bold text-slate-200"
+                  className={
+                    surfaceLight
+                      ? 'relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-white bg-slate-200 text-[10px] font-bold text-slate-800'
+                      : 'relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-slate-900 bg-slate-800 text-[10px] font-bold text-slate-200'
+                  }
                   title={`${p.nombre} ${p.apellido}`}
                 >
                   {(p.nombre[0] ?? '?') + (p.apellido[0] ?? '')}
@@ -377,16 +407,30 @@ export function ActivityCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: Math.min(index * 0.04, 0.35), duration: 0.28 }}
       whileHover={compact ? { y: -1 } : { y: -2 }}
-      className={`group relative flex flex-col overflow-hidden border bg-gradient-to-br from-[#071127]/95 via-[#0a142d]/95 to-[#060d20]/95 ring-1 transition ${
+      className={`group relative flex flex-col overflow-hidden border bg-gradient-to-br ring-1 transition ${
+        surfaceLight
+          ? 'from-white via-white to-slate-50/95 ring-slate-200/80 shadow-[0_8px_28px_rgba(15,23,42,0.06)] hover:shadow-[0_12px_32px_rgba(59,130,246,0.08)] hover:ring-blue-300/35'
+          : 'from-[#071127]/95 via-[#0a142d]/95 to-[#060d20]/95'
+      } ${
         compact
-          ? 'rounded-2xl shadow-[0_8px_28px_rgba(2,6,23,0.45)] hover:shadow-[0_12px_32px_rgba(8,145,178,0.1)] hover:ring-cyan-400/15'
-          : 'rounded-3xl shadow-[0_14px_42px_rgba(2,6,23,0.62)] hover:shadow-[0_20px_50px_rgba(8,145,178,0.14)] hover:ring-cyan-400/20'
+          ? surfaceLight
+            ? 'rounded-2xl'
+            : 'rounded-2xl shadow-[0_8px_28px_rgba(2,6,23,0.45)] hover:shadow-[0_12px_32px_rgba(8,145,178,0.1)] hover:ring-cyan-400/15'
+          : surfaceLight
+            ? 'rounded-3xl'
+            : 'rounded-3xl shadow-[0_14px_42px_rgba(2,6,23,0.62)] hover:shadow-[0_20px_50px_rgba(8,145,178,0.14)] hover:ring-cyan-400/20'
       } ${
         atrasada
-          ? 'border-rose-500/35 ring-rose-500/15'
+          ? surfaceLight
+            ? 'border-rose-300/80 ring-rose-100/50'
+            : 'border-rose-500/35 ring-rose-500/15'
           : dueSoon
-            ? 'border-amber-500/25 ring-amber-500/10'
-            : 'border-slate-700/60 ring-slate-800/80'
+            ? surfaceLight
+              ? 'border-amber-200/80 ring-amber-100/40'
+              : 'border-amber-500/25 ring-amber-500/10'
+            : surfaceLight
+              ? 'border-slate-200/95 ring-slate-100/60'
+              : 'border-slate-700/60 ring-slate-800/80'
       }`}
       style={{ ['--act-accent' as string]: accent }}
     >
@@ -406,7 +450,11 @@ export function ActivityCard({
             <div className={compact ? 'space-y-1' : 'space-y-2'}>
               <ActProyectoBadge nombre={a.proyecto?.nombreProyecto} />
               <span
-                className={`max-w-full truncate rounded-full bg-slate-900/70 font-semibold uppercase tracking-[0.14em] text-slate-300 ring-1 ring-slate-700/50 ${
+                className={`max-w-full truncate rounded-full font-semibold uppercase tracking-[0.14em] ring-1 ${
+                  surfaceLight
+                    ? 'bg-slate-100 text-slate-700 ring-slate-200/80'
+                    : 'bg-slate-900/70 text-slate-300 ring-slate-700/50'
+                } ${
                   compact
                     ? 'px-2 py-0.5 text-[9px]'
                     : 'px-2.5 py-1 text-[10px]'
@@ -441,7 +489,13 @@ export function ActivityCard({
                 footerHint="Nombre y colores del catálogo se guardan en el servidor para todo el equipo."
               />
             ) : (
-              <span className="rounded-md bg-slate-800/80 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-300 ring-1 ring-slate-600/50">
+              <span
+                className={
+                  surfaceLight
+                    ? 'rounded-md bg-slate-100 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-700 ring-1 ring-slate-200/80'
+                    : 'rounded-md bg-slate-800/80 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-300 ring-1 ring-slate-600/50'
+                }
+              >
                 {a.estado.replace(/_/g, ' ')}
               </span>
             )}
@@ -464,12 +518,24 @@ export function ActivityCard({
 
         <header className="flex flex-wrap items-center gap-2">
           {atrasada && (
-            <span className="rounded-md bg-rose-950/50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-200 ring-1 ring-rose-700/40">
+            <span
+              className={
+                surfaceLight
+                  ? 'rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-900 ring-1 ring-rose-200/80'
+                  : 'rounded-md bg-rose-950/50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-200 ring-1 ring-rose-700/40'
+              }
+            >
               Atrasada
             </span>
           )}
           {dueSoon && !atrasada && (
-            <span className="rounded-md bg-amber-950/40 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-100 ring-1 ring-amber-700/35">
+            <span
+              className={
+                surfaceLight
+                  ? 'rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-950 ring-1 ring-amber-200/80'
+                  : 'rounded-md bg-amber-950/40 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-100 ring-1 ring-amber-700/35'
+              }
+            >
               Vence pronto
             </span>
           )}
@@ -477,6 +543,7 @@ export function ActivityCard({
 
         <EditableTitle
           variant="card"
+          lightSurface={surfaceLight}
           className={compact ? 'min-w-0 text-[0.82rem] leading-snug' : 'min-w-0'}
           instanceId={a.id}
           value={a.titulo}
@@ -493,9 +560,11 @@ export function ActivityCard({
         />
 
         <div
-          className={`act-dash-card__equipo rounded-xl border border-slate-800/70 bg-slate-950/35 [&_.act-equipo-badge-name]:text-slate-300 ${
-            compact ? 'p-2 text-[11px]' : 'p-2.5 text-[13px]'
-          }`}
+          className={`act-dash-card__equipo rounded-xl border ${
+            surfaceLight
+              ? 'border-slate-200 bg-slate-50/90 [&_.act-equipo-badge-name]:text-slate-700'
+              : 'border-slate-800/70 bg-slate-950/35 [&_.act-equipo-badge-name]:text-slate-300'
+          } ${compact ? 'p-2 text-[11px]' : 'p-2.5 text-[13px]'}`}
         >
           <ActEquipoColumn
             a={a}
@@ -508,16 +577,26 @@ export function ActivityCard({
         </div>
 
         <div
-          className={`rounded-xl border border-slate-800/70 bg-slate-950/55 ${compact ? 'p-2' : 'p-2.5'}`}
+          className={`rounded-xl border ${
+            surfaceLight
+              ? 'border-slate-200 bg-white/90'
+              : 'border-slate-800/70 bg-slate-950/55'
+          } ${compact ? 'p-2' : 'p-2.5'}`}
         >
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <span
+            className={
+              surfaceLight
+                ? 'text-[10px] font-semibold uppercase tracking-wider text-slate-500'
+                : 'text-[10px] font-semibold uppercase tracking-wider text-slate-500'
+            }
+          >
             Horas registradas / plan
           </span>
           <div className="mt-1 space-y-1">
             <ProgressBar
               value={fillPct}
               ariaLabel="Consumo de horas vs plan"
-              trackClassName="bg-slate-800"
+              trackClassName={surfaceLight ? 'bg-slate-200' : 'bg-slate-800'}
             />
             <ActHorasInline
               reg={reg}
@@ -542,7 +621,11 @@ export function ActivityCard({
         </div>
 
         <div
-          className={`rounded-xl border border-slate-800/70 bg-slate-950/40 ${compact ? 'p-2' : 'p-2.5'}`}
+          className={`rounded-xl border ${
+            surfaceLight
+              ? 'border-slate-200 bg-slate-50/80'
+              : 'border-slate-800/70 bg-slate-950/40'
+          } ${compact ? 'p-2' : 'p-2.5'}`}
         >
           <ActCronogramaColumn
             a={a}
@@ -569,17 +652,27 @@ export function ActivityCard({
         </div>
 
         <footer
-          className={`flex flex-wrap items-center gap-2 border-t border-slate-800/80 ${compact ? 'pt-2' : 'pt-2.5'}`}
+          className={`flex flex-wrap items-center gap-2 border-t ${
+            surfaceLight ? 'border-slate-200' : 'border-slate-800/80'
+          } ${compact ? 'pt-2' : 'pt-2.5'}`}
         >
           <span
             className={`rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ${
               pr.tone === 'critical'
-                ? 'bg-rose-950/40 text-rose-100 ring-rose-800/50'
+                ? surfaceLight
+                  ? 'bg-rose-100 text-rose-900 ring-rose-200/80'
+                  : 'bg-rose-950/40 text-rose-100 ring-rose-800/50'
                 : pr.tone === 'warning'
-                  ? 'bg-amber-950/35 text-amber-100 ring-amber-800/40'
+                  ? surfaceLight
+                    ? 'bg-amber-100 text-amber-950 ring-amber-200/70'
+                    : 'bg-amber-950/35 text-amber-100 ring-amber-800/40'
                   : pr.tone === 'muted'
-                    ? 'bg-slate-800/60 text-slate-400 ring-slate-700/50'
-                    : 'bg-slate-800/50 text-slate-300 ring-slate-700/40'
+                    ? surfaceLight
+                      ? 'bg-slate-100 text-slate-500 ring-slate-200/80'
+                      : 'bg-slate-800/60 text-slate-400 ring-slate-700/50'
+                    : surfaceLight
+                      ? 'bg-slate-100 text-slate-800 ring-slate-200/80'
+                      : 'bg-slate-800/50 text-slate-300 ring-slate-700/40'
             }`}
           >
             {pr.code} {pr.label}
@@ -588,10 +681,16 @@ export function ActivityCard({
             <span
               className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 ${
                 rk.tone === 'bad'
-                  ? 'bg-rose-950/40 text-rose-100 ring-rose-800/45'
+                  ? surfaceLight
+                    ? 'bg-rose-100 text-rose-900 ring-rose-200/80'
+                    : 'bg-rose-950/40 text-rose-100 ring-rose-800/45'
                   : rk.tone === 'warn'
-                    ? 'bg-amber-950/35 text-amber-100 ring-amber-800/40'
-                    : 'bg-emerald-950/30 text-emerald-100 ring-emerald-800/35'
+                    ? surfaceLight
+                      ? 'bg-amber-100 text-amber-950 ring-amber-200/70'
+                      : 'bg-amber-950/35 text-amber-100 ring-amber-800/40'
+                    : surfaceLight
+                      ? 'bg-emerald-50 text-emerald-900 ring-emerald-200/70'
+                      : 'bg-emerald-950/30 text-emerald-100 ring-emerald-800/35'
               }`}
             >
               {rk.text}
@@ -600,7 +699,11 @@ export function ActivityCard({
           {canRegistrarseHoras ? (
             <button
               type="button"
-              className="rounded-md border border-emerald-700/45 bg-emerald-950/25 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 transition hover:border-emerald-500/55 hover:bg-emerald-900/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400/55"
+              className={
+                surfaceLight
+                  ? 'rounded-md border border-emerald-300/80 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-900 transition hover:border-emerald-400 hover:bg-emerald-100/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500/40'
+                  : 'rounded-md border border-emerald-700/45 bg-emerald-950/25 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 transition hover:border-emerald-500/55 hover:bg-emerald-900/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400/55'
+              }
               onClick={(e) => {
                 e.stopPropagation();
                 setTimeModal(a.id);
@@ -615,7 +718,11 @@ export function ActivityCard({
             onOpenCollaboration && (
               <button
                 type="button"
-                className="rounded-md border border-teal-700/50 bg-teal-950/30 px-2 py-0.5 text-[10px] font-semibold text-teal-100 transition hover:border-teal-500/50 hover:bg-teal-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400/60"
+                className={
+                  surfaceLight
+                    ? 'rounded-md border border-teal-300/80 bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-900 transition hover:border-teal-400 hover:bg-teal-100/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500/45'
+                    : 'rounded-md border border-teal-700/50 bg-teal-950/30 px-2 py-0.5 text-[10px] font-semibold text-teal-100 transition hover:border-teal-500/50 hover:bg-teal-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400/60'
+                }
                 onClick={(e) => {
                   e.stopPropagation();
                   onOpenCollaboration(a);
@@ -627,7 +734,11 @@ export function ActivityCard({
           {canManageSubactivities ? (
             <button
               type="button"
-              className="rounded-md border border-cyan-700/45 bg-cyan-950/20 px-2 py-0.5 text-[10px] font-semibold text-cyan-100 transition hover:border-cyan-500/50 hover:bg-cyan-900/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400/50"
+              className={
+                surfaceLight
+                  ? 'rounded-md border border-blue-300/80 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-900 transition hover:border-blue-400 hover:bg-blue-100/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500/40'
+                  : 'rounded-md border border-cyan-700/45 bg-cyan-950/20 px-2 py-0.5 text-[10px] font-semibold text-cyan-100 transition hover:border-cyan-500/50 hover:bg-cyan-900/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400/50'
+              }
               onClick={(e) => {
                 e.stopPropagation();
                 if (compact) {
@@ -649,7 +760,11 @@ export function ActivityCard({
         </footer>
 
         {compact && canManageSubactivities && addSubCompactOpen ? (
-          <div className="space-y-2 border-t border-slate-800/80 pt-2">
+          <div
+            className={`space-y-2 border-t pt-2 ${
+              surfaceLight ? 'border-slate-200' : 'border-slate-800/80'
+            }`}
+          >
             <SubactivityForm
               responsableOptions={responsableEquipoOptions}
               defaultResponsableId={a.idResponsable}
@@ -761,6 +876,7 @@ export function ActivityCard({
               }
             }}
             forceCreateSubResponsableId={forceCreateSubResponsableId}
+            surfaceLight={surfaceLight}
           />
         )}
       </div>

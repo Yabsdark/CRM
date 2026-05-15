@@ -7,7 +7,7 @@ import {
   getStatusDistribution,
 } from '../../pages/actividades/activitiesDashboardSelectors';
 
-/** Salud operativa vs económica (sin mezclar presupuesto de proyecto con actividad). */
+/** Salud operativa vs económica (costo de referencia alineado a tabla / presupuesto proyecto). */
 export function OperationalHealthStrip({
   activities,
   canEcon,
@@ -16,7 +16,10 @@ export function OperationalHealthStrip({
   canEcon: boolean;
 }) {
   const k = useMemo(
-    () => computeActividadesKpis(activities, canEcon),
+    () =>
+      computeActividadesKpis(activities, canEcon, {
+        projectLookupActs: activities,
+      }),
     [activities, canEcon],
   );
   const dist = useMemo(() => getStatusDistribution(activities), [activities]);

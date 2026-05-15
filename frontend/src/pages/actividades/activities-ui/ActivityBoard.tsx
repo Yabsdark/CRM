@@ -35,11 +35,13 @@ export function ActivityBoard({
   agruparPorProyecto,
   estadoCatalog,
   cardProps,
+  surfaceLight = false,
 }: {
   activities: Actividad[];
   agruparPorProyecto: boolean;
   estadoCatalog: ColorBadgeOption[];
   cardProps: CardProps;
+  surfaceLight?: boolean;
 }) {
   const renderCard = (a: Actividad, index: number) => (
     <ActivityCard key={a.id} a={a} index={index} {...cardProps} />
@@ -51,6 +53,7 @@ export function ActivityBoard({
         activities={activities}
         estadoCatalog={estadoCatalog}
         cardProps={cardProps}
+        surfaceLight={surfaceLight}
       />
     );
   }
@@ -68,9 +71,21 @@ export function ActivityBoard({
           aria-label={g.nombre ?? 'Sin proyecto'}
           className="space-y-3"
         >
-          <div className="flex items-center justify-between gap-3 border-b border-slate-800/80 pb-2">
+          <div
+            className={
+              surfaceLight
+                ? 'flex items-center justify-between gap-3 border-b border-slate-200 pb-2'
+                : 'flex items-center justify-between gap-3 border-b border-slate-800/80 pb-2'
+            }
+          >
             <ActProyectoBadge nombre={g.nombre} />
-            <span className="rounded-full bg-slate-800/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-400 ring-1 ring-slate-700/60">
+            <span
+              className={
+                surfaceLight
+                  ? 'rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-800 ring-1 ring-slate-200/90'
+                  : 'rounded-full bg-slate-800/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-400 ring-1 ring-slate-700/60'
+              }
+            >
               {g.items.length}
             </span>
           </div>

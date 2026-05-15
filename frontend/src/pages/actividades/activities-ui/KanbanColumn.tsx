@@ -21,6 +21,7 @@ export function KanbanColumn({
   items,
   cardProps,
   embedded = false,
+  surfaceLight = false,
   dropTargetActive,
   onDragHoverColumn,
   onMoveCardToColumn,
@@ -35,6 +36,7 @@ export function KanbanColumn({
   items: Actividad[];
   cardProps: CardProps;
   embedded?: boolean;
+  surfaceLight?: boolean;
   dropTargetActive: boolean;
   onDragHoverColumn: () => void;
   onMoveCardToColumn: (activityId: string, targetEstado: string) => void;
@@ -44,16 +46,28 @@ export function KanbanColumn({
   onColumnDragHover: () => void;
   onReorderColumn: (fromEstado: string, toEstado: string) => void;
 }) {
+  const shellLight =
+    'border-slate-200/95 bg-white shadow-[0_8px_22px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70';
+  const shellDark =
+    'border-slate-800/70 bg-slate-950/35 shadow-[0_8px_26px_rgba(0,0,0,0.28)] ring-slate-800/40';
+  const shellDropLight =
+    'border-blue-500/45 bg-blue-50/95 ring-2 ring-blue-400/30';
+  const shellDropDark = 'border-cyan-500/45 bg-cyan-950/25 ring-2 ring-cyan-400/35';
+
   return (
     <motion.section
       layout
       transition={{ layout: LAYOUT_SPRING }}
-      className={`flex flex-col rounded-2xl border bg-slate-950/35 shadow-[0_8px_26px_rgba(0,0,0,0.28)] ring-1 transition-[box-shadow,background-color,border-color] duration-200 ${
+      className={`act-kanban-column flex flex-col rounded-2xl border ring-1 transition-[box-shadow,background-color,border-color] duration-200 ${
         embedded ? 'min-h-[14rem] p-2.5' : 'min-h-[18rem] p-3.5'
       } ${
         dropTargetActive
-          ? 'border-cyan-500/45 bg-cyan-950/25 ring-2 ring-cyan-400/35'
-          : 'border-slate-800/70 ring-slate-800/40'
+          ? surfaceLight
+            ? shellDropLight
+            : shellDropDark
+          : surfaceLight
+            ? shellLight
+            : shellDark
       }`}
       onDragOver={(e) => {
         if (hasColumnDrag(e.dataTransfer.types)) {
@@ -113,7 +127,11 @@ export function KanbanColumn({
               e.dataTransfer.setData(KANBAN_COLUMN_DND_TYPE, estado);
               e.dataTransfer.effectAllowed = 'move';
             }}
-            className="mt-0.5 flex shrink-0 cursor-grab flex-col gap-0.5 rounded-md border border-slate-600/50 bg-slate-900/80 px-1 py-1.5 text-slate-500 transition hover:border-violet-500/40 hover:text-violet-200/90 active:cursor-grabbing"
+            className={
+              surfaceLight
+                ? 'mt-0.5 flex shrink-0 cursor-grab flex-col gap-0.5 rounded-md border border-slate-200 bg-slate-100 px-1 py-1.5 text-slate-600 transition hover:border-blue-300 hover:text-blue-900 active:cursor-grabbing'
+                : 'mt-0.5 flex shrink-0 cursor-grab flex-col gap-0.5 rounded-md border border-slate-600/50 bg-slate-900/80 px-1 py-1.5 text-slate-500 transition hover:border-violet-500/40 hover:text-violet-200/90 active:cursor-grabbing'
+            }
             title="Arrastrar columna (orden)"
             aria-label="Reordenar columna"
             role="button"
@@ -132,19 +150,25 @@ export function KanbanColumn({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p
-                  className={`font-semibold text-slate-100 ${embedded ? 'text-[11px]' : 'text-[12px]'}`}
+                  className={`font-semibold ${surfaceLight ? 'text-slate-900' : 'text-slate-100'} ${embedded ? 'text-[11px]' : 'text-[12px]'}`}
                 >
                   {title}
                 </p>
                 <p
-                  className={`text-slate-400 ${embedded ? 'text-[9px] leading-tight' : 'text-[10px]'}`}
+                  className={`${surfaceLight ? 'text-slate-600' : 'text-slate-400'} ${embedded ? 'text-[9px] leading-tight' : 'text-[10px]'}`}
                 >
                   {subtitle}
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <ActivityStatusPill estado={estado} />
-                <span className="rounded-md bg-slate-900/70 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300 ring-1 ring-slate-700/60">
+                <span
+                  className={
+                    surfaceLight
+                      ? 'rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-800 ring-1 ring-slate-200/90'
+                      : 'rounded-md bg-slate-900/70 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300 ring-1 ring-slate-700/60'
+                  }
+                >
                   {items.length}
                 </span>
               </div>
@@ -187,8 +211,12 @@ export function KanbanColumn({
             animate={{ opacity: 1 }}
             className={`flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed px-3 py-8 text-center text-[12px] transition-colors ${
               dropTargetActive
-                ? 'border-cyan-500/40 bg-cyan-950/20 text-cyan-100/90'
-                : 'border-slate-800/80 bg-slate-950/35 text-slate-500'
+                ? surfaceLight
+                  ? 'border-blue-500/45 bg-blue-50 text-blue-900'
+                  : 'border-cyan-500/40 bg-cyan-950/20 text-cyan-100/90'
+                : surfaceLight
+                  ? 'border-slate-200 bg-slate-50/90 text-slate-600'
+                  : 'border-slate-800/80 bg-slate-950/35 text-slate-500'
             }`}
           >
             {dropTargetActive ? 'Suelta aquí para mover' : 'Sin actividades en esta columna.'}

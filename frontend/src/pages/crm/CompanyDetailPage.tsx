@@ -34,6 +34,7 @@ import {
 import { ProjectCollaborationPanel } from '../../components/collaboration/ProjectCollaborationPanel';
 import { MONEDAS_COTIZACION, formatCurrencyAmount } from '../../lib/currency';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import { canSeeCosts, isSuperadmin, type UserRole } from '../../lib/roles';
 
 type TabKey = 'contactos' | 'proyectos' | 'graficas';
@@ -124,6 +125,8 @@ const COLORS = ['#0d9488', '#6366f1', '#f59e0b', '#ec4899', '#64748b', '#22c55e'
 const TAB_ORDER: TabKey[] = ['contactos', 'proyectos', 'graficas'];
 
 export function CompanyDetailPage() {
+  const LIVE_REFRESH_MS = 30_000;
+  const { resolvedTheme } = useTheme();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -162,6 +165,8 @@ export function CompanyDetailPage() {
       apiFetch<Company & { contactos?: Contact[] }>(`/companies/${id}`),
     enabled: !!id,
     staleTime: 60_000,
+    refetchInterval: LIVE_REFRESH_MS,
+    refetchIntervalInBackground: false,
   });
 
   const { data: contacts = [] } = useQuery({
@@ -169,6 +174,8 @@ export function CompanyDetailPage() {
     queryFn: () => apiFetch<Contact[]>(`/companies/${id}/contacts`),
     enabled: !!id && !isError,
     staleTime: 60_000,
+    refetchInterval: LIVE_REFRESH_MS,
+    refetchIntervalInBackground: false,
   });
 
   const { data: projects = [] } = useQuery({
@@ -177,6 +184,8 @@ export function CompanyDetailPage() {
       apiFetch<Project[]>(`/projects?companyId=${encodeURIComponent(id!)}`),
     enabled: !!id && !isError,
     staleTime: 60_000,
+    refetchInterval: LIVE_REFRESH_MS,
+    refetchIntervalInBackground: false,
   });
 
   const { data: baseActivitiesByProject = {} } = useQuery({
@@ -242,6 +251,8 @@ export function CompanyDetailPage() {
     queryFn: () => apiFetch<Actividad[]>('/activities'),
     enabled: !!uid && !!id && !isError,
     staleTime: 60_000,
+    refetchInterval: LIVE_REFRESH_MS,
+    refetchIntervalInBackground: false,
   });
 
   const companyActs = useMemo(
@@ -723,7 +734,7 @@ export function CompanyDetailPage() {
   const inactiva = company.estatusCliente === 'INACTIVO';
 
   const inputClass =
-    'mt-1.5 w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20';
+    'mt-1.5 w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20 dark:border-slate-600 dark:bg-slate-900/90 dark:text-slate-100 dark:placeholder:text-slate-500';
 
   return (
     <motion.div
@@ -732,7 +743,7 @@ export function CompanyDetailPage() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.38, ease: EASE }}
     >
-      <header className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-white via-slate-50/80 to-teal-50/35 px-5 py-6 shadow-[0_16px_48px_-22px_rgba(15,23,42,0.18)] sm:px-8 sm:py-8">
+      <header className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-white via-slate-50/80 to-teal-50/35 px-5 py-6 shadow-[0_16px_48px_-22px_rgba(15,23,42,0.18)] dark:border-slate-700/80 dark:from-slate-900 dark:via-slate-900/90 dark:to-slate-900/70 dark:shadow-[0_16px_48px_-22px_rgba(0,0,0,0.45)] sm:px-8 sm:py-8">
         <div
           className="pointer-events-none absolute -right-16 -top-24 h-48 w-48 rounded-full bg-teal-400/10 blur-3xl"
           aria-hidden
@@ -782,10 +793,10 @@ export function CompanyDetailPage() {
               >
                 {inactiva ? 'Inactiva' : 'Activa'}
               </span>
-              <span className="rounded-full border border-slate-200 bg-white/80 px-2.5 py-1 text-xs font-medium text-slate-600">
+              <span className="rounded-full border border-slate-200 bg-white dark:border-slate-600 dark:bg-slate-900/75 px-2.5 py-1 text-xs font-medium text-slate-600">
                 {projects.length} proyecto{projects.length !== 1 ? 's' : ''}
               </span>
-              <span className="rounded-full border border-slate-200 bg-white/80 px-2.5 py-1 text-xs font-medium text-slate-600">
+              <span className="rounded-full border border-slate-200 bg-white dark:border-slate-600 dark:bg-slate-900/75 px-2.5 py-1 text-xs font-medium text-slate-600">
                 {contacts.length} contacto{contacts.length !== 1 ? 's' : ''}
               </span>
             </div>
@@ -794,7 +805,7 @@ export function CompanyDetailPage() {
           <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap lg:max-w-xl lg:justify-end">
             <motion.button
               type="button"
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm"
+              className="rounded-xl border border-slate-200 bg-white dark:border-slate-600 dark:bg-slate-900/90 px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm"
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => navigate('/crm/empresas')}
@@ -803,7 +814,7 @@ export function CompanyDetailPage() {
             </motion.button>
             <motion.button
               type="button"
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm"
+              className="rounded-xl border border-slate-200 bg-white dark:border-slate-600 dark:bg-slate-900/90 px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm"
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.98 }}
               onClick={copyCompanySummary}
@@ -812,7 +823,7 @@ export function CompanyDetailPage() {
             </motion.button>
             <motion.button
               type="button"
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm"
+              className="rounded-xl border border-slate-200 bg-white dark:border-slate-600 dark:bg-slate-900/90 px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm"
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.98 }}
               onClick={exportResumenJson}
@@ -925,7 +936,7 @@ export function CompanyDetailPage() {
                 show: { opacity: 1, y: 0 },
               }}
               transition={{ duration: 0.3, delay: i * 0.03, ease: EASE }}
-              className="rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-2.5 shadow-sm"
+              className="rounded-xl border border-slate-200/80 bg-white dark:border-slate-700/75 dark:bg-slate-900/85/80 px-2.5 py-2.5 shadow-sm"
             >
               <p className="text-[0.58rem] font-semibold uppercase tracking-wider text-slate-500">
                 {item.label}
@@ -955,16 +966,17 @@ export function CompanyDetailPage() {
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
-                className="relative min-w-[7rem] flex-shrink-0 px-4 py-3 text-sm font-semibold transition"
-                style={{
-                  color: active ? '#0f766e' : '#64748b',
-                }}
+                className={`relative min-w-[7rem] flex-shrink-0 px-4 py-3 text-sm font-semibold transition ${
+                  active
+                    ? 'text-teal-700 dark:text-teal-300'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
               >
                 {labels[t]}
                 {active && (
                   <motion.span
                     layoutId="company-tab-line"
-                    className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full bg-teal-600"
+                    className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full bg-teal-600 dark:bg-teal-400"
                     transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                   />
                 )}
@@ -988,7 +1000,7 @@ export function CompanyDetailPage() {
                 {puedeEditarContactos && (
                   <motion.form
                     onSubmit={onSubmit}
-                    className="mb-6 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm sm:p-6"
+                    className="mb-6 rounded-2xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 p-5 shadow-sm sm:p-6"
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
                   >
@@ -1061,7 +1073,7 @@ export function CompanyDetailPage() {
                 )}
 
                 {contacts.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/80 px-6 py-14 text-center">
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/80 px-6 py-14 text-center dark:border-slate-600 dark:bg-slate-900/35 dark:text-slate-400">
                     <p className="text-sm font-medium text-slate-600">
                       Aún no hay contactos registrados.
                     </p>
@@ -1079,7 +1091,7 @@ export function CompanyDetailPage() {
                         layout
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between"
+                        className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between"
                         whileHover={{
                           boxShadow: '0 12px 40px -20px rgba(15,23,42,0.2)',
                         }}
@@ -1221,7 +1233,7 @@ export function CompanyDetailPage() {
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: i * 0.04, ease: EASE }}
-                      className="rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 shadow-sm"
+                      className="rounded-xl border border-slate-200/80 bg-white dark:border-slate-700/75 dark:bg-slate-900/85 px-2.5 py-2 shadow-sm"
                     >
                       <p className="text-[0.58rem] font-semibold uppercase tracking-wider text-slate-500">
                         {label}
@@ -1399,7 +1411,7 @@ export function CompanyDetailPage() {
                         </label>
                       </div>
 
-                      <div className="mt-5 rounded-xl border border-slate-200 bg-white/80 p-4">
+                      <div className="mt-5 rounded-xl border border-slate-200 bg-white dark:border-slate-600 dark:bg-slate-900/75 p-4">
                         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                           <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                             Actividades base del proyecto
@@ -1476,7 +1488,7 @@ export function CompanyDetailPage() {
                             return (
                               <label
                                 key={item.id}
-                                className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                                className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white dark:border-slate-600 dark:bg-slate-900/90 px-3 py-2"
                               >
                                 <input
                                   type="checkbox"
@@ -1565,7 +1577,7 @@ export function CompanyDetailPage() {
 
                 {projects.length === 0 &&
                   !companyActs.some((a) => a.activo && !a.idProyecto) && (
-                    <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">
+                    <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-600 dark:bg-slate-900/35 dark:text-slate-400">
                       No hay proyectos ni actividades sin proyecto para esta
                       empresa.
                     </p>
@@ -1573,7 +1585,7 @@ export function CompanyDetailPage() {
 
                 {(projects.length > 0 ||
                   companyActs.some((a) => a.activo && !a.idProyecto)) && (
-                  <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+                  <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 shadow-sm">
                     <div className="overflow-x-auto">
                       <table className="w-full min-w-[880px] border-collapse text-sm">
                         <thead className="bg-slate-50/95 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-slate-500">
@@ -1629,7 +1641,12 @@ export function CompanyDetailPage() {
                               <motion.tr
                                 key={row.id}
                                 className="border-b border-slate-100"
-                                whileHover={{ backgroundColor: 'rgb(248 250 252)' }}
+                                whileHover={{
+                                  backgroundColor:
+                                    resolvedTheme === 'dark'
+                                      ? 'rgb(30 41 55 / 0.55)'
+                                      : 'rgb(248 250 252)',
+                                }}
                               >
                                 <td className="px-4 py-3 align-top">
                                   <div className="font-semibold text-slate-900">
@@ -1824,7 +1841,7 @@ export function CompanyDetailPage() {
             {tab === 'graficas' && (
               <section>
                 {companyActs.length === 0 && projects.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-6 py-14 text-center text-sm text-slate-500">
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-6 py-14 text-center text-sm text-slate-500 dark:border-slate-600 dark:bg-slate-900/35 dark:text-slate-400">
                     No hay actividades ni proyectos para este cliente con tu
                     usuario.
                   </div>
@@ -1870,7 +1887,7 @@ export function CompanyDetailPage() {
                           initial={{ opacity: 0, y: 8 }}
                           animate={{ opacity: 1, y: 0 }}
                           transition={{ delay: i * 0.04 }}
-                          className="rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 shadow-sm"
+                          className="rounded-xl border border-slate-200/80 bg-white dark:border-slate-700/75 dark:bg-slate-900/85 px-2.5 py-2 shadow-sm"
                         >
                           <p className="text-[0.58rem] font-semibold uppercase text-slate-500">
                             {k}
@@ -1885,7 +1902,7 @@ export function CompanyDetailPage() {
                     {companyActs.length > 0 && (
                       <div className="grid gap-6 lg:grid-cols-2">
                         <motion.div
-                          className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm"
+                          className="rounded-2xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 p-5 shadow-sm"
                           initial={{ opacity: 0, y: 10 }}
                           animate={{ opacity: 1, y: 0 }}
                         >
@@ -1953,7 +1970,7 @@ export function CompanyDetailPage() {
 
                         {chartHorasProyecto.length > 0 && (
                           <motion.div
-                            className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm"
+                            className="rounded-2xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 p-5 shadow-sm"
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 0.06 }}
@@ -2040,7 +2057,7 @@ export function CompanyDetailPage() {
                               <motion.li
                                 key={p.id}
                                 layout
-                                className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm"
+                                className="rounded-2xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 p-5 shadow-sm"
                                 whileHover={{
                                   boxShadow:
                                     '0 16px 40px -20px rgba(15,23,42,0.15)',

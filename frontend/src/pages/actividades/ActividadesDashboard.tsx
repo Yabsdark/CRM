@@ -368,6 +368,8 @@ export type ActividadesDashboardProps = {
     }) => Promise<unknown>;
     isPending: boolean;
   };
+  /** Modo claro del dashboard (tablero y tarjetas alineados al toggle de la página). */
+  surfaceLight?: boolean;
 };
 
 function FocusTeamWidget({ activities }: { activities: Actividad[] }) {
@@ -441,6 +443,7 @@ export function ActividadesDashboard({
   onOpenCollaboration,
   createSubactivityFromBase,
   createSubactivityFallback,
+  surfaceLight = false,
 }: ActividadesDashboardProps) {
   const mainActivities = useMemo(
     () => activities.filter((a) => !a.idActividadPadre),
@@ -482,16 +485,36 @@ export function ActividadesDashboard({
     allActivitiesForSubactivities: aggregatedActivities,
     createSubactivityFromBase,
     createSubactivityFallback,
+    surfaceLight,
   };
 
   return (
     <div className="act-dash">
       <div className="act-dash-body">
         <section className="act-dash-main" aria-labelledby="act-dash-main-title">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800/70 bg-slate-950/35 px-3 py-2.5 ring-1 ring-slate-800/45">
-            <h2 id="act-dash-main-title" className="text-[20px] font-semibold tracking-tight text-slate-100">
+          <div
+            className={
+              surfaceLight
+                ? 'mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white/90 px-3 py-2.5 ring-1 ring-slate-200/70'
+                : 'mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800/70 bg-slate-950/35 px-3 py-2.5 ring-1 ring-slate-800/45'
+            }
+          >
+            <h2
+              id="act-dash-main-title"
+              className={
+                surfaceLight
+                  ? 'text-[20px] font-semibold tracking-tight text-slate-900'
+                  : 'text-[20px] font-semibold tracking-tight text-slate-100'
+              }
+            >
               Actividades operativas
-              <span className="text-sm font-medium text-slate-400">
+              <span
+                className={
+                  surfaceLight
+                    ? 'text-sm font-medium text-slate-600'
+                    : 'text-sm font-medium text-slate-400'
+                }
+              >
                 {' '}
                 ({mainActivities.length}
                 {totalVista !== mainActivities.length
@@ -500,7 +523,13 @@ export function ActividadesDashboard({
                 )
               </span>
             </h2>
-            <span className="rounded-full border border-cyan-500/35 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-100 ring-1 ring-cyan-500/25">
+            <span
+              className={
+                surfaceLight
+                  ? 'rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-900 ring-1 ring-blue-200/80'
+                  : 'rounded-full border border-cyan-500/35 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-100 ring-1 ring-cyan-500/25'
+              }
+            >
               Vista tablero Kanban
             </span>
           </div>
@@ -509,6 +538,7 @@ export function ActividadesDashboard({
             agruparPorProyecto={agruparPorProyecto}
             estadoCatalog={estadoCatalog}
             cardProps={cardProps}
+            surfaceLight={surfaceLight}
           />
           <AnimatePresence>
             {mainActivities.length === 0 && (

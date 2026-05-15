@@ -27,6 +27,7 @@ function DisponibleEditor({
   moneda,
   actividad,
   patchActivityFields,
+  surfaceLight = false,
 }: {
   cotizado: number | null;
   disponibleDisplay: number | null;
@@ -41,6 +42,7 @@ function DisponibleEditor({
     mutate: (p: { id: string; body: Record<string, unknown> }) => void;
     isPending: boolean;
   };
+  surfaceLight?: boolean;
 }) {
   const fmt = (n: number) => formatCurrencyAmount(n, moneda);
   const [draft, setDraft] = useState('0');
@@ -113,13 +115,23 @@ function DisponibleEditor({
 
   const toneClass =
     disponibleDisplay != null && disponibleDisplay < 0
-      ? 'text-rose-300'
-      : 'text-slate-100';
+      ? surfaceLight
+        ? 'text-rose-600'
+        : 'text-rose-300'
+      : surfaceLight
+        ? 'text-slate-800'
+        : 'text-slate-100';
 
   return (
     <div>
       <div className="flex items-center justify-between gap-3 text-[11px]">
-        <span className="shrink-0 text-slate-400">Disponible</span>
+        <span
+          className={
+            surfaceLight ? 'shrink-0 text-slate-600' : 'shrink-0 text-slate-400'
+          }
+        >
+          Disponible
+        </span>
         {canEdit ? (
           <div className="flex min-w-0 items-center justify-end gap-3">
             <input
@@ -128,7 +140,11 @@ function DisponibleEditor({
               step="0.01"
               inputMode="decimal"
               disabled={patchActivityFields.isPending}
-              className="act-disponible-dark-input w-[7.25rem] appearance-none rounded-md border border-slate-700 bg-[#0f172a] px-2.5 py-1 text-right text-xs font-semibold tabular-nums text-slate-200 outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
+              className={
+                surfaceLight
+                  ? 'w-[7.25rem] appearance-none rounded-md border border-slate-300 bg-white px-2.5 py-1 text-right text-xs font-semibold tabular-nums text-slate-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30'
+                  : 'act-disponible-dark-input w-[7.25rem] appearance-none rounded-md border border-slate-700 bg-[#0f172a] px-2.5 py-1 text-right text-xs font-semibold tabular-nums text-slate-200 outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500'
+              }
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onBlur={commit}
@@ -137,12 +153,24 @@ function DisponibleEditor({
               }}
               aria-label="Disponible editable"
             />
-            <span className="text-[10px] font-medium text-slate-400">{moneda}</span>
+            <span
+              className={
+                surfaceLight
+                  ? 'text-[10px] font-medium text-slate-500'
+                  : 'text-[10px] font-medium text-slate-400'
+              }
+            >
+              {moneda}
+            </span>
             {disponibleManualActive ? (
               <button
                 type="button"
                 disabled={patchActivityFields.isPending}
-                className="shrink-0 rounded border border-slate-600 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-300 transition hover:bg-slate-800"
+                className={
+                  surfaceLight
+                    ? 'shrink-0 rounded border border-slate-300 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-700 transition hover:bg-slate-100'
+                    : 'shrink-0 rounded border border-slate-600 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-300 transition hover:bg-slate-800'
+                }
                 onClick={() =>
                   patchActivityFields.mutate({
                     id: actividad.id,
@@ -161,7 +189,9 @@ function DisponibleEditor({
         )}
       </div>
       {showBar && cotizado != null && cotizado > 0 ? (
-        <div className="act-metrics-col__track act-metrics-col__track--thin mt-1.5 overflow-hidden rounded-full bg-slate-800/90">
+        <div
+          className={`act-metrics-col__track act-metrics-col__track--thin mt-1.5 overflow-hidden rounded-full ${surfaceLight ? 'bg-slate-200' : 'bg-slate-800/90'}`}
+        >
           <motion.div
             className="h-full rounded-full bg-gradient-to-r from-sky-700/90 to-cyan-400/90"
             initial={false}
@@ -195,15 +225,23 @@ function parseActivityDateMs(iso: string | null | undefined): number | null {
 }
 
 /** Estado vacío alineado con la tarjeta Económico cuando no hay datos para la gráfica. */
-function AvanceChartEmptyState() {
+function AvanceChartEmptyState({ surfaceLight = false }: { surfaceLight?: boolean }) {
   return (
     <div
-      className="flex min-h-[148px] flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-slate-700/50 bg-[#111a2a] px-5 py-6 text-center"
+      className={
+        surfaceLight
+          ? 'flex min-h-[148px] flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-5 py-6 text-center'
+          : 'flex min-h-[148px] flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-slate-700/50 bg-[#111a2a] px-5 py-6 text-center'
+      }
       role="status"
       aria-live="polite"
     >
       <svg
-        className="size-10 shrink-0 text-slate-600"
+        className={
+          surfaceLight
+            ? 'size-10 shrink-0 text-slate-400'
+            : 'size-10 shrink-0 text-slate-600'
+        }
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -215,7 +253,13 @@ function AvanceChartEmptyState() {
         <path d="M4 19V9M9 15l2.5-3 2.5 2 3-4 2 2.5" />
         <path d="M3 21 21 3" />
       </svg>
-      <p className="max-w-sm text-center text-sm leading-relaxed text-slate-400">
+      <p
+        className={
+          surfaceLight
+            ? 'max-w-sm text-center text-sm leading-relaxed text-slate-600'
+            : 'max-w-sm text-center text-sm leading-relaxed text-slate-400'
+        }
+      >
         Gráfica no disponible. Faltan datos para calcular el avance ideal. Por
         favor, asigna &apos;horas plan&apos; y asegúrate de que las subtareas
         tengan fechas de inicio y fin establecidas.
@@ -225,7 +269,13 @@ function AvanceChartEmptyState() {
 }
 
 /** Avance real vs. plan de horas y ritmo frente al calendario (lectura clara, colores vivos). */
-function ExpandedAvanceChart({ a }: { a: Actividad }) {
+function ExpandedAvanceChart({
+  a,
+  surfaceLight = false,
+}: {
+  a: Actividad;
+  surfaceLight?: boolean;
+}) {
   const planH = parseHours(a.duracionEstimadaHoras);
   const reg = a.horasRegistradas ?? 0;
   const cerrada = a.estado === 'COMPLETADA' || a.estado === 'DADA_BAJA';
@@ -281,12 +331,42 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
 
   const toneClass =
     ritmoHint.tone === 'bad'
-      ? 'text-rose-300'
+      ? surfaceLight
+        ? 'text-rose-600'
+        : 'text-rose-300'
       : ritmoHint.tone === 'warn'
-        ? 'text-amber-200'
+        ? surfaceLight
+          ? 'text-amber-700'
+          : 'text-amber-200'
         : ritmoHint.tone === 'ok'
-          ? 'text-emerald-200'
-          : 'text-slate-400';
+          ? surfaceLight
+            ? 'text-emerald-700'
+            : 'text-emerald-200'
+          : surfaceLight
+            ? 'text-slate-600'
+            : 'text-slate-400';
+
+  const chartOuter = surfaceLight
+    ? 'flex h-full min-h-[220px] min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm'
+    : 'flex h-full min-h-[220px] min-w-0 flex-col rounded-xl border border-slate-700/50 bg-[#151e2e] p-4 shadow-inner shadow-black/20';
+
+  const chartInner = surfaceLight
+    ? 'relative flex-1 rounded-lg border border-slate-200 bg-slate-50 px-1 pt-2'
+    : 'relative flex-1 rounded-lg border border-slate-700/50 bg-[#111a2a] px-1 pt-2';
+
+  const footerMuted = surfaceLight ? 'text-[9px] text-slate-500' : 'text-[9px] text-slate-400';
+
+  const hdrMuted = surfaceLight
+    ? 'text-[10px] font-bold uppercase tracking-[0.14em] text-slate-600'
+    : 'text-[10px] font-bold uppercase tracking-[0.14em] text-slate-300';
+
+  const pctMain = surfaceLight
+    ? 'text-right text-[11px] font-semibold tabular-nums text-slate-900'
+    : 'text-right text-[11px] font-semibold tabular-nums text-white';
+
+  const pctSub = surfaceLight
+    ? 'block text-[10px] font-normal text-slate-600'
+    : 'block text-[10px] font-normal text-slate-400';
 
   const W = 120;
   const H = 56;
@@ -307,15 +387,20 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
       ? `M ${padL} ${padT + plotH} L ${xToday} ${yHours} L ${xToday} ${padT + plotH} Z`
       : `M ${padL} ${padT + plotH} L ${padL + plotW * 0.92} ${yHours} L ${padL + plotW * 0.92} ${padT + plotH} Z`;
 
+  const axisLabelFill =
+    surfaceLight ? 'rgb(71 85 105)' : 'rgb(148 163 184)';
+  const axisStrongFill =
+    surfaceLight ? 'rgb(30 41 59)' : 'rgb(203 213 225)';
+  const hoyFill =
+    surfaceLight ? 'rgb(29 78 216)' : 'rgb(204 251 241)';
+
   return (
-    <div className="flex h-full min-h-[220px] min-w-0 flex-col rounded-xl border border-slate-700/50 bg-[#151e2e] p-4 shadow-inner shadow-black/20">
+    <div className={chartOuter}>
       <div className="mb-2 flex items-start justify-between gap-2">
-        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-300">
-          Avance
-        </p>
-        <span className="text-right text-[11px] font-semibold tabular-nums text-white">
+        <p className={hdrMuted}>Avance</p>
+        <span className={pctMain}>
           {Math.round(hoursPct)}%
-          <span className="block text-[10px] font-normal text-slate-400">
+          <span className={pctSub}>
             {formatDecimalHoursAsHM(reg)}h /{' '}
             {planH > 0 ? `${formatDecimalHoursAsHM(planH)}h plan` : 'sin plan'}
           </span>
@@ -324,7 +409,7 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
 
       {canRenderChart ? (
         <>
-          <div className="relative flex-1 rounded-lg border border-slate-700/50 bg-[#111a2a] px-1 pt-2">
+          <div className={chartInner}>
             <svg
               viewBox={`0 0 ${W} ${H}`}
               className="h-[104px] w-full"
@@ -345,14 +430,14 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
                   x2={W - padR}
                   y2={gy}
                   stroke="rgb(148 163 184)"
-                  strokeOpacity={0.22}
+                  strokeOpacity={surfaceLight ? 0.35 : 0.22}
                   strokeWidth={0.35}
                 />
               ))}
               <text
                 x={2}
                 y={padT + 4}
-                fill="rgb(203 213 225)"
+                fill={axisStrongFill}
                 fontSize="5.5"
                 fontWeight={600}
               >
@@ -361,7 +446,7 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
               <text
                 x={2}
                 y={padT + plotH * 0.5 + 2}
-                fill="rgb(148 163 184)"
+                fill={axisLabelFill}
                 fontSize="5.5"
               >
                 50%
@@ -369,7 +454,7 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
               <text
                 x={2}
                 y={padT + plotH + 1}
-                fill="rgb(148 163 184)"
+                fill={axisLabelFill}
                 fontSize="5.5"
               >
                 0%
@@ -405,7 +490,7 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
               <text
                 x={padL}
                 y={H - 2}
-                fill="rgb(148 163 184)"
+                fill={axisLabelFill}
                 fontSize="5.5"
                 fontWeight={500}
               >
@@ -414,7 +499,7 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
               <text
                 x={W / 2 - 6}
                 y={H - 2}
-                fill="rgb(204 251 241)"
+                fill={hoyFill}
                 fontSize="5.5"
                 fontWeight={700}
               >
@@ -423,7 +508,7 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
               <text
                 x={W - padR - 14}
                 y={H - 2}
-                fill="rgb(148 163 184)"
+                fill={axisLabelFill}
                 fontSize="5.5"
                 fontWeight={500}
               >
@@ -435,7 +520,7 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
             </p>
           </div>
 
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[9px] text-slate-400">
+          <div className={`mt-2 flex flex-wrap gap-x-3 gap-y-1 ${footerMuted}`}>
             <span className="inline-flex items-center gap-1">
               <span className="inline-block size-2 rounded-full bg-teal-400/90" />
               Punto: avance de horas al día de hoy
@@ -450,7 +535,7 @@ function ExpandedAvanceChart({ a }: { a: Actividad }) {
           </div>
         </>
       ) : (
-        <AvanceChartEmptyState />
+        <AvanceChartEmptyState surfaceLight={surfaceLight} />
       )}
     </div>
   );
@@ -464,11 +549,12 @@ function ExpandedFinancials({
   disponible,
   disponibleComputed,
   disponibleManualActive,
-  canEditDisponible,
+  canEditDisponible: _canEditDisponible,
   actividad,
   patchActivityFields,
   econSource,
   econHint,
+  surfaceLight = false,
 }: {
   econEnabled: boolean;
   moneda: string;
@@ -485,6 +571,7 @@ function ExpandedFinancials({
   };
   econSource?: 'actividad' | 'proyecto' | null;
   econHint?: string;
+  surfaceLight?: boolean;
 }) {
   const donutId = useId().replace(/:/g, '');
   const fallbackBudget =
@@ -511,6 +598,24 @@ function ExpandedFinancials({
     showCharts && imputado != null && budgetRef != null && imputado > budgetRef;
   const fmt = (n: number) => formatCurrencyAmount(n, moneda);
 
+  const ecoOuter = surfaceLight
+    ? 'flex h-full min-h-[220px] min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm'
+    : 'flex h-full min-h-[220px] min-w-0 flex-col rounded-xl border border-slate-700/50 bg-[#151e2e] p-4 shadow-inner shadow-black/25';
+  const ecoHdr = surfaceLight
+    ? 'text-[10px] font-bold uppercase tracking-[0.14em] text-slate-600'
+    : 'text-[10px] font-bold uppercase tracking-[0.14em] text-slate-300';
+  const mutedSmall = surfaceLight ? 'text-xs text-slate-600' : 'text-xs text-slate-500';
+  const skeletonTrack = surfaceLight ? 'bg-slate-200' : 'bg-slate-800/80';
+  const skeletonTrackMid = surfaceLight ? 'bg-slate-200/90' : 'bg-slate-800/60';
+  const skeletonTrackLo = surfaceLight ? 'bg-slate-200/80' : 'bg-slate-800/50';
+  const emptyHint = surfaceLight ? 'text-sm text-slate-600' : 'text-sm text-slate-400';
+  const disponibleShell = surfaceLight
+    ? 'rounded-lg border border-slate-200 bg-slate-50 px-3 py-3'
+    : 'rounded-lg border border-slate-600/45 bg-slate-900/40 px-3 py-3';
+  const cupoShell = surfaceLight
+    ? 'rounded-lg border border-slate-200 bg-slate-50 px-3 py-2'
+    : 'rounded-lg border border-slate-600/40 bg-slate-900/45 px-3 py-2';
+
   const r = 36;
   const c = 2 * Math.PI * r;
   const usedArc =
@@ -519,26 +624,34 @@ function ExpandedFinancials({
       : 0;
 
   return (
-    <div className="flex h-full min-h-[220px] min-w-0 flex-col rounded-xl border border-slate-700/50 bg-[#151e2e] p-4 shadow-inner shadow-black/25">
+    <div className={ecoOuter}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-300">
-          Económico
-        </p>
+        <p className={ecoHdr}>Económico</p>
         {econSource === 'proyecto' ? (
-          <span className="rounded-full border border-cyan-500/35 bg-cyan-950/50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-cyan-100/95">
+          <span
+            className={
+              surfaceLight
+                ? 'rounded-full border border-cyan-200 bg-cyan-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-cyan-900'
+                : 'rounded-full border border-cyan-500/35 bg-cyan-950/50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-cyan-100/95'
+            }
+          >
             Desde proyecto
           </span>
         ) : econSource === 'actividad' ? (
-          <span className="rounded-full border border-amber-500/30 bg-amber-950/40 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-100/90">
+          <span
+            className={
+              surfaceLight
+                ? 'rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-900'
+                : 'rounded-full border border-amber-500/30 bg-amber-950/40 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-100/90'
+            }
+          >
             Estimado actividad
           </span>
         ) : null}
       </div>
 
       {!econEnabled ? (
-        <p className="text-xs text-slate-500">
-          Los importes no están disponibles para tu rol.
-        </p>
+        <p className={mutedSmall}>Los importes no están disponibles para tu rol.</p>
       ) : !showCharts ? (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
@@ -578,16 +691,16 @@ function ExpandedFinancials({
               </div>
             </div>
             <div className="min-w-0 flex-1 space-y-2.5">
-              <div className="h-2.5 w-full max-w-[220px] rounded-full bg-slate-800/80" />
-              <div className="h-2.5 w-[85%] max-w-[180px] rounded-full bg-slate-800/60" />
-              <div className="h-2.5 w-[65%] max-w-[140px] rounded-full bg-slate-800/50" />
-              <p className="max-w-sm pt-1 text-sm leading-relaxed text-slate-400">
+              <div className={`h-2.5 w-full max-w-[220px] rounded-full ${skeletonTrack}`} />
+              <div className={`h-2.5 w-[85%] max-w-[180px] rounded-full ${skeletonTrackMid}`} />
+              <div className={`h-2.5 w-[65%] max-w-[140px] rounded-full ${skeletonTrackLo}`} />
+              <p className={`max-w-sm pt-1 leading-relaxed ${emptyHint}`}>
                 Presupuesto del proyecto + horas plan en tareas, o costo estimado
                 en la actividad, para ver cupo e imputado automáticos.
               </p>
             </div>
           </div>
-          <div className="rounded-lg border border-slate-600/45 bg-slate-900/40 px-3 py-3">
+          <div className={disponibleShell}>
             <DisponibleEditor
               cotizado={cotizado}
               disponibleDisplay={disponible}
@@ -599,6 +712,7 @@ function ExpandedFinancials({
               moneda={moneda}
               actividad={actividad}
               patchActivityFields={patchActivityFields}
+              surfaceLight={surfaceLight}
             />
           </div>
         </div>
@@ -636,7 +750,9 @@ function ExpandedFinancials({
                   cy={44}
                   r={r}
                   fill="none"
-                  stroke="rgb(51 65 85 / 0.85)"
+                  stroke={
+                    surfaceLight ? 'rgb(203 213 225 / 0.95)' : 'rgb(51 65 85 / 0.85)'
+                  }
                   strokeWidth={9}
                 />
                 <g transform="rotate(-90 44 44)">
@@ -655,38 +771,72 @@ function ExpandedFinancials({
                 </g>
               </svg>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-lg font-bold tabular-nums text-white">
+                <span
+                  className={
+                    surfaceLight
+                      ? 'text-lg font-bold tabular-nums text-slate-900'
+                      : 'text-lg font-bold tabular-nums text-white'
+                  }
+                >
                   {overBudget && budgetRef != null
                     ? `${Math.round((imputado! / budgetRef) * 100)}%`
                     : `${Math.round(actualPct)}%`}
                 </span>
-                <span className="text-[9px] font-medium uppercase tracking-wide text-slate-400">
+                <span
+                  className={
+                    surfaceLight
+                      ? 'text-[9px] font-medium uppercase tracking-wide text-slate-600'
+                      : 'text-[9px] font-medium uppercase tracking-wide text-slate-400'
+                  }
+                >
                   {overBudget ? 'Sobre cupo' : 'Imputado'}
                 </span>
               </div>
             </div>
 
             <div className="min-w-0 flex-1 space-y-3">
-              <div className="rounded-lg border border-slate-600/40 bg-slate-900/45 px-3 py-2">
+              <div className={cupoShell}>
                 <div className="flex items-baseline justify-between gap-2 text-[11px]">
-                  <span className="font-medium text-slate-400">
+                  <span
+                    className={
+                      surfaceLight ? 'font-medium text-slate-600' : 'font-medium text-slate-400'
+                    }
+                  >
                     Cupo de referencia
                   </span>
-                  <span className="shrink-0 tabular-nums font-semibold text-white">
+                  <span
+                    className={
+                      surfaceLight
+                        ? 'shrink-0 tabular-nums font-semibold text-slate-900'
+                        : 'shrink-0 tabular-nums font-semibold text-white'
+                    }
+                  >
                     {fmt(budgetRef ?? 0)}
                   </span>
                 </div>
               </div>
               <div>
                 <div className="flex items-baseline justify-between gap-2 text-[11px]">
-                  <span className="text-slate-400">Imputado</span>
+                  <span className={surfaceLight ? 'text-slate-600' : 'text-slate-400'}>
+                    Imputado
+                  </span>
                   <span
-                    className={`shrink-0 tabular-nums font-semibold ${overBudget ? 'text-rose-300' : 'text-teal-100'}`}
+                    className={`shrink-0 tabular-nums font-semibold ${
+                      overBudget
+                        ? surfaceLight
+                          ? 'text-rose-600'
+                          : 'text-rose-300'
+                        : surfaceLight
+                          ? 'text-emerald-700'
+                          : 'text-teal-100'
+                    }`}
                   >
                     {imputado != null ? fmt(imputado) : '—'}
                   </span>
                 </div>
-                <div className="act-metrics-col__track act-metrics-col__track--thin mt-1.5 overflow-hidden rounded-full bg-slate-800/90">
+                <div
+                  className={`act-metrics-col__track act-metrics-col__track--thin mt-1.5 overflow-hidden rounded-full ${surfaceLight ? 'bg-slate-200' : 'bg-slate-800/90'}`}
+                >
                   <motion.div
                     className={`h-full rounded-full ${overBudget ? 'bg-gradient-to-r from-rose-500 to-rose-400' : 'bg-gradient-to-r from-emerald-600 to-teal-400'}`}
                     initial={false}
@@ -706,13 +856,18 @@ function ExpandedFinancials({
                 moneda={moneda}
                 actividad={actividad}
                 patchActivityFields={patchActivityFields}
+                surfaceLight={surfaceLight}
               />
             </div>
           </div>
 
           {econHint ? (
             <p
-              className="mt-3 border-t border-slate-700/50 pt-3 text-[10px] leading-snug text-slate-500"
+              className={
+                surfaceLight
+                  ? 'mt-3 border-t border-slate-200 pt-3 text-[10px] leading-snug text-slate-600'
+                  : 'mt-3 border-t border-slate-700/50 pt-3 text-[10px] leading-snug text-slate-500'
+              }
               title={econHint}
             >
               {econHint}
@@ -742,6 +897,7 @@ export function ActivityRowExpandedPanel({
   econSource = null,
   econHint,
   bundleTasks,
+  surfaceLight = false,
 }: {
   a: Actividad;
   /** Actividad raíz + subtareas: el cronograma agrega fechas (inicio, revisión, vence). */
@@ -767,13 +923,22 @@ export function ActivityRowExpandedPanel({
   canEditDisponible: boolean;
   econSource?: 'actividad' | 'proyecto' | null;
   econHint?: string;
+  surfaceLight?: boolean;
 }) {
+  const panelOuter = surfaceLight
+    ? 'act-tree-expanded-detail border-t border-slate-200 bg-white'
+    : 'act-tree-expanded-detail border-t border-slate-700/60 bg-slate-950/55';
+  const titleBar = surfaceLight
+    ? 'border-b border-slate-200 px-5 py-4 sm:px-6'
+    : 'border-b border-slate-800/70 px-5 py-4 sm:px-6';
+  const titleCls = surfaceLight
+    ? 'text-sm font-semibold leading-snug tracking-tight text-slate-900'
+    : 'text-sm font-semibold leading-snug tracking-tight text-slate-50';
+
   return (
-    <div className="act-tree-expanded-detail border-t border-slate-700/60 bg-slate-950/55">
-      <div className="border-b border-slate-800/70 px-5 py-4 sm:px-6">
-        <h3 className="text-sm font-semibold leading-snug tracking-tight text-slate-50">
-          {a.titulo}
-        </h3>
+    <div className={panelOuter}>
+      <div className={titleBar}>
+        <h3 className={titleCls}>{a.titulo}</h3>
       </div>
       <div className="grid gap-4 p-5 sm:grid-cols-3 sm:gap-5 sm:p-6">
         <ExpandedActivityTimeline
@@ -784,8 +949,9 @@ export function ActivityRowExpandedPanel({
           patchActivityFields={patchActivityFields}
           patchEquipo={patchEquipo}
           responsableEquipoOptions={responsableEquipoOptions}
+          surfaceLight={surfaceLight}
         />
-        <ExpandedAvanceChart a={a} />
+        <ExpandedAvanceChart a={a} surfaceLight={surfaceLight} />
         <ExpandedFinancials
           econEnabled={econEnabled}
           moneda={moneda}
@@ -799,6 +965,7 @@ export function ActivityRowExpandedPanel({
           patchActivityFields={patchActivityFields}
           econSource={econSource}
           econHint={econHint}
+          surfaceLight={surfaceLight}
         />
       </div>
     </div>

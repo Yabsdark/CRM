@@ -15,6 +15,7 @@ import {
 } from '../../components/CreatableColorBadge';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationsContext';
+import { useTheme } from '../../context/ThemeContext';
 import {
   apiFetch,
   type Actividad,
@@ -36,11 +37,6 @@ import {
   parseHoursInputToDecimal,
 } from '../../lib/hoursFormat';
 import { getActividadesPageCssVariables } from '../../config/actividadesTheme';
-import {
-  ACTIVIDADES_DASHBOARD_THEME_EVENT,
-  readActividadesDashboardLight,
-  toggleActividadesDashboardLight,
-} from '../../lib/actividadesDashboardTheme';
 import { canSeeCosts, type UserRole } from '../../lib/roles';
 import { ActividadesDashboard } from './ActividadesDashboard';
 import {
@@ -89,28 +85,21 @@ const UUID_RE =
 export function ActividadesPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const LIVE_REFRESH_MS = 30_000;
   const rol = user?.rol as UserRole | undefined;
   const qc = useQueryClient();
   const uid = user?.id;
   const qkActivities = ['activities', uid] as const;
   const [searchParams, setSearchParams] = useSearchParams();
-
-  const [actividadesLight, setActividadesLight] = useState(() =>
-    typeof window !== 'undefined' ? readActividadesDashboardLight() : false,
-  );
-
-  useEffect(() => {
-    const sync = () => setActividadesLight(readActividadesDashboardLight());
-    window.addEventListener(ACTIVIDADES_DASHBOARD_THEME_EVENT, sync);
-    return () =>
-      window.removeEventListener(ACTIVIDADES_DASHBOARD_THEME_EVENT, sync);
-  }, []);
+  const { resolvedTheme } = useTheme();
 
   const { data: actsFull = [], isLoading: loadingFullList } = useQuery({
     queryKey: qkActivities,
     queryFn: () => apiFetch<Actividad[]>('/activities'),
     enabled: !!uid,
     staleTime: 60_000,
+    refetchInterval: LIVE_REFRESH_MS,
+    refetchIntervalInBackground: false,
   });
 
   const { data: companies = [] } = useQuery({
@@ -118,6 +107,8 @@ export function ActividadesPage() {
     queryFn: () => apiFetch<Company[]>('/companies'),
     enabled: !!uid,
     staleTime: 120_000,
+    refetchInterval: LIVE_REFRESH_MS,
+    refetchIntervalInBackground: false,
   });
 
   const [modal, setModal] = useState(false);
@@ -293,6 +284,8 @@ export function ActividadesPage() {
     queryFn: () => apiFetch<ProjectListSummary[]>('/projects/summary'),
     enabled: !!uid,
     staleTime: 120_000,
+    refetchInterval: LIVE_REFRESH_MS,
+    refetchIntervalInBackground: false,
   });
 
   const { data: baseActivitiesForFilter = [] } = useQuery({
@@ -501,12 +494,10 @@ export function ActividadesPage() {
 
   const dashboardKpis = useMemo(
     () =>
-      mergeDashboardKpis(
-        null,
-        liveItems,
-        canSeeCosts(rol),
-      ),
-    [liveItems, rol],
+      mergeDashboardKpis(null, liveItems, canSeeCosts(rol), {
+        projectLookupActs: actsFull,
+      }),
+    [liveItems, rol, actsFull],
   );
 
   useEffect(() => {
@@ -1107,6 +1098,7 @@ export function ActividadesPage() {
     !!quickUrgency ||
     venceFilter === 'pronto';
 
+  const actividadesLight = resolvedTheme === 'light';
   const actividadesThemeMode = actividadesLight ? 'light' : 'dark';
 
   return (
@@ -1131,22 +1123,6 @@ export function ActividadesPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3">
-          <button
-            type="button"
-            className="act-dash-theme-toggle inline-flex h-10 shrink-0 items-center justify-center rounded-xl border px-3.5 text-xs font-semibold uppercase tracking-wide transition"
-            aria-pressed={actividadesLight}
-            title={
-              actividadesLight
-                ? 'Volver al panel oscuro de actividades'
-                : 'Usar tema claro (barra lateral y fondo)'
-            }
-            onClick={() => {
-              toggleActividadesDashboardLight();
-              setActividadesLight(readActividadesDashboardLight());
-            }}
-          >
-            {actividadesLight ? 'Modo oscuro' : 'Modo claro'}
-          </button>
         <motion.button
           whileHover={{ y: -1.5 }}
           whileTap={{ scale: 0.985 }}
@@ -1160,6 +1136,7 @@ export function ActividadesPage() {
       </header>
 
       <ActivitiesFilters
+        surfaceLight={actividadesLight}
         search={search}
         onSearchChange={setSearch}
         empresaFilter={empresaFilter}
@@ -1193,9 +1170,21 @@ export function ActividadesPage() {
         clearDisabled={!hasFiltersActive}
       />
 
-      <div className="mb-4 rounded-2xl border border-slate-800/70 bg-slate-950/35 px-4 py-3 shadow-[0_10px_30px_rgba(2,6,23,0.35)] ring-1 ring-slate-800/45">
+      <div
+        className={
+          actividadesLight
+            ? 'mb-4 rounded-2xl border border-slate-200/90 bg-white px-4 py-3 shadow-sm'
+            : 'mb-4 rounded-2xl border border-slate-800/70 bg-slate-950/35 px-4 py-3 shadow-[0_10px_30px_rgba(2,6,23,0.35)] ring-1 ring-slate-800/45'
+        }
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[12px] font-medium text-slate-300">
+          <span
+            className={
+              actividadesLight
+                ? 'text-[12px] font-medium text-slate-700'
+                : 'text-[12px] font-medium text-slate-300'
+            }
+          >
             {viewMode === 'flow' ? (
               <>
                 Diagrama: <strong>{flowSections.length}</strong>{' '}
@@ -1215,18 +1204,30 @@ export function ActividadesPage() {
             )}
           </span>
           {liveError ? (
-            <span className="text-[12px] text-rose-300">
+            <span
+              className={
+                actividadesLight ? 'text-[12px] text-rose-700' : 'text-[12px] text-rose-300'
+              }
+            >
               {liveError}{' '}
               <button
                 type="button"
-                className="rounded-md border border-rose-500/40 bg-rose-500/10 px-2 py-0.5 text-[11px] font-semibold text-rose-100"
+                className={
+                  actividadesLight
+                    ? 'rounded-md border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-800'
+                    : 'rounded-md border border-rose-500/40 bg-rose-500/10 px-2 py-0.5 text-[11px] font-semibold text-rose-100'
+                }
                 onClick={() => refetchLive()}
               >
                 Reintentar
               </button>
             </span>
           ) : (
-            <span className="text-[11px] text-slate-400">
+            <span
+              className={
+                actividadesLight ? 'text-[11px] text-slate-500' : 'text-[11px] text-slate-400'
+              }
+            >
               {liveSyncing
                 ? 'Sincronizando con el servidor…'
                 : liveTransport === 'ws'
@@ -1244,15 +1245,31 @@ export function ActividadesPage() {
             canEcon={canSeeCosts(rol)}
           />
           {crmCapabilities.export.operationalCsv(rol) && (
-            <div className="rounded-2xl border border-slate-800/70 bg-slate-950/40 p-3 shadow-[0_10px_30px_rgba(2,6,23,0.35)] ring-1 ring-slate-800/45">
+            <div
+                className={
+                  actividadesLight
+                    ? 'rounded-2xl border border-slate-200/90 bg-white p-3 shadow-sm'
+                    : 'rounded-2xl border border-slate-800/70 bg-slate-950/40 p-3 shadow-[0_10px_30px_rgba(2,6,23,0.35)] ring-1 ring-slate-800/45'
+                }
+            >
               <button
                 type="button"
-                className="h-10 w-full rounded-xl border border-slate-300/70 bg-slate-100 px-3 text-sm font-medium text-slate-900 transition hover:bg-white"
+                className={
+                  actividadesLight
+                    ? 'h-10 w-full rounded-xl border border-slate-200/90 bg-white px-3 text-sm font-medium text-slate-800 shadow-sm transition hover:bg-slate-50'
+                    : 'h-10 w-full rounded-xl border border-slate-300/70 bg-slate-100 px-3 text-sm font-medium text-slate-900 transition hover:bg-white dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700'
+                }
                 onClick={exportOperationalCsv}
               >
                 Exportar CSV (filtro actual)
               </button>
-              <p className="mt-2 text-[12px] text-slate-400">
+              <p
+                className={
+                  actividadesLight
+                    ? 'mt-2 text-[12px] text-slate-500'
+                    : 'mt-2 text-[12px] text-slate-400'
+                }
+              >
                 El archivo refleja el mismo subconjunto que los KPIs y widgets.
                 PDF ejecutivo: siguiente fase con backend de informes.
               </p>
@@ -1263,6 +1280,7 @@ export function ActividadesPage() {
 
       {!loadingFullList && (
         <ActivitiesKPIs
+          surfaceLight={actividadesLight}
           kpis={dashboardKpis}
           rol={rol}
           liveTransport={liveTransport}
@@ -1910,6 +1928,7 @@ export function ActividadesPage() {
               mutateAsync: createSubactivityFallback.mutateAsync,
               isPending: createSubactivityFallback.isPending,
             }}
+            surfaceLight={actividadesLight}
           />
           {liveTotal > PAGE_SIZE && (
             <nav className="act-pagination" aria-label="Paginación">
@@ -1952,8 +1971,18 @@ export function ActividadesPage() {
             </p>
           )}
           {projectGroupCount > PROJECT_TABLE_GROUPS_PAGE && (
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/60 bg-slate-950/50 px-3 py-2">
-              <span className="text-[11px] text-slate-400">
+            <div
+              className={
+                actividadesLight
+                  ? 'mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm'
+                  : 'mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/60 bg-slate-950/50 px-3 py-2'
+              }
+            >
+              <span
+                className={
+                  actividadesLight ? 'text-[11px] text-slate-600' : 'text-[11px] text-slate-400'
+                }
+              >
                 Filas de proyecto (tabla): {projectGroupCount} en total, mostrando{' '}
                 {PROJECT_TABLE_GROUPS_PAGE} por página
               </span>
@@ -1971,7 +2000,11 @@ export function ActividadesPage() {
                 >
                   Anterior
                 </button>
-                <span className="text-[11px] text-slate-400">
+                <span
+                  className={
+                    actividadesLight ? 'text-[11px] text-slate-600' : 'text-[11px] text-slate-400'
+                  }
+                >
                   Página {tableProjectGroupPage + 1} de {projectGroupTablePages}
                 </span>
                 <button
@@ -2041,6 +2074,7 @@ export function ActividadesPage() {
               isPending: createSubactivityFallback.isPending,
             }}
             onRequestCreateActivity={openCreateActivityModal}
+            surfaceLight={actividadesLight}
           />
           {!liveLoading && liveRootItems.length === 0 && !liveError && (
             <p className="act-dash-empty act-dash-empty--subtle">
@@ -2082,15 +2116,25 @@ export function ActividadesPage() {
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.22 }}
         >
-          <ActivitiesFlowView sections={flowSections} />
+          <ActivitiesFlowView sections={flowSections} surfaceLight={actividadesLight} />
         </motion.div>
           )}
         </AnimatePresence>
       )}
 
       {rol === 'RESPONSABLE' && (
-        <section className="sub-block act-dash-sub-block rounded-2xl border border-slate-800/70 bg-slate-950/40 p-4 ring-1 ring-slate-800/40">
-          <h3 className="text-sm font-semibold text-slate-100">
+        <section
+          className={
+            actividadesLight
+              ? 'sub-block act-dash-sub-block rounded-2xl border border-slate-200 bg-white p-4 shadow-sm ring-1 ring-slate-200/80'
+              : 'sub-block act-dash-sub-block rounded-2xl border border-slate-800/70 bg-slate-950/40 p-4 ring-1 ring-slate-800/40'
+          }
+        >
+          <h3
+            className={
+              actividadesLight ? 'text-sm font-semibold text-slate-900' : 'text-sm font-semibold text-slate-100'
+            }
+          >
             Plantillas / actividades de otros (copiar a tu lista)
           </h3>
           <label className="inline">

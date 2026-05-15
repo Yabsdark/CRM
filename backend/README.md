@@ -27,6 +27,20 @@
 
 **CRM (este monorepo):** NestJS 11, TypeORM, PostgreSQL (`pg`), Passport JWT, bcrypt, class-validator, Socket.IO, Jest. Índice de tecnologías del proyecto: [README raíz](../README.md#tecnologías).
 
+## Troubleshooting (base de datos)
+
+Si al arrancar (`npm run start:dev`) TypeORM falla con **`periodo_mes`** / **`23502`** / *«la columna «periodo_mes» … contiene valores null»*, la tabla `people_eval_assignments` ya tenía filas cuando el esquema intentó añadir `periodo_mes` como NOT NULL.
+
+1. **Sin psql (Windows):** desde la carpeta `backend`, con tu `.env` apuntando a la misma base que Nest:  
+   `npm run db:fix-periodo-mes`  
+   Luego `npm run start:dev` de nuevo.
+
+2. **Con psql:** [`scripts/fix_people_eval_assignments_periodo_mes.sql`](scripts/fix_people_eval_assignments_periodo_mes.sql) — ejemplo: `psql ... -f scripts/fix_people_eval_assignments_periodo_mes.sql`.
+
+La entidad `EvaluationAssignment` incluye `default: CURRENT_DATE` en `periodo_mes` para que el **synchronize** pueda crear la columna NOT NULL en tablas con filas; el comando anterior sigue siendo útil para **rellenar** meses coherentes en datos viejos.
+
+Si tras el `UPDATE` quedaran duplicados en la restricción única `(id_ciclo, id_evaluador, id_evaluado, periodo_mes)`, revisa esas filas con `GROUP BY` antes de volver a sincronizar.
+
 ## Project setup
 
 ```bash
