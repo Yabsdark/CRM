@@ -15,14 +15,17 @@ import {
   YAxis,
 } from 'recharts';
 import { useAuth } from '../../context/AuthContext';
-import { apiFetch, type Actividad, type Company } from '../../lib/api';
+import {
+  apiFetch,
+  type Actividad,
+  type AnalyticsSummaryDto,
+  type Company,
+} from '../../lib/api';
 import { crmCapabilities } from '../../lib/crmCapabilities';
 import { formatCurrencyAmount } from '../../lib/currency';
 import { canSeeCosts } from '../../lib/roles';
 import {
   activityReferenceCosto,
-  computeActividadesKpis,
-  getStatusDistribution,
   parseHours,
 } from '../actividades/activitiesDashboardSelectors';
 
@@ -150,10 +153,12 @@ export function AnalyticsHubPage() {
   const [filterEmpresaId, setFilterEmpresaId] = useState('');
   const [filterProyectoId, setFilterProyectoId] = useState('');
 
+  const needsActivityRows = tab === 'empresa' || tab === 'proyecto';
+
   const { data: acts = [] } = useQuery({
     queryKey: ['activities', user?.id],
     queryFn: () => apiFetch<Actividad[]>('/activities'),
-    enabled: !!user?.id,
+    enabled: !!user?.id && needsActivityRows,
   });
 
   const { data: companies = [] } = useQuery({
@@ -175,7 +180,33 @@ export function AnalyticsHubPage() {
     return getPresetRange(datePreset);
   }, [datePreset, customFrom, customTo]);
 
+  const summaryQueryString = useMemo(() => {
+    const p = new URLSearchParams();
+    if (filterEmpresaId) p.set('idEmpresa', filterEmpresaId);
+    if (filterProyectoId) p.set('idProyecto', filterProyectoId);
+    if (range.from) p.set('dateFrom', toYmd(range.from));
+    if (range.to) p.set('dateTo', toYmd(range.to));
+    p.set('dateBasis', dateBasis);
+    return p.toString();
+  }, [
+    filterEmpresaId,
+    filterProyectoId,
+    range.from,
+    range.to,
+    dateBasis,
+  ]);
+
+  const { data: summary } = useQuery({
+    queryKey: ['analytics', 'summary', user?.id, summaryQueryString],
+    queryFn: () =>
+      apiFetch<AnalyticsSummaryDto>(
+        `/analytics/summary?${summaryQueryString}`,
+      ),
+    enabled: !!user?.id,
+  });
+
   const filteredActs = useMemo(() => {
+    if (!needsActivityRows) return [];
     let list = acts;
     if (filterEmpresaId) {
       list = list.filter((a) => a.idEmpresa === filterEmpresaId);
@@ -187,18 +218,32 @@ export function AnalyticsHubPage() {
       list = list.filter((a) => activityInRange(a, range.from, range.to, dateBasis));
     }
     return list;
-  }, [acts, filterEmpresaId, filterProyectoId, range.from, range.to, dateBasis]);
+  }, [
+    acts,
+    filterEmpresaId,
+    filterProyectoId,
+    range.from,
+    range.to,
+    dateBasis,
+    needsActivityRows,
+  ]);
 
   const canEcon = canSeeCosts(rol);
-  const kpis = useMemo(
-    () =>
-      computeActividadesKpis(filteredActs, canEcon, {
-        projectLookupActs: acts,
-      }),
-    [filteredActs, canEcon, acts],
-  );
+  const kpis = summary?.kpis ?? {
+    total: 0,
+    pendientes: 0,
+    porVencer: 0,
+    atrasadas: 0,
+    activasCount: 0,
+    hReg: 0,
+    hPlan: 0,
+    cotSum: 0,
+    dispApprox: 0,
+  };
 
   const empresaOptions = useMemo(() => {
+    const fromApi = summary?.filterOptions.empresas ?? [];
+    if (fromApi.length > 0) return fromApi;
     const m = new Map<string, string>();
     for (const a of acts) {
       const id = a.idEmpresa;
@@ -207,27 +252,42 @@ export function AnalyticsHubPage() {
     return [...m.entries()]
       .map(([id, label]) => ({ id, label }))
       .sort((a, b) => a.label.localeCompare(b.label, 'es'));
-  }, [acts, companies]);
+  }, [summary?.filterOptions.empresas, acts, companies]);
 
   const proyectoOptions = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const a of acts) {
-      const id = a.proyecto?.id;
-      if (!id) continue;
-      m.set(id, a.proyecto?.nombreProyecto ?? id);
-    }
-    return [...m.entries()]
-      .map(([id, nombre]) => ({ id, nombre }))
+    const fromApi = summary?.filterOptions.proyectos ?? [];
+    const list =
+      fromApi.length > 0
+        ? fromApi
+        : (() => {
+            const m = new Map<string, { label: string; idEmpresa: string }>();
+            for (const a of acts) {
+              const id = a.proyecto?.id;
+              if (!id) continue;
+              m.set(id, {
+                label: a.proyecto?.nombreProyecto ?? id,
+                idEmpresa: a.idEmpresa,
+              });
+            }
+            return [...m.entries()].map(([id, v]) => ({
+              id,
+              label: v.label,
+              idEmpresa: v.idEmpresa,
+            }));
+          })();
+    return list
+      .filter((p) => !filterEmpresaId || p.idEmpresa === filterEmpresaId)
+      .map((p) => ({ id: p.id, nombre: p.label }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-  }, [acts]);
+  }, [summary?.filterOptions.proyectos, acts, filterEmpresaId]);
 
   const byEstado = useMemo(() => {
-    const rows = getStatusDistribution(filteredActs);
+    const rows = summary?.byEstado ?? [];
     return rows.map((r) => ({
       name: r.estado.replace(/_/g, ' '),
       count: r.count,
     }));
-  }, [filteredActs]);
+  }, [summary?.byEstado]);
 
   const byEmpresa = useMemo(() => {
     const m = new Map<
@@ -250,48 +310,27 @@ export function AnalyticsHubPage() {
         m.set(id, { name, count: 1, hPlan: hP, hReg: hR, cost: cot });
       }
     }
-    return companies
-      .map((c) => {
-        const row = m.get(c.id);
-        return row
-          ? {
-              id: c.id,
-              name: row.name,
-              count: row.count,
-              hPlan: row.hPlan,
-              hReg: row.hReg,
-              cost: row.cost,
-            }
-          : null;
-      })
-      .filter((x): x is NonNullable<typeof x> => !!x && x.count > 0)
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 14);
-  }, [filteredActs, companies, canEcon, acts]);
-
-  /** Por empresa cuando no hay lista CRM cargada (p. ej. supervisor): agrega por idEmpresa. */
-  const byEmpresaFromActs = useMemo(() => {
-    const m = new Map<
-      string,
-      { name: string; count: number; hPlan: number; hReg: number; cost: number }
-    >();
-    for (const a of filteredActs) {
-      const id = a.idEmpresa;
-      const name = empresaLabel(a, companies).slice(0, 22);
-      const r = m.get(id);
-      const hP = parseHours(a.duracionEstimadaHoras);
-      const hR = a.horasRegistradas ?? 0;
-      const cot = canEcon ? activityReferenceCosto(a, acts) ?? 0 : 0;
-      if (r) {
-        r.count += 1;
-        r.hPlan += hP;
-        r.hReg += hR;
-        r.cost += cot;
-      } else {
-        m.set(id, { name, count: 1, hPlan: hP, hReg: hR, cost: cot });
-      }
+    if (companies.length > 0) {
+      return companies
+        .map((c) => {
+          const row = m.get(c.id);
+          return row
+            ? {
+                id: c.id,
+                name: row.name,
+                count: row.count,
+                hPlan: row.hPlan,
+                hReg: row.hReg,
+                cost: row.cost,
+              }
+            : null;
+        })
+        .filter((x): x is NonNullable<typeof x> => !!x && x.count > 0)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 14);
     }
-    return [...m.values()]
+    return [...m.entries()]
+      .map(([id, row]) => ({ id, ...row }))
       .filter((x) => x.count > 0)
       .sort((a, b) => b.count - a.count)
       .slice(0, 14);
@@ -326,62 +365,40 @@ export function AnalyticsHubPage() {
   }, [filteredActs, canEcon, acts]);
 
   const hoursCompare = useMemo(() => {
-    let plan = 0;
-    let reg = 0;
-    for (const a of filteredActs) {
-      plan += parseHours(a.duracionEstimadaHoras);
-      reg += a.horasRegistradas ?? 0;
+    const hc = summary?.hoursCompare;
+    if (!hc) {
+      return [
+        { name: 'Plan (h)', v: 0 },
+        { name: 'Reg. (h)', v: 0 },
+      ];
     }
     return [
-      { name: 'Plan (h)', v: Math.round(plan * 10) / 10 },
-      { name: 'Reg. (h)', v: Math.round(reg * 10) / 10 },
+      { name: 'Plan (h)', v: hc.plan },
+      { name: 'Reg. (h)', v: hc.reg },
     ];
-  }, [filteredActs]);
+  }, [summary?.hoursCompare]);
 
   const monthlyTrend = useMemo(() => {
-    const bucket = new Map<string, { count: number; cost: number; hReg: number }>();
-    for (const a of filteredActs) {
-      const ms = activityRefMs(a, dateBasis);
-      if (ms === null) continue;
-      const d = new Date(ms);
-      const key = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
-      const cot = canEcon ? activityReferenceCosto(a, acts) ?? 0 : 0;
-      const hr = a.horasRegistradas ?? 0;
-      const cur = bucket.get(key);
-      if (cur) {
-        cur.count += 1;
-        cur.cost += cot;
-        cur.hReg += hr;
-      } else {
-        bucket.set(key, { count: 1, cost: cot, hReg: hr });
-      }
-    }
-    const keys = [...bucket.keys()].sort();
-    return keys.map((k) => {
-      const [y, mo] = k.split('-').map(Number);
+    const rows = summary?.monthlyTrend ?? [];
+    return rows.map((row) => {
+      const [y, mo] = row.key.split('-').map(Number);
       const label = new Date(y, (mo ?? 1) - 1, 1).toLocaleDateString('es-MX', {
         month: 'short',
         year: '2-digit',
       });
-      const row = bucket.get(k)!;
-      return {
-        key: k,
-        label,
-        actividades: row.count,
-        horasReg: Math.round(row.hReg * 10) / 10,
-        costo: Math.round(row.cost * 100) / 100,
-      };
+      return { ...row, label };
     });
-  }, [filteredActs, dateBasis, canEcon, acts]);
+  }, [summary?.monthlyTrend]);
 
   const costPerEmpresaTop = useMemo(() => {
     if (!canEcon) return [];
-    return [...byEmpresaFromActs]
-      .filter((x) => x.cost > 0)
-      .sort((a, b) => b.cost - a.cost)
-      .slice(0, 10)
-      .map((x) => ({ name: x.name, costo: Math.round(x.cost * 100) / 100 }));
-  }, [canEcon, byEmpresaFromActs]);
+    return (summary?.costByEmpresa ?? []).map((x) => ({
+      name: x.name,
+      costo: x.cost,
+    }));
+  }, [canEcon, summary?.costByEmpresa]);
+
+  const activityCount = summary?.activityCount ?? kpis.total;
 
   const utilPct =
     kpis.hPlan > 0 ? Math.min(999, Math.round((kpis.hReg / kpis.hPlan) * 1000) / 10) : null;
@@ -522,7 +539,7 @@ export function AnalyticsHubPage() {
       </div>
 
       <p className="muted small crm-analytics-scope">
-        Mostrando {filteredActs.length} actividades
+        Mostrando {activityCount} actividades
         {datePreset !== 'all' || range.from || range.to
           ? ` · Periodo: ${presetLabel} (${basisLabel})`
           : ` · Sin filtro de fechas (${basisLabel})`}
@@ -649,7 +666,7 @@ export function AnalyticsHubPage() {
                 <section className="crm-analytics-card">
                   <h3>Horas planificadas vs registradas</h3>
                   <div className="crm-analytics-chart crm-analytics-chart--short">
-                    {filteredActs.length === 0 ? (
+                    {activityCount === 0 ? (
                       <p className="muted small">Sin datos en este filtro.</p>
                     ) : (
                       <ResponsiveContainer width="100%" height={220}>

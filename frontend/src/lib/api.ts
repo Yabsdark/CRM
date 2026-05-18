@@ -492,3 +492,31 @@ export type EvaluationAssignmentDto = {
   }>;
   criteriosPlantilla?: EvaluationCriterionDto[];
 };
+
+export type AnalyticsSummaryDto = {
+  activityCount: number;
+  kpis: {
+    total: number;
+    pendientes: number;
+    porVencer: number;
+    atrasadas: number;
+    activasCount: number;
+    hReg: number;
+    hPlan: number;
+    cotSum: number;
+    dispApprox: number;
+  };
+  byEstado: { estado: string; count: number }[];
+  hoursCompare: { plan: number; reg: number };
+  monthlyTrend: {
+    key: string;
+    actividades: number;
+    horasReg: number;
+    costo: number;
+  }[];
+  costByEmpresa: { id: string; name: string; cost: number }[];
+  filterOptions: {
+    empresas: { id: string; label: string }[];
+    proyectos: { id: string; label: string; idEmpresa: string }[];
+  };
+};

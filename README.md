@@ -39,7 +39,16 @@ Crea PostgreSQL expuesto en el puerto **`5433`** en tu máquina (mapeado al `543
 
 **¿Debo crear las tablas a mano?** No, si en `backend/.env` tienes `TYPEORM_SYNC=true` (viene así en `.env.example`). Al arrancar el backend, **TypeORM genera o actualiza las tablas** a partir de las entidades (`usuarios_sistema`, `empresas`, `contactos_empresa`, `proyectos`, `actividades`, `registro_tiempo_actividad`, `supervisor_responsables`). Solo asegúrate de que `DATABASE_PORT=5433` coincida con Docker.
 
-En **producción** conviene poner `TYPEORM_SYNC=false` y usar **migraciones**, para no alterar el esquema sin control.
+En **producción** conviene poner `TYPEORM_SYNC=false` y usar **migraciones** (scripts en `backend/scripts/`), para no alterar el esquema sin control. Si no defines `TYPEORM_SYNC`, el backend usa `synchronize=true` solo fuera de `NODE_ENV=production`.
+
+### Seguridad (variables en `backend/.env`)
+
+| Variable | Uso |
+|----------|-----|
+| `JWT_SECRET` | Obligatorio en producción (≥ 32 caracteres). |
+| `JWT_EXPIRES_IN` | Por defecto `7d` en dev; en prod el ejemplo recomienda `1h`. |
+| `ALLOW_PUBLIC_REGISTER` | `false` por defecto: solo el primer usuario puede registrarse sin invitación; luego solo administración crea cuentas. |
+| `ALLOW_PUBLIC_REGISTER=true` | Habilita `POST /auth/register` para cualquiera (solo entornos controlados). |
 
 
 ### 2. Backend
@@ -105,3 +114,18 @@ Documentación de arquitectura: `ARCHITECTURE.md`. Especificación funcional amp
 - Desactiva sincronización automática de TypeORM: `TYPEORM_SYNC=false` y usa migraciones.
 - Define `JWT_SECRET` largo y único.
 - Sirve el frontend compilado (`frontend/dist`) detrás del mismo dominio o configura `CORS_ORIGIN`.
+
+
+que no puede ser lo posible de esto 
+
+una fuerza superior esta frente a el muy util se a dicho como un desempeño divino y eliminar auin 
+
+como se obtienen las cosas de mas alla de el dinero o las desgracias 
+
+cree que must escondio
+
+un que 
+
+
+
+sentado en la cama nota que las cosas son asi e influyen en las cosas que suceden o es clave en una carrera 

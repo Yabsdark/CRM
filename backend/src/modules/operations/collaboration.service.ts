@@ -10,7 +10,6 @@ import { Repository } from 'typeorm';
 import { User } from '../auth/entities/user.entity';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { ActivitiesService } from '../activities/activities.service';
-import { Project } from '../projects/entities/project.entity';
 import { CollaborationEntry } from './entities/collaboration-entry.entity';
 import { CreateCollaborationDto } from './dto/create-collaboration.dto';
 
@@ -19,8 +18,6 @@ export class CollaborationService {
   constructor(
     @InjectRepository(CollaborationEntry)
     private readonly entries: Repository<CollaborationEntry>,
-    @InjectRepository(Project)
-    private readonly proyectos: Repository<Project>,
     @Inject(forwardRef(() => ActivitiesService))
     private readonly activities: ActivitiesService,
   ) {}
@@ -71,9 +68,8 @@ export class CollaborationService {
     return this.serialize(full!);
   }
 
-  async listByProject(_user: User, projectId: string) {
-    const p = await this.proyectos.findOne({ where: { id: projectId } });
-    if (!p) throw new NotFoundException('Proyecto no encontrado');
+  async listByProject(user: User, projectId: string) {
+    await this.activities.assertCanAccessProject(user, projectId);
     const rows = await this.entries.find({
       where: { idProyecto: projectId },
       relations: ['autor'],
@@ -84,8 +80,7 @@ export class CollaborationService {
 
   async createOnProject(user: User, projectId: string, dto: CreateCollaborationDto) {
     this.assertTipoPermitido(user, dto.tipo);
-    const p = await this.proyectos.findOne({ where: { id: projectId } });
-    if (!p) throw new NotFoundException('Proyecto no encontrado');
+    await this.activities.assertCanAccessProject(user, projectId);
     const row = this.entries.create({
       idActividad: null,
       idProyecto: projectId,

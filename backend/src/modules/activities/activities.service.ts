@@ -1704,6 +1704,45 @@ export class ActivitiesService {
     }
   }
 
+  /** Colaboración y otros módulos: acceso al proyecto vía empresa, asignación o actividades visibles. */
+  async assertCanAccessProject(user: User, projectId: string) {
+    const p = await this.proyectos.findOne({
+      where: { id: projectId },
+      relations: ['empresa'],
+    });
+    if (!p) {
+      throw new NotFoundException('Proyecto no encontrado');
+    }
+    if (user.rol === UserRole.SUPERADMIN || user.rol === UserRole.DIRECCION) {
+      return p;
+    }
+    if (
+      user.rol === UserRole.RESPONSABLE &&
+      p.empresa?.idSocioResponsable === user.id
+    ) {
+      return p;
+    }
+    if (
+      user.rol === UserRole.SUPERVISOR &&
+      p.idSupervisorAsignado === user.id
+    ) {
+      return p;
+    }
+    const acts = await this.actividades.find({
+      where: { idProyecto: projectId, activo: true },
+      take: 100,
+    });
+    for (const a of acts) {
+      try {
+        await this.assertCanView(user, a);
+        return p;
+      } catch {
+        /* siguiente actividad */
+      }
+    }
+    throw new ForbiddenException('No tienes acceso a este proyecto');
+  }
+
   private async assertCanView(user: User, a: Actividad) {
     if (user.rol === UserRole.SUPERADMIN || user.rol === UserRole.DIRECCION) {
       return;

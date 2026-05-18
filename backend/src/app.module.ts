@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from './modules/auth/auth.module';
 import { CrmModule } from './modules/crm/crm.module';
@@ -24,6 +26,7 @@ import { ApprovalRequest } from './modules/operations/entities/approval-request.
 import { UserNotification } from './modules/operations/entities/user-notification.entity';
 import { OperationsModule } from './modules/operations/operations.module';
 import { PeopleModule } from './modules/people/people.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { HrIncident } from './modules/people/entities/hr-incident.entity';
 import { LeaveRequest } from './modules/people/entities/leave-request.entity';
 import { EvaluationTemplate } from './modules/people/entities/evaluation-template.entity';
@@ -35,6 +38,13 @@ import { EvaluationResponse } from './modules/people/entities/evaluation-respons
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    ThrottlerModule.forRoot([
+      {
+        name: 'default',
+        ttl: 60_000,
+        limit: 120,
+      },
+    ]),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -68,7 +78,13 @@ import { EvaluationResponse } from './modules/people/entities/evaluation-respons
           EvaluationAssignment,
           EvaluationResponse,
         ],
-        synchronize: config.get('TYPEORM_SYNC', 'true') === 'true',
+        synchronize: (() => {
+          const raw = config.get<string>('TYPEORM_SYNC');
+          if (raw !== undefined && raw !== '') {
+            return raw === 'true';
+          }
+          return process.env.NODE_ENV !== 'production';
+        })(),
         logging: config.get('TYPEORM_LOG', 'false') === 'true',
       }),
     }),
@@ -80,7 +96,14 @@ import { EvaluationResponse } from './modules/people/entities/evaluation-respons
     UsersModule,
     OperationsModule,
     PeopleModule,
+    AnalyticsModule,
   ],
   controllers: [HealthController],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
 })
 export class AppModule {}

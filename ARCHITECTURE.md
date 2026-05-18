@@ -110,3 +110,5 @@ src/
 ---
 
 *Última alineación con la propuesta técnica revisada y el prompt maestro del mismo directorio.*
+
+

@@ -1,6 +1,5 @@
 import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { InjectRepository } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import {
@@ -10,8 +9,8 @@ import {
   SubscribeMessage,
   WebSocketGateway,
 } from '@nestjs/websockets';
-import { Repository } from 'typeorm';
 import { Socket } from 'socket.io';
+import { AuthService } from '../auth/auth.service';
 import { User } from '../auth/entities/user.entity';
 import { ActivitiesService } from './activities.service';
 import { ActivitiesQueryDto } from './dto/activities-query.dto';
@@ -31,23 +30,20 @@ export class ActivitiesGateway implements OnGatewayConnection {
   constructor(
     private readonly activities: ActivitiesService,
     private readonly jwt: JwtService,
-    @InjectRepository(User)
-    private readonly users: Repository<User>,
+    private readonly auth: AuthService,
   ) {}
 
   async handleConnection(client: Socket) {
     const data = client as Socket & { data: SocketData };
     data.data = data.data ?? {};
     try {
-      const token =
-        (client.handshake.auth?.token as string | undefined) ||
-        (client.handshake.query?.token as string | undefined);
-      if (!token) {
+      const token = client.handshake.auth?.token as string | undefined;
+      if (!token || typeof token !== 'string') {
         client.disconnect(true);
         return;
       }
       const payload = this.jwt.verify<{ sub: string }>(token);
-      const user = await this.users.findOne({ where: { id: payload.sub } });
+      const user = await this.auth.validateUser(payload.sub);
       if (!user) {
         client.disconnect(true);
         return;
@@ -88,7 +84,7 @@ export class ActivitiesGateway implements OnGatewayConnection {
       return { ok: true as const, ...result };
     } catch (e) {
       this.log.error((e as Error).message);
-      return { ok: false as const, error: (e as Error).message };
+      return { ok: false as const, error: 'No se pudo ejecutar la consulta' };
     }
   }
 }
