@@ -352,6 +352,7 @@ export type ActividadesDashboardProps = {
       parentActivityId: string;
       titulo: string;
       idResponsable: string;
+      prioridad?: import('./activityPrioridad').ActivityPrioridad;
     }) => Promise<unknown>;
     isPending: boolean;
   };
@@ -362,6 +363,7 @@ export type ActividadesDashboardProps = {
       idProyecto: string;
       titulo: string;
       idResponsable: string;
+      prioridad?: import('./activityPrioridad').ActivityPrioridad;
       inicioPlaneado?: string;
       revisionDesde?: string | null;
       revisionHasta?: string | null;

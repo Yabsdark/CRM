@@ -19,6 +19,7 @@ import {
   userIsActivityResponsable,
 } from '../../../lib/actividadPermissions';
 import type { Actividad, ActividadPersona, PublicUser } from '../../../lib/api';
+import type { ActivityPrioridad } from '../activityPrioridad';
 import { crmCapabilities } from '../../../lib/crmCapabilities';
 import { type UserRole } from '../../../lib/roles';
 import {
@@ -150,6 +151,7 @@ export type ActivityCardProps = {
       parentActivityId: string;
       titulo: string;
       idResponsable: string;
+      prioridad?: ActivityPrioridad;
     }) => Promise<unknown>;
     isPending: boolean;
   };
@@ -160,6 +162,7 @@ export type ActivityCardProps = {
       idProyecto: string;
       titulo: string;
       idResponsable: string;
+      prioridad?: ActivityPrioridad;
       inicioPlaneado?: string;
       revisionDesde?: string | null;
       revisionHasta?: string | null;
@@ -773,7 +776,8 @@ export function ActivityCard({
                 createSubactivityFallback.isPending
               }
               forceResponsableId={forceCreateSubResponsableId}
-              onSubmit={async ({ titulo, idResponsable }) => {
+              surfaceLight={surfaceLight}
+              onSubmit={async ({ titulo, idResponsable, prioridad }) => {
                 if (!a.idProyecto) {
                   throw new Error(
                     'Esta actividad no esta vinculada a proyecto.',
@@ -786,6 +790,7 @@ export function ActivityCard({
                     idProyecto: a.idProyecto,
                     titulo,
                     idResponsable,
+                    prioridad,
                     inicioPlaneado: a.inicioPlaneado,
                     revisionDesde: a.revisionDesde,
                     revisionHasta: a.revisionHasta,
@@ -797,6 +802,7 @@ export function ActivityCard({
                     parentActivityId: a.id,
                     titulo,
                     idResponsable,
+                    prioridad,
                   });
                 }
                 setAddSubCompactOpen(false);
@@ -852,7 +858,7 @@ export function ActivityCard({
                 },
               })
             }
-            onCreate={async ({ titulo, idResponsable }) => {
+            onCreate={async ({ titulo, idResponsable, prioridad }) => {
               if (!a.idProyecto) throw new Error('Esta actividad no esta vinculada a proyecto.');
               if (!a.idActividadBaseProyecto) {
                 await createSubactivityFallback.mutateAsync({
@@ -861,6 +867,7 @@ export function ActivityCard({
                   idProyecto: a.idProyecto,
                   titulo,
                   idResponsable,
+                  prioridad,
                   inicioPlaneado: a.inicioPlaneado,
                   revisionDesde: a.revisionDesde,
                   revisionHasta: a.revisionHasta,
@@ -872,6 +879,7 @@ export function ActivityCard({
                   parentActivityId: a.id,
                   titulo,
                   idResponsable,
+                  prioridad,
                 });
               }
             }}

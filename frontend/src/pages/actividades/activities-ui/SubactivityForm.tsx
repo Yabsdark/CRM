@@ -1,10 +1,16 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PublicUser } from '../../../lib/api';
+import {
+  DEFAULT_ACTIVITY_PRIORIDAD,
+  type ActivityPrioridad,
+} from '../activityPrioridad';
+import { PrioridadSelect } from '../PrioridadSelect';
 
 export type SubactivityFormSubmit = {
   titulo: string;
   idResponsable: string;
+  prioridad: ActivityPrioridad;
 };
 
 type ResponsableOption = PublicUser & { rol: 'RESPONSABLE' };
@@ -22,12 +28,14 @@ function initials(name: string): string {
     .join('');
 }
 
-function DarkInput({
+function TitleInput({
   value,
   onChange,
+  surfaceLight,
 }: {
   value: string;
   onChange: (value: string) => void;
+  surfaceLight: boolean;
 }) {
   return (
     <motion.input
@@ -35,7 +43,11 @@ function DarkInput({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder="Anadir nueva subactividad..."
-      className="subactivity-dark-input h-11 w-full appearance-none rounded-xl border border-slate-700/65 !bg-slate-900/95 px-3.5 text-[13px] !text-slate-100 shadow-[inset_0_1px_0_rgba(148,163,184,0.08)] placeholder:text-slate-500/85 transition focus:border-cyan-400/50 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
+      className={
+        surfaceLight
+          ? 'h-11 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3.5 text-[13px] text-slate-900 shadow-sm placeholder:text-slate-400 transition focus:border-cyan-500/50 focus:outline-none focus:ring-2 focus:ring-cyan-400/20'
+          : 'subactivity-dark-input h-11 w-full appearance-none rounded-xl border border-slate-700/65 !bg-slate-900/95 px-3.5 text-[13px] !text-slate-100 shadow-[inset_0_1px_0_rgba(148,163,184,0.08)] placeholder:text-slate-500/85 transition focus:border-cyan-400/50 focus:outline-none focus:ring-2 focus:ring-cyan-400/20'
+      }
     />
   );
 }
@@ -67,10 +79,12 @@ function AssigneeSelect({
   options,
   value,
   onChange,
+  surfaceLight,
 }: {
   options: ResponsableOption[];
   value: string;
   onChange: (value: string) => void;
+  surfaceLight: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -96,7 +110,11 @@ function AssigneeSelect({
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-slate-700/65 bg-slate-900/85 px-3 text-left text-[12px] text-slate-200 transition hover:border-slate-600/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/30"
+        className={
+          surfaceLight
+            ? 'flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 text-left text-[12px] text-slate-800 shadow-sm transition hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/25'
+            : 'flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-slate-700/65 bg-slate-900/85 px-3 text-left text-[12px] text-slate-200 transition hover:border-slate-600/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/30'
+        }
       >
         <span className="flex min-w-0 items-center gap-2">
           {selected ? (
@@ -129,7 +147,11 @@ function AssigneeSelect({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.985 }}
             transition={{ duration: 0.16 }}
-            className="absolute left-0 top-[calc(100%+0.35rem)] z-50 max-h-52 w-full min-w-[12rem] overflow-y-auto rounded-xl border border-slate-700/70 bg-slate-950/95 p-1.5 shadow-[0_16px_36px_rgba(2,6,23,0.62)] ring-1 ring-slate-700/50 backdrop-blur"
+            className={
+              surfaceLight
+                ? 'absolute left-0 top-[calc(100%+0.35rem)] z-50 max-h-52 w-full min-w-[12rem] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg ring-1 ring-slate-200/90'
+                : 'absolute left-0 top-[calc(100%+0.35rem)] z-50 max-h-52 w-full min-w-[12rem] overflow-y-auto rounded-xl border border-slate-700/70 bg-slate-950/95 p-1.5 shadow-[0_16px_36px_rgba(2,6,23,0.62)] ring-1 ring-slate-700/50 backdrop-blur'
+            }
           >
             {options.map((option) => {
               const optionLabel = fullName(option);
@@ -144,8 +166,12 @@ function AssigneeSelect({
                   }}
                   className={`mb-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] transition last:mb-0 ${
                     active
-                      ? 'bg-cyan-500/17 text-cyan-100 ring-1 ring-cyan-500/35'
-                      : 'text-slate-200 hover:bg-slate-800/70'
+                      ? surfaceLight
+                        ? 'bg-cyan-50 text-cyan-900 ring-1 ring-cyan-300/70'
+                        : 'bg-cyan-500/17 text-cyan-100 ring-1 ring-cyan-500/35'
+                      : surfaceLight
+                        ? 'text-slate-700 hover:bg-slate-50'
+                        : 'text-slate-200 hover:bg-slate-800/70'
                   }`}
                 >
                   <span
@@ -179,6 +205,7 @@ export function SubactivityForm({
   isSubmitting,
   onSubmit,
   forceResponsableId,
+  surfaceLight = false,
 }: {
   responsableOptions: PublicUser[];
   defaultResponsableId: string;
@@ -186,10 +213,14 @@ export function SubactivityForm({
   onSubmit: (payload: SubactivityFormSubmit) => Promise<void>;
   /** Si se define, no se elige otro responsable (flujo responsable → solo yo). */
   forceResponsableId?: string;
+  surfaceLight?: boolean;
 }) {
   const [titulo, setTitulo] = useState('');
   const [idResponsable, setIdResponsable] = useState(
     forceResponsableId ?? defaultResponsableId,
+  );
+  const [prioridad, setPrioridad] = useState<ActivityPrioridad>(
+    DEFAULT_ACTIVITY_PRIORIDAD,
   );
   const [error, setError] = useState('');
 
@@ -214,8 +245,9 @@ export function SubactivityForm({
     }
     setError('');
     try {
-      await onSubmit({ titulo: cleanTitle, idResponsable: rid });
+      await onSubmit({ titulo: cleanTitle, idResponsable: rid, prioridad });
       setTitulo('');
+      setPrioridad(DEFAULT_ACTIVITY_PRIORIDAD);
     } catch (err) {
       setError(
         err instanceof Error
@@ -231,27 +263,57 @@ export function SubactivityForm({
       initial={{ opacity: 0, y: 5 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="rounded-2xl border border-slate-800/75 bg-gradient-to-br from-[#0a142f]/75 to-[#060f24]/80 p-3.5 ring-1 ring-slate-800/40"
+      className={
+        surfaceLight
+          ? 'rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm ring-1 ring-slate-200/80'
+          : 'rounded-2xl border border-slate-800/75 bg-gradient-to-br from-[#0a142f]/75 to-[#060f24]/80 p-3.5 ring-1 ring-slate-800/40'
+      }
     >
       <label className="mb-2 block">
-        <span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+        <span
+          className={`mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] ${
+            surfaceLight ? 'text-slate-500' : 'text-slate-500'
+          }`}
+        >
           Nueva subactividad
         </span>
-        <DarkInput value={titulo} onChange={setTitulo} />
+        <TitleInput value={titulo} onChange={setTitulo} surfaceLight={surfaceLight} />
       </label>
 
       <div className="grid grid-cols-1 gap-2.5">
         {forceResponsableId ? (
-          <p className="rounded-xl border border-slate-700/60 bg-slate-900/70 px-3 py-2 text-[12px] text-slate-300">
-            Responsable: <span className="font-semibold text-slate-100">tú</span>
+          <p
+            className={
+              surfaceLight
+                ? 'rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[12px] text-slate-600'
+                : 'rounded-xl border border-slate-700/60 bg-slate-900/70 px-3 py-2 text-[12px] text-slate-300'
+            }
+          >
+            Responsable:{' '}
+            <span className={surfaceLight ? 'font-semibold text-slate-900' : 'font-semibold text-slate-100'}>
+              tú
+            </span>
           </p>
         ) : (
           <AssigneeSelect
             options={responsableRows}
             value={idResponsable}
             onChange={setIdResponsable}
+            surfaceLight={surfaceLight}
           />
         )}
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+            Prioridad
+          </span>
+          <PrioridadSelect
+            value={prioridad}
+            onChange={setPrioridad}
+            disabled={isSubmitting}
+            surfaceLight={surfaceLight}
+            className="w-full"
+          />
+        </label>
         <PrimaryActionButton
           onClick={submit}
           loading={isSubmitting}
@@ -260,9 +322,11 @@ export function SubactivityForm({
       </div>
 
       {error ? (
-        <p className="mt-2 text-[11px] text-rose-300">{error}</p>
+        <p className={`mt-2 text-[11px] ${surfaceLight ? 'text-rose-600' : 'text-rose-300'}`}>
+          {error}
+        </p>
       ) : (
-        <p className="mt-2 text-[10px] text-slate-500/90">
+        <p className={`mt-2 text-[10px] ${surfaceLight ? 'text-slate-500' : 'text-slate-500/90'}`}>
           Se crea como hija de esta actividad, no en la lista principal.
         </p>
       )}

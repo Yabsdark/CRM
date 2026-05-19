@@ -3,6 +3,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsDateString,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -10,6 +11,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { ACTIVITY_PRIORIDAD_VALUES } from '../../../common/enums/activity-prioridad.enum';
 
 export class UpdateActividadDto {
   @IsOptional()
@@ -100,4 +102,8 @@ export class UpdateActividadDto {
   @ValidateIf((_, v) => v != null)
   @IsUUID()
   idSupervisorAsignador?: string | null;
+
+  @IsOptional()
+  @IsIn(ACTIVITY_PRIORIDAD_VALUES)
+  prioridad?: string;
 }

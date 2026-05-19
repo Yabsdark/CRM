@@ -215,8 +215,42 @@ export function CompaniesPage() {
     createCompany.mutate();
   }
 
-  const inputClass =
-    'mt-1.5 w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20 dark:border-slate-600 dark:bg-slate-900/90 dark:text-slate-100 dark:placeholder:text-slate-500';
+  const inputClass = themeLight
+    ? 'mt-1.5 w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20'
+    : 'mt-1.5 w-full rounded-xl border border-slate-600/70 bg-slate-800/90 px-3 py-2.5 text-sm text-slate-100 shadow-sm outline-none transition placeholder:text-slate-500 focus:border-teal-500/55 focus:ring-2 focus:ring-teal-500/25';
+
+  const kpiCardClass = (tone: 'slate' | 'emerald' | 'violet' | 'amber' | 'teal') => {
+    if (themeLight) {
+      switch (tone) {
+        case 'emerald':
+          return 'border-emerald-200/80 bg-emerald-50/50';
+        case 'violet':
+          return 'border-violet-200/70 bg-violet-50/40';
+        case 'amber':
+          return 'border-amber-200/80 bg-amber-50/40';
+        case 'teal':
+          return 'border-teal-200/80 bg-teal-50/35';
+        default:
+          return 'border-slate-200/80 bg-white';
+      }
+    }
+    switch (tone) {
+      case 'emerald':
+        return 'border-emerald-500/28 bg-emerald-950/40';
+      case 'violet':
+        return 'border-violet-500/28 bg-violet-950/35';
+      case 'amber':
+        return 'border-amber-500/28 bg-amber-950/35';
+      case 'teal':
+        return 'border-teal-500/28 bg-teal-950/35';
+      default:
+        return 'border-slate-600/70 bg-slate-900/85';
+    }
+  };
+
+  const selectFilterClass = themeLight
+    ? 'h-11 rounded-xl border border-slate-200/90 bg-white px-3 text-sm font-medium text-slate-800'
+    : 'h-11 rounded-xl border border-slate-600/70 bg-slate-800/90 px-3 text-sm font-medium text-slate-100';
 
   return (
     <motion.div
@@ -225,23 +259,43 @@ export function CompaniesPage() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, ease: EASE }}
     >
-      <header className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-white via-slate-50/80 to-teal-50/40 px-5 py-7 shadow-[0_1px_0_rgba(15,23,42,0.06),0_16px_48px_-20px_rgba(15,23,42,0.15)] dark:border-slate-700/80 dark:from-slate-900 dark:via-slate-900/90 dark:to-slate-900/70 dark:shadow-[0_16px_48px_-20px_rgba(0,0,0,0.45)] sm:px-8">
+      <header
+        className={
+          themeLight
+            ? 'relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-white via-slate-50/80 to-teal-50/40 px-5 py-7 shadow-[0_1px_0_rgba(15,23,42,0.06),0_16px_48px_-20px_rgba(15,23,42,0.15)] sm:px-8'
+            : 'relative overflow-hidden rounded-2xl border border-slate-700/80 bg-gradient-to-br from-slate-900 via-slate-900/95 to-slate-900/80 px-5 py-7 shadow-[0_16px_48px_-20px_rgba(0,0,0,0.45)] sm:px-8'
+        }
+      >
         <div
           className="pointer-events-none absolute -right-20 -top-28 h-56 w-56 rounded-full bg-teal-400/10 blur-3xl"
           aria-hidden
         />
         <div className="relative flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <p className="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-teal-800/85">
+            <p
+              className={`text-[0.65rem] font-semibold uppercase tracking-[0.14em] ${
+                themeLight ? 'text-teal-800/85' : 'text-teal-300/90'
+              }`}
+            >
               CRM · Cartera
             </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-[1.75rem]">
+            <h1
+              className={`mt-1 text-2xl font-bold tracking-tight sm:text-[1.75rem] ${
+                themeLight ? 'text-slate-900' : 'text-slate-50'
+              }`}
+            >
               Empresas (CRM)
             </h1>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-600">
+            <p
+              className={`mt-2 max-w-xl text-sm leading-relaxed ${
+                themeLight ? 'text-slate-600' : 'text-slate-400'
+              }`}
+            >
               Maestro de clientes corporativos.
               {esResponsable && (
-                <span className="block pt-1 text-slate-500">
+                <span
+                  className={`block pt-1 ${themeLight ? 'text-slate-500' : 'text-slate-500'}`}
+                >
                   Solo ves los clientes en los que figuras como responsable
                   asignado.
                 </span>
@@ -317,25 +371,27 @@ export function CompaniesPage() {
                 show: { opacity: 1, y: 0 },
               }}
               transition={{ duration: 0.32, ease: EASE }}
-              className={`rounded-xl border px-3 py-3 shadow-sm ${
-                item.tone === 'emerald'
-                  ? 'border-emerald-200/80 bg-emerald-50/50'
-                  : item.tone === 'violet'
-                    ? 'border-violet-200/70 bg-violet-50/40'
-                    : item.tone === 'amber'
-                      ? 'border-amber-200/80 bg-amber-50/40'
-                      : item.tone === 'teal'
-                        ? 'border-teal-200/80 bg-teal-50/35'
-                        : 'border-slate-200/80 bg-white dark:border-slate-700/75 dark:bg-slate-900/85'
-              }`}
+              className={`rounded-xl border px-3 py-3 shadow-sm ${kpiCardClass(item.tone)}`}
             >
-              <p className="text-[0.62rem] font-semibold uppercase tracking-wider text-slate-500">
+              <p
+                className={`text-[0.62rem] font-semibold uppercase tracking-wider ${
+                  themeLight ? 'text-slate-500' : 'text-slate-400'
+                }`}
+              >
                 {item.label}
               </p>
-              <p className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 sm:text-2xl">
+              <p
+                className={`mt-1 font-mono text-xl font-bold tabular-nums sm:text-2xl ${
+                  themeLight ? 'text-slate-900' : 'text-slate-50'
+                }`}
+              >
                 {item.value}
               </p>
-              <p className="mt-0.5 text-[0.68rem] leading-snug text-slate-500">
+              <p
+                className={`mt-0.5 text-[0.68rem] leading-snug ${
+                  themeLight ? 'text-slate-500' : 'text-slate-400'
+                }`}
+              >
                 {item.hint}
               </p>
             </motion.div>
@@ -346,17 +402,33 @@ export function CompaniesPage() {
       {puedeAltaCliente && (
         <motion.form
           onSubmit={onSubmitAlta}
-          className="mt-8 rounded-2xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 p-5 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.2)] sm:p-7"
+          className={
+            themeLight
+              ? 'mt-8 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.2)] sm:p-7'
+              : 'mt-8 rounded-2xl border border-slate-700/85 bg-slate-900/92 p-5 shadow-[0_18px_50px_-28px_rgba(0,0,0,0.35)] sm:p-7'
+          }
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.08, duration: 0.35, ease: EASE }}
         >
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-5">
+          <motion.div
+            className={`flex flex-wrap items-start justify-between gap-4 border-b pb-5 ${
+              themeLight ? 'border-slate-100' : 'border-slate-700/80'
+            }`}
+          >
             <div>
-              <h2 className="text-lg font-bold text-slate-900">
+              <h2
+                className={`text-lg font-bold ${
+                  themeLight ? 'text-slate-900' : 'text-slate-50'
+                }`}
+              >
                 Alta de cliente
               </h2>
-              <p className="mt-1 max-w-2xl text-sm text-slate-500">
+              <p
+                className={`mt-1 max-w-2xl text-sm ${
+                  themeLight ? 'text-slate-500' : 'text-slate-400'
+                }`}
+              >
                 Datos fiscales y comerciales mínimos. Opcionalmente genera un
                 primer proyecto al crear la ficha.
               </p>
@@ -374,17 +446,34 @@ export function CompaniesPage() {
             >
               {createCompany.isPending ? 'Guardando…' : 'Crear empresa'}
             </motion.button>
-          </div>
+          </motion.div>
 
           <div className="mt-6 grid gap-8 lg:grid-cols-2">
-            <div className="rounded-xl border border-slate-100 bg-slate-50/40 p-4 sm:p-5">
-              <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">
+            <div
+              className={
+                themeLight
+                  ? 'rounded-xl border border-slate-100 bg-slate-50/40 p-4 sm:p-5'
+                  : 'rounded-xl border border-slate-700/70 bg-slate-800/45 p-4 sm:p-5'
+              }
+            >
+              <h3
+                className={`text-xs font-bold uppercase tracking-[0.12em] ${
+                  themeLight ? 'text-slate-500' : 'text-slate-400'
+                }`}
+              >
                 Datos de la empresa
               </h3>
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <label className="sm:col-span-2">
-                  <span className="text-xs font-semibold text-slate-700">
-                    Razón social <span className="text-rose-600">*</span>
+                  <span
+                    className={`text-xs font-semibold ${
+                      themeLight ? 'text-slate-700' : 'text-slate-300'
+                    }`}
+                  >
+                    Razón social{' '}
+                    <span className={themeLight ? 'text-rose-600' : 'text-rose-400'}>
+                      *
+                    </span>
                   </span>
                   <input
                     className={inputClass}
@@ -395,7 +484,11 @@ export function CompaniesPage() {
                   />
                 </label>
                 <label className="sm:col-span-2">
-                  <span className="text-xs font-semibold text-slate-700">
+                  <span
+                    className={`text-xs font-semibold ${
+                      themeLight ? 'text-slate-700' : 'text-slate-300'
+                    }`}
+                  >
                     RFC (opcional)
                   </span>
                   <input
@@ -411,18 +504,36 @@ export function CompaniesPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-dashed border-teal-200/80 bg-gradient-to-b from-teal-50/30 to-white p-4 sm:p-5">
-              <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-teal-900/80">
+            <div
+              className={
+                themeLight
+                  ? 'rounded-xl border border-dashed border-teal-200/80 bg-gradient-to-b from-teal-50/30 to-white p-4 sm:p-5'
+                  : 'rounded-xl border border-dashed border-teal-500/35 bg-gradient-to-b from-teal-950/25 to-slate-900/60 p-4 sm:p-5'
+              }
+            >
+              <h3
+                className={`text-xs font-bold uppercase tracking-[0.12em] ${
+                  themeLight ? 'text-teal-900/80' : 'text-teal-300/90'
+                }`}
+              >
                 Servicio inicial (opcional)
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              <p
+                className={`mt-2 text-sm leading-relaxed ${
+                  themeLight ? 'text-slate-600' : 'text-slate-400'
+                }`}
+              >
                 Si defines un servicio, se crea un proyecto vinculado con fechas
                 y cotización. Completa fechas e importe para mantener coherencia
                 comercial.
               </p>
               <div className="mt-4 space-y-4">
                 <label>
-                  <span className="text-xs font-semibold text-slate-700">
+                  <span
+                    className={`text-xs font-semibold ${
+                      themeLight ? 'text-slate-700' : 'text-slate-300'
+                    }`}
+                  >
                     Nombre del servicio / proyecto
                   </span>
                   <input
@@ -434,7 +545,11 @@ export function CompaniesPage() {
                 </label>
                 <div className="grid gap-4 sm:grid-cols-3">
                   <label>
-                    <span className="text-xs font-semibold text-slate-700">
+                    <span
+                      className={`text-xs font-semibold ${
+                        themeLight ? 'text-slate-700' : 'text-slate-300'
+                      }`}
+                    >
                       Inicio
                     </span>
                     <input
@@ -448,7 +563,11 @@ export function CompaniesPage() {
                     />
                   </label>
                   <label>
-                    <span className="text-xs font-semibold text-slate-700">
+                    <span
+                      className={`text-xs font-semibold ${
+                        themeLight ? 'text-slate-700' : 'text-slate-300'
+                      }`}
+                    >
                       Entrega prevista
                     </span>
                     <input
@@ -462,7 +581,11 @@ export function CompaniesPage() {
                     />
                   </label>
                   <label>
-                    <span className="text-xs font-semibold text-slate-700">
+                    <span
+                      className={`text-xs font-semibold ${
+                        themeLight ? 'text-slate-700' : 'text-slate-300'
+                      }`}
+                    >
                       Importe cotizado
                     </span>
                     <input
@@ -481,7 +604,11 @@ export function CompaniesPage() {
                   </label>
                 </div>
                 <label className="block w-full sm:max-w-sm">
-                  <span className="text-xs font-semibold text-slate-700">
+                  <span
+                    className={`text-xs font-semibold ${
+                      themeLight ? 'text-slate-700' : 'text-slate-300'
+                    }`}
+                  >
                     Moneda de la cotización
                   </span>
                   <div className="relative mt-1.5">
@@ -529,7 +656,13 @@ export function CompaniesPage() {
         </p>
       )}
 
-      <div className="mt-8 rounded-2xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/92 p-4 shadow-inner shadow-slate-900/5 sm:p-5">
+      <div
+        className={
+          themeLight
+            ? 'mt-8 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-inner shadow-slate-900/5 sm:p-5'
+            : 'mt-8 rounded-2xl border border-slate-700/85 bg-slate-900/92 p-4 shadow-inner shadow-black/20 sm:p-5'
+        }
+      >
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <span className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-slate-500">
             Búsqueda y filtros
@@ -558,7 +691,11 @@ export function CompaniesPage() {
               </span>
               <input
                 id="crm-co-search"
-                className="h-11 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 pl-10 pr-3 text-sm outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20"
+                className={
+                  themeLight
+                    ? 'h-11 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-500/20'
+                    : 'h-11 w-full rounded-xl border border-slate-600/70 bg-slate-800/90 pl-10 pr-3 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-teal-500/55 focus:ring-2 focus:ring-teal-500/25'
+                }
                 placeholder="Razón social, RFC o nombre comercial…"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
@@ -566,7 +703,7 @@ export function CompaniesPage() {
             </div>
           </div>
           <select
-            className="h-11 min-w-[9rem] rounded-xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 px-3 text-sm font-medium text-slate-800"
+            className={`${selectFilterClass} min-w-[9rem]`}
             value={estadoF}
             onChange={(e) =>
               setEstadoF(e.target.value as typeof estadoF)
@@ -577,7 +714,7 @@ export function CompaniesPage() {
             <option value="inactivo">Solo inactivas</option>
           </select>
           <select
-            className="h-11 min-w-[10rem] rounded-xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 px-3 text-sm font-medium text-slate-800"
+            className={`${selectFilterClass} min-w-[10rem]`}
             value={proyectosF}
             onChange={(e) =>
               setProyectosF(e.target.value as typeof proyectosF)
@@ -588,7 +725,7 @@ export function CompaniesPage() {
             <option value="sin">Sin proyectos</option>
           </select>
           <select
-            className="h-11 min-w-[10rem] rounded-xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 px-3 text-sm font-medium text-slate-800 disabled:opacity-50"
+            className={`${selectFilterClass} min-w-[10rem] disabled:opacity-50`}
             value={contactosF}
             onChange={(e) =>
               setContactosF(e.target.value as typeof contactosF)
@@ -605,7 +742,7 @@ export function CompaniesPage() {
             <option value="sin">Sin contactos</option>
           </select>
           <select
-            className="h-11 min-w-[11rem] rounded-xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 px-3 text-sm font-medium text-slate-800"
+            className={`${selectFilterClass} min-w-[11rem]`}
             value={sort}
             onChange={(e) => setSort(e.target.value as SortKey)}
           >
@@ -625,7 +762,13 @@ export function CompaniesPage() {
           ))}
         </div>
       ) : (
-        <div className="mt-8 overflow-hidden rounded-2xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 shadow-[0_18px_50px_-24px_rgba(15,23,42,0.2)]">
+        <div
+          className={
+            themeLight
+              ? 'mt-8 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_18px_50px_-24px_rgba(15,23,42,0.2)]'
+              : 'mt-8 overflow-hidden rounded-2xl border border-slate-700/85 bg-slate-900/90 shadow-[0_18px_50px_-24px_rgba(0,0,0,0.35)]'
+          }
+        >
           {filtered.length === 0 ? (
             <div className="px-6 py-16 text-center">
               <p className="text-sm font-medium text-slate-600">
@@ -642,7 +785,13 @@ export function CompaniesPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[880px] border-collapse text-left text-sm">
-                <thead className="sticky top-0 z-[1] bg-slate-50/95 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-slate-500 shadow-[0_1px_0_rgba(15,23,42,0.06)] backdrop-blur-sm">
+                <thead
+                  className={
+                    themeLight
+                      ? 'sticky top-0 z-[1] bg-slate-50/95 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-slate-500 shadow-[0_1px_0_rgba(15,23,42,0.06)] backdrop-blur-sm'
+                      : 'sticky top-0 z-[1] bg-slate-800/95 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-slate-400 shadow-[0_1px_0_rgba(0,0,0,0.25)] backdrop-blur-sm'
+                  }
+                >
                   <tr>
                     <th className="px-4 py-3.5">Empresa</th>
                     <th className="px-4 py-3.5">RFC</th>
@@ -665,15 +814,31 @@ export function CompaniesPage() {
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: i * 0.02, duration: 0.25, ease: EASE }}
-                        whileHover={{ backgroundColor: 'rgb(248 250 252)' }}
-                        className="border-b border-slate-100/90"
+                        whileHover={{
+                          backgroundColor: themeLight
+                            ? 'rgb(248 250 252)'
+                            : 'rgba(30, 41, 59, 0.55)',
+                        }}
+                        className={
+                          themeLight
+                            ? 'border-b border-slate-100/90'
+                            : 'border-b border-slate-700/60'
+                        }
                       >
                         <td className="px-4 py-3.5 align-top">
-                          <div className="font-semibold text-slate-900">
+                          <div
+                            className={`font-semibold ${
+                              themeLight ? 'text-slate-900' : 'text-slate-50'
+                            }`}
+                          >
                             {c.razonSocial}
                           </div>
                           {c.nombreComercial && (
-                            <div className="mt-0.5 text-xs text-slate-500">
+                            <div
+                              className={`mt-0.5 text-xs ${
+                                themeLight ? 'text-slate-500' : 'text-slate-400'
+                              }`}
+                            >
                               {c.nombreComercial}
                             </div>
                           )}

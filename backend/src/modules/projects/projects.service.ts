@@ -10,6 +10,10 @@ import { UserRole } from '../../common/enums/user-role.enum';
 import { User } from '../auth/entities/user.entity';
 import { Actividad } from '../activities/entities/actividad.entity';
 import { ActivityEstado } from '../../common/enums/activity-estado.enum';
+import {
+  ActivityPrioridad,
+  ACTIVITY_PRIORIDAD_VALUES,
+} from '../../common/enums/activity-prioridad.enum';
 import { Company } from '../crm/entities/company.entity';
 import { Project } from './entities/project.entity';
 import { CreateProjectDto } from './dto/create-project.dto';
@@ -758,6 +762,11 @@ export class ProjectsService {
       throw new ForbiddenException();
     }
     const today = new Date().toISOString().slice(0, 10);
+    const prioridad =
+      dto.prioridad &&
+      ACTIVITY_PRIORIDAD_VALUES.includes(dto.prioridad as ActivityPrioridad)
+        ? (dto.prioridad as ActivityPrioridad)
+        : ActivityPrioridad.MEDIA;
     const actividad = this.actividades.create({
       idEmpresa: project.idEmpresa,
       idProyecto: project.id,
@@ -776,6 +785,7 @@ export class ProjectsService {
       revisionHasta: project.fechaFinPlan,
       fechaInicioReal: null,
       estado: ActivityEstado.PENDIENTE,
+      prioridad,
       area: null,
       activo: true,
       costoEstimado: null,
@@ -792,6 +802,7 @@ export class ProjectsService {
       titulo: created.titulo,
       idResponsable: created.idResponsable,
       estado: created.estado,
+      prioridad: created.prioridad,
       createdAt: created.createdAt,
     };
   }

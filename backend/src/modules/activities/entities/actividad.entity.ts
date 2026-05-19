@@ -12,6 +12,7 @@ import { User } from '../../auth/entities/user.entity';
 import { Company } from '../../crm/entities/company.entity';
 import { Project } from '../../projects/entities/project.entity';
 import { ActivityEstado } from '../../../common/enums/activity-estado.enum';
+import { ActivityPrioridad } from '../../../common/enums/activity-prioridad.enum';
 import { TimeEntry } from './time-entry.entity';
 
 @Entity('actividades')
@@ -109,6 +110,10 @@ export class Actividad {
     default: ActivityEstado.PENDIENTE,
   })
   estado: string;
+
+  /** Solo subactividades (id_actividad_padre); null en actividades raíz. */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  prioridad: ActivityPrioridad | null;
 
   /** Categoría operativa (p. ej. FISCAL, AUDITORIA). */
   @Column({ name: 'area', type: 'varchar', length: 80, nullable: true })

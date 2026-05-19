@@ -2,12 +2,14 @@ import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsDateString,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
   IsUUID,
   Min,
 } from 'class-validator';
+import { ACTIVITY_PRIORIDAD_VALUES } from '../../../common/enums/activity-prioridad.enum';
 
 export class CreateActividadDto {
   @IsUUID()
@@ -79,4 +81,8 @@ export class CreateActividadDto {
   @IsNumber()
   @Min(0)
   costoEstimado?: number;
+
+  @IsOptional()
+  @IsIn(ACTIVITY_PRIORIDAD_VALUES)
+  prioridad?: string;
 }

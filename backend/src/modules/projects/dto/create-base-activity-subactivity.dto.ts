@@ -1,4 +1,5 @@
-import { IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { ACTIVITY_PRIORIDAD_VALUES } from '../../../common/enums/activity-prioridad.enum';
 
 export class CreateBaseActivitySubactivityDto {
   @IsOptional()
@@ -15,4 +16,8 @@ export class CreateBaseActivitySubactivityDto {
 
   @IsUUID()
   idResponsable: string;
+
+  @IsOptional()
+  @IsIn(ACTIVITY_PRIORIDAD_VALUES)
+  prioridad?: string;
 }

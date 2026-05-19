@@ -16,6 +16,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationsContext';
 import { useTheme } from '../../context/ThemeContext';
+import type { ActivityPrioridad } from './activityPrioridad';
 import {
   apiFetch,
   type Actividad,
@@ -905,18 +906,25 @@ export function ActividadesPage() {
       parentActivityId,
       titulo,
       idResponsable,
+      prioridad,
     }: {
       projectId: string;
       baseActivityId: string;
       parentActivityId: string;
       titulo: string;
       idResponsable: string;
+      prioridad?: ActivityPrioridad;
     }) =>
       apiFetch(
         `/projects/${encodeURIComponent(projectId)}/base-activities/${encodeURIComponent(baseActivityId)}/subactivities`,
         {
           method: 'POST',
-          body: JSON.stringify({ titulo, idResponsable, idActividadPadre: parentActivityId }),
+          body: JSON.stringify({
+            titulo,
+            idResponsable,
+            idActividadPadre: parentActivityId,
+            prioridad,
+          }),
         },
       ),
     onSuccess: () => {
@@ -932,6 +940,7 @@ export function ActividadesPage() {
       idProyecto,
       titulo,
       idResponsable,
+      prioridad,
       inicioPlaneado,
       revisionDesde,
       revisionHasta,
@@ -941,6 +950,7 @@ export function ActividadesPage() {
       idProyecto: string;
       titulo: string;
       idResponsable: string;
+      prioridad?: ActivityPrioridad;
       inicioPlaneado?: string;
       revisionDesde?: string | null;
       revisionHasta?: string | null;
@@ -953,6 +963,7 @@ export function ActividadesPage() {
           idActividadPadre: parentActivityId,
           titulo,
           idResponsable,
+          prioridad,
           duracionEstimadaHoras: 0,
           horasCapacitadasEmpresa: 0,
           horasCapacitadasActividad: 0,

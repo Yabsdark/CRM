@@ -3365,13 +3365,31 @@ button {
   font: inherit;
 }
 
-input,
-select {
+/* Base fields: solo modo claro; en oscuro usan utilidades Tailwind o reglas de dashboard-dark. */
+.app-layout.light input,
+.app-layout.light select {
   border-radius: 8px;
   border: 1px solid var(--border);
   background: #fff;
   color: var(--text);
   padding: 0.5rem 0.65rem;
+}
+
+.app-layout--dashboard-dark input,
+.app-layout--dashboard-dark select {
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.82);
+  color: #e2e8f0;
+  padding: 0.5rem 0.65rem;
+}
+
+.app-layout--dashboard-dark input::placeholder {
+  color: #64748b;
+}
+
+.app-layout--dashboard-dark input[type='date'] {
+  color-scheme: dark;
 }
 
 .cards {

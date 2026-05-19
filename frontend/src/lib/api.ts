@@ -1,6 +1,8 @@
 import type { UserRole } from './roles';
 
 /** Usuario ligado a una actividad (responsable, supervisor, socio cliente, etc.) */
+export type ActivityPrioridad = 'URGENTE' | 'ALTA' | 'MEDIA' | 'BAJA';
+
 export type ActividadPersona = {
   id: string;
   nombre: string;
@@ -263,6 +265,8 @@ export type Actividad = {
   revisionHasta: string | null;
   fechaInicioReal: string | null;
   estado: string;
+  /** Solo subactividades; null en actividades raíz o legado. */
+  prioridad?: ActivityPrioridad | null;
   activo: boolean;
   createdAt?: string;
   updatedAt?: string;

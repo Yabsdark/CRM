@@ -31,7 +31,11 @@ import {
   type ProjectBaseActivity,
   type PublicUser,
 } from '../../lib/api';
+import { ActProyectoBadge } from '../../components/ActProyectoBadge';
 import { ProjectCollaborationPanel } from '../../components/collaboration/ProjectCollaborationPanel';
+import { TableBudgetEditor } from '../../components/TableBudgetEditor';
+import { TablePlanHoursEditor } from '../../components/TablePlanHoursEditor';
+import { canEditActividadPadreComoGestor } from '../../lib/actividadPermissions';
 import { MONEDAS_COTIZACION, formatCurrencyAmount } from '../../lib/currency';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -100,6 +104,19 @@ function estadoProyectoLabel(estado: string): string {
   return m[estado] ?? estado.replace(/_/g, ' ');
 }
 
+/** Etiqueta legible del modo de cobro (no es el nombre del proyecto). */
+function tipoFacturacionLabel(tipo: string | null | undefined): string {
+  const key = (tipo ?? '').trim().toUpperCase();
+  const m: Record<string, string> = {
+    HORA_HOMBRE: 'Por hora',
+    POR_HORA: 'Tiempo y materiales',
+    PRECIO_FIJO: 'Precio fijo',
+    IGUALA: 'Iguala / retainer',
+    HONORARIOS: 'Honorarios',
+  };
+  return m[key] ?? tipo?.replace(/_/g, ' ') ?? '—';
+}
+
 function isProjectGivenDeBaja(estado?: string | null): boolean {
   const e = (estado ?? '').toUpperCase();
   return e === 'CANCELADO' || e === 'INACTIVO' || e === 'BAJA';
@@ -108,12 +125,21 @@ function isProjectGivenDeBaja(estado?: string | null): boolean {
 function saludProyecto(
   p: Project,
   hp: { pct: number; est: number; reg: number } | null,
+  regFallback = 0,
 ): { label: string; tone: 'ok' | 'warn' | 'muted' } {
   if (p.estado === 'CERRADO' || p.estado === 'CANCELADO') {
     return { label: 'Cerrado', tone: 'muted' };
   }
-  if (!hp || hp.est <= 0) {
+  const reg = hp?.reg ?? regFallback;
+  const est = hp?.est ?? 0;
+  if ((!hp && reg <= 0) || (hp && est <= 0 && reg <= 0)) {
     return { label: 'Sin actividad', tone: 'muted' };
+  }
+  if (est <= 0 && reg > 0) {
+    return { label: 'Con registro', tone: 'ok' };
+  }
+  if (!hp) {
+    return { label: 'Con registro', tone: 'ok' };
   }
   if (hp.pct >= 90) return { label: 'En ejecución', tone: 'ok' };
   if (hp.pct >= 40) return { label: 'Avanzando', tone: 'ok' };
@@ -127,6 +153,7 @@ const TAB_ORDER: TabKey[] = ['contactos', 'proyectos', 'graficas'];
 export function CompanyDetailPage() {
   const LIVE_REFRESH_MS = 30_000;
   const { resolvedTheme } = useTheme();
+  const themeLight = resolvedTheme === 'light';
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -147,6 +174,7 @@ export function CompanyDetailPage() {
   const puedeBorrarEmpresa = isSuperadmin(rol);
   const puedeEditarContactos = puedeGestionAlta;
   const verMontos = canSeeCosts(rol);
+  const puedeEditarPresupuesto = canEditActividadPadreComoGestor(rol);
   const puedeVerActividadesBase =
     rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN';
 
@@ -610,6 +638,39 @@ export function CompanyDetailPage() {
       qc.invalidateQueries({ queryKey: ['projects', 'company', id] });
       qc.invalidateQueries({ queryKey: ['projects'] });
       qc.invalidateQueries({ queryKey: ['activities', uid] });
+    },
+  });
+
+  const patchProject = useMutation({
+    mutationFn: ({
+      projectId,
+      presupuestoVenta,
+      horasPlaneadasBase,
+    }: {
+      projectId: string;
+      presupuestoVenta?: number;
+      horasPlaneadasBase?: number;
+    }) => {
+      const body: Record<string, number> = {};
+      if (presupuestoVenta !== undefined) {
+        body.presupuestoVenta = presupuestoVenta;
+      }
+      if (horasPlaneadasBase !== undefined) {
+        body.horasPlaneadasBase = horasPlaneadasBase;
+      }
+      return apiFetch(`/projects/${projectId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['projects', 'company', id] });
+      qc.invalidateQueries({ queryKey: ['projects'] });
+      qc.invalidateQueries({ queryKey: ['projects-summary', uid] });
+      qc.invalidateQueries({ queryKey: ['activities', uid] });
+    },
+    onError: (err: Error) => {
+      window.alert(err.message || 'No se pudo actualizar el proyecto');
     },
   });
 
@@ -1207,9 +1268,9 @@ export function CompanyDetailPage() {
                         'Σ venta',
                       ],
                       [
-                        'Horas base',
+                        'Total horas',
                         fmtHoras(kpisProyectosTab.hBase),
-                        'Planeadas en proyectos',
+                        'Planeadas por proyecto',
                       ],
                       [
                         'Horas est.',
@@ -1238,7 +1299,11 @@ export function CompanyDetailPage() {
                       <p className="text-[0.58rem] font-semibold uppercase tracking-wider text-slate-500">
                         {label}
                       </p>
-                      <p className="mt-0.5 text-sm font-bold text-slate-900">
+                      <p
+                        className={`mt-0.5 text-sm font-bold ${
+                          themeLight ? 'text-slate-900' : 'text-slate-50'
+                        }`}
+                      >
                         {val}
                       </p>
                       <p className="text-[0.65rem] text-slate-400">{sub}</p>
@@ -1248,7 +1313,11 @@ export function CompanyDetailPage() {
 
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-lg font-bold text-slate-900">
+                    <h2
+                      className={`text-lg font-bold ${
+                        themeLight ? 'text-slate-900' : 'text-slate-50'
+                      }`}
+                    >
                       Cartera de proyectos
                     </h2>
                     <p className="text-sm text-slate-500">
@@ -1588,7 +1657,13 @@ export function CompanyDetailPage() {
                   <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white dark:border-slate-700/85 dark:bg-slate-900/90 shadow-sm">
                     <div className="overflow-x-auto">
                       <table className="w-full min-w-[880px] border-collapse text-sm">
-                        <thead className="bg-slate-50/95 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                        <thead
+                          className={`text-[0.65rem] font-semibold uppercase tracking-[0.08em] ${
+                            themeLight
+                              ? 'bg-slate-50/95 text-slate-500'
+                              : 'bg-slate-800/80 text-slate-400'
+                          }`}
+                        >
                           <tr>
                             <th className="px-4 py-3 text-left">Proyecto</th>
                             <th className="px-4 py-3 text-left">Estado</th>
@@ -1598,7 +1673,7 @@ export function CompanyDetailPage() {
                               </th>
                             )}
                             <th className="px-4 py-3 text-right">
-                              H. base
+                              Total h.
                             </th>
                             <th className="px-4 py-3 text-right">Σ est.</th>
                             <th className="px-4 py-3 text-right">Σ reg.</th>
@@ -1608,13 +1683,16 @@ export function CompanyDetailPage() {
                         </thead>
                         <tbody>
                           {resumenPorProyecto.map((row) => {
+                            const totalHorasPlan =
+                              row.horasBaseProyecto > 0
+                                ? row.horasBaseProyecto
+                                : row.estActividades;
                             const ratio =
-                              row.estActividades > 0
+                              totalHorasPlan > 0
                                 ? Math.min(
                                     100,
                                     Math.round(
-                                      (row.regActividades /
-                                        row.estActividades) *
+                                      (row.regActividades / totalHorasPlan) *
                                         100,
                                     ),
                                   )
@@ -1626,7 +1704,7 @@ export function CompanyDetailPage() {
                               ? projectHoursProgress(pRow.id, activeCompanyActs)
                               : null;
                             const salud = pRow
-                              ? saludProyecto(pRow, hp)
+                              ? saludProyecto(pRow, hp, row.regActividades)
                               : {
                                   label: '—',
                                   tone: 'muted' as const,
@@ -1649,22 +1727,55 @@ export function CompanyDetailPage() {
                                 }}
                               >
                                 <td className="px-4 py-3 align-top">
-                                  <div className="font-semibold text-slate-900">
-                                    {row.nombre}
-                                  </div>
+                                  {row.esSinProyecto ? (
+                                    <div
+                                      className={`font-semibold ${
+                                        themeLight
+                                          ? 'text-slate-900'
+                                          : 'text-slate-50'
+                                      }`}
+                                    >
+                                      {row.nombre}
+                                    </div>
+                                  ) : (
+                                    <ActProyectoBadge
+                                      nombre={row.nombre}
+                                      className="max-w-full text-sm font-semibold"
+                                    />
+                                  )}
                                   {row.esSinProyecto && (
-                                    <p className="mt-1 text-xs text-slate-400">
+                                    <p
+                                      className={`mt-1 text-xs ${
+                                        themeLight
+                                          ? 'text-slate-500'
+                                          : 'text-slate-400'
+                                      }`}
+                                    >
                                       Actividades sin proyecto
                                     </p>
                                   )}
                                   {pRow && (
-                                    <p className="mt-1 text-xs text-slate-500">
+                                    <p
+                                      className={`mt-1 text-xs ${
+                                        themeLight
+                                          ? 'text-slate-500'
+                                          : 'text-slate-400'
+                                      }`}
+                                    >
                                       {pRow.fechaInicio} → {pRow.fechaFinPlan}{' '}
-                                      · {pRow.tipoFacturacion}
+                                      · {tipoFacturacionLabel(pRow.tipoFacturacion)}
+                                      {' · '}
+                                      Total {fmtHoras(row.horasBaseProyecto)}
                                     </p>
                                   )}
                                   {!row.esSinProyecto && row.baseActivitiesCount > 0 && (
-                                    <p className="mt-1 text-xs text-teal-700">
+                                    <p
+                                      className={`mt-1 text-xs ${
+                                        themeLight
+                                          ? 'text-teal-700'
+                                          : 'text-teal-400'
+                                      }`}
+                                    >
                                       {row.baseActivitiesCount} actividades base
                                       {row.baseActivitiesNames.length
                                         ? `: ${row.baseActivitiesNames.join(', ')}${row.baseActivitiesCount > row.baseActivitiesNames.length ? '…' : ''}`
@@ -1692,18 +1803,42 @@ export function CompanyDetailPage() {
                                 </td>
                                 {verMontos && (
                                   <td className="px-4 py-3 text-right align-top font-mono text-xs">
-                                    {row.esSinProyecto
-                                      ? '—'
-                                      : formatCurrencyAmount(
-                                          row.presupuesto,
-                                          row.monedaCodigo,
-                                        )}
+                                    {row.esSinProyecto || !pRow ? (
+                                      '—'
+                                    ) : (
+                                      <TableBudgetEditor
+                                        amount={row.presupuesto}
+                                        currency={row.monedaCodigo}
+                                        canEdit={puedeEditarPresupuesto}
+                                        isPatching={patchProject.isPending}
+                                        onSave={(n) =>
+                                          patchProject.mutate({
+                                            projectId: pRow.id,
+                                            presupuestoVenta: n,
+                                          })
+                                        }
+                                        className="group inline-flex max-w-full shrink-0 items-center justify-end gap-1 rounded-md border border-transparent px-1 py-0.5 tabular-nums text-slate-800 transition hover:border-teal-500/40 hover:bg-teal-50 hover:text-teal-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-500/60 disabled:opacity-45 dark:text-slate-100 dark:hover:border-cyan-500/40 dark:hover:bg-cyan-950/35 dark:hover:text-cyan-100 dark:focus-visible:outline-cyan-400/60"
+                                      />
+                                    )}
                                   </td>
                                 )}
                                 <td className="px-4 py-3 text-right align-top font-mono text-xs">
-                                  {row.esSinProyecto
-                                    ? '—'
-                                    : fmtHoras(row.horasBaseProyecto)}
+                                  {row.esSinProyecto || !pRow ? (
+                                    '—'
+                                  ) : (
+                                    <TablePlanHoursEditor
+                                      budgetHours={row.horasBaseProyecto}
+                                      canEdit={puedeEditarPresupuesto}
+                                      isPatching={patchProject.isPending}
+                                      onSave={(n) =>
+                                        patchProject.mutate({
+                                          projectId: pRow.id,
+                                          horasPlaneadasBase: n,
+                                        })
+                                      }
+                                      className="group inline-flex max-w-full shrink-0 items-center justify-end gap-1 rounded-md border border-transparent px-1 py-0.5 tabular-nums text-slate-800 transition hover:border-teal-500/40 hover:bg-teal-50 hover:text-teal-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-500/60 disabled:opacity-45 dark:text-slate-100 dark:hover:border-cyan-500/40 dark:hover:bg-cyan-950/35 dark:hover:text-cyan-100 dark:focus-visible:outline-cyan-400/60"
+                                    />
+                                  )}
                                 </td>
                                 <td className="px-4 py-3 text-right align-top font-mono text-xs">
                                   {fmtHoras(row.estActividades)}
@@ -1721,11 +1856,17 @@ export function CompanyDetailPage() {
                                         transition={{ duration: 0.4, ease: EASE }}
                                       />
                                     </div>
-                                    <p className="mt-1 text-[0.65rem] font-medium text-slate-500">
-                                      {row.estActividades > 0
-                                        ? `${ratio}% reg. vs est.`
+                                    <p
+                                      className={`mt-1 text-[0.65rem] font-medium ${
+                                        themeLight
+                                          ? 'text-slate-500'
+                                          : 'text-slate-400'
+                                      }`}
+                                    >
+                                      {totalHorasPlan > 0
+                                        ? `${ratio}% reg. vs total`
                                         : row.regActividades > 0
-                                          ? 'Solo registro (sin estimado)'
+                                          ? 'Solo registro (sin total definido)'
                                           : '—'}
                                     </p>
                                   </div>
@@ -1892,7 +2033,11 @@ export function CompanyDetailPage() {
                           <p className="text-[0.58rem] font-semibold uppercase text-slate-500">
                             {k}
                           </p>
-                          <p className="mt-0.5 text-sm font-bold text-slate-900">
+                          <p
+                            className={`mt-0.5 text-sm font-bold ${
+                              themeLight ? 'text-slate-900' : 'text-slate-50'
+                            }`}
+                          >
                             {v}
                           </p>
                         </motion.div>
@@ -1906,7 +2051,11 @@ export function CompanyDetailPage() {
                           initial={{ opacity: 0, y: 10 }}
                           animate={{ opacity: 1, y: 0 }}
                         >
-                          <h3 className="text-base font-bold text-slate-900">
+                          <h3
+                            className={`text-base font-bold ${
+                              themeLight ? 'text-slate-900' : 'text-slate-50'
+                            }`}
+                          >
                             Actividades por estado
                           </h3>
                           <p className="mt-1 text-xs text-slate-500">
@@ -1955,7 +2104,13 @@ export function CompanyDetailPage() {
                                 </ResponsiveContainer>
                                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                                   <div className="text-center">
-                                    <p className="font-mono text-3xl font-bold text-slate-900">
+                                    <p
+                                      className={`font-mono text-3xl font-bold ${
+                                        themeLight
+                                          ? 'text-slate-900'
+                                          : 'text-slate-50'
+                                      }`}
+                                    >
                                       {totalActividadesChart}
                                     </p>
                                     <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-slate-500">
@@ -1975,7 +2130,11 @@ export function CompanyDetailPage() {
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 0.06 }}
                           >
-                            <h3 className="text-base font-bold text-slate-900">
+                            <h3
+                              className={`text-base font-bold ${
+                                themeLight ? 'text-slate-900' : 'text-slate-50'
+                              }`}
+                            >
                               Horas por proyecto
                             </h3>
                             <p className="mt-1 text-xs text-slate-500">
@@ -2036,7 +2195,11 @@ export function CompanyDetailPage() {
 
                     {projects.length > 0 && (
                       <div className="mt-8">
-                        <h3 className="text-lg font-bold text-slate-900">
+                        <h3
+                          className={`text-lg font-bold ${
+                            themeLight ? 'text-slate-900' : 'text-slate-50'
+                          }`}
+                        >
                           Detalle por proyecto
                         </h3>
                         <p className="mt-1 text-sm text-slate-500">
@@ -2052,7 +2215,18 @@ export function CompanyDetailPage() {
                               p.fechaInicio,
                               p.fechaFinPlan,
                             );
-                            const salud = saludProyecto(p, hp);
+                            const regProyecto = companyActs
+                              .filter(
+                                (a) =>
+                                  a.activo &&
+                                  a.idProyecto === p.id &&
+                                  !isProjectGivenDeBaja(p.estado),
+                              )
+                              .reduce(
+                                (sum, a) => sum + (a.horasRegistradas ?? 0),
+                                0,
+                              );
+                            const salud = saludProyecto(p, hp, regProyecto);
                             return (
                               <motion.li
                                 key={p.id}
@@ -2066,10 +2240,17 @@ export function CompanyDetailPage() {
                                 <div className="flex flex-wrap items-start justify-between gap-3">
                                   <div>
                                     <div className="flex flex-wrap items-center gap-2">
-                                      <span className="text-lg font-bold text-slate-900">
-                                        {p.nombreProyecto}
-                                      </span>
-                                      <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[0.65rem] font-bold text-slate-600">
+                                      <ActProyectoBadge
+                                        nombre={p.nombreProyecto}
+                                        className="text-base font-bold"
+                                      />
+                                      <span
+                                        className={`rounded-full border px-2 py-0.5 text-[0.65rem] font-bold ${
+                                          themeLight
+                                            ? 'border-slate-200 bg-slate-50 text-slate-600'
+                                            : 'border-slate-600 bg-slate-800 text-slate-300'
+                                        }`}
+                                      >
                                         {estadoProyectoLabel(p.estado)}
                                       </span>
                                       <span
@@ -2084,16 +2265,34 @@ export function CompanyDetailPage() {
                                         {salud.label}
                                       </span>
                                     </div>
-                                    <p className="mt-2 text-sm text-slate-600">
+                                    <p
+                                      className={`mt-2 text-sm ${
+                                        themeLight
+                                          ? 'text-slate-600'
+                                          : 'text-slate-400'
+                                      }`}
+                                    >
                                       {p.fechaInicio} → {p.fechaFinPlan} ·{' '}
-                                      {p.tipoFacturacion}
+                                      {tipoFacturacionLabel(p.tipoFacturacion)} ·
+                                      Total {fmtHoras(parsePct(p.horasPlaneadasBase))}
                                     </p>
-                                    <p className="mt-1 font-mono text-sm text-slate-800">
-                                      {formatCurrencyAmount(
-                                        p.presupuestoVenta,
-                                        p.monedaPresupuesto,
-                                      )}
-                                    </p>
+                                    {verMontos && (
+                                      <p className="mt-1 font-mono text-sm text-slate-800 dark:text-slate-200">
+                                        <TableBudgetEditor
+                                          amount={parsePct(p.presupuestoVenta)}
+                                          currency={p.monedaPresupuesto ?? 'MXN'}
+                                          canEdit={puedeEditarPresupuesto}
+                                          isPatching={patchProject.isPending}
+                                          onSave={(n) =>
+                                            patchProject.mutate({
+                                              projectId: p.id,
+                                              presupuestoVenta: n,
+                                            })
+                                          }
+                                          className="group inline-flex max-w-full shrink-0 items-center gap-1 rounded-md border border-transparent px-1 py-0.5 tabular-nums text-slate-800 transition hover:border-teal-500/40 hover:bg-teal-50 hover:text-teal-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-500/60 disabled:opacity-45 dark:text-slate-100 dark:hover:border-cyan-500/40 dark:hover:bg-cyan-950/35 dark:hover:text-cyan-100 dark:focus-visible:outline-cyan-400/60"
+                                        />
+                                      </p>
+                                    )}
                                   </div>
                                 </div>
                                 <div className="mt-4 grid gap-4 sm:grid-cols-2">

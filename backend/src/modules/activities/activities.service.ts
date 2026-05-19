@@ -9,6 +9,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository, SelectQueryBuilder } from 'typeorm';
 import { Project } from '../projects/entities/project.entity';
 import { ActivityEstado } from '../../common/enums/activity-estado.enum';
+import {
+  ActivityPrioridad,
+  ACTIVITY_PRIORIDAD_VALUES,
+} from '../../common/enums/activity-prioridad.enum';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { User } from '../auth/entities/user.entity';
 import { Company } from '../crm/entities/company.entity';
@@ -419,6 +423,7 @@ export class ActivitiesService {
       revisionHasta: a.revisionHasta,
       fechaInicioReal: a.fechaInicioReal,
       estado: a.estado,
+      prioridad: a.prioridad,
       area: a.area,
       activo: a.activo,
       createdAt: a.createdAt,
@@ -850,6 +855,13 @@ export class ActivitiesService {
         );
       }
     }
+    this.assertPrioridadSoloSubactividad(
+      dto.prioridad,
+      Boolean(dto.idActividadPadre),
+    );
+    const prioridadSub = dto.idActividadPadre
+      ? this.resolvePrioridad(dto.prioridad)
+      : null;
     let idResponsable = dto.idResponsable;
     let idSupervisorAsignador: string | null = null;
     let autoAsignada = dto.autoAsignada ?? false;
@@ -914,6 +926,7 @@ export class ActivitiesService {
       revisionHasta: dto.revisionHasta ?? null,
       fechaInicioReal: null,
       estado: ActivityEstado.PENDIENTE,
+      prioridad: prioridadSub,
       costoEstimado:
         user.rol === UserRole.RESPONSABLE
           ? null
@@ -1032,6 +1045,13 @@ export class ActivitiesService {
     if (dto.area !== undefined) {
       const t = dto.area?.trim();
       a.area = t ? t : null;
+    }
+    if (dto.prioridad !== undefined) {
+      this.assertPrioridadSoloSubactividad(
+        dto.prioridad,
+        Boolean(a.idActividadPadre),
+      );
+      a.prioridad = this.resolvePrioridad(dto.prioridad);
     }
     if (
       dto.costoEstimado !== undefined &&
@@ -1167,6 +1187,33 @@ export class ActivitiesService {
       equipo,
       userMap,
     );
+  }
+
+  private assertPrioridadSoloSubactividad(
+    prioridad: string | undefined,
+    esSubactividad: boolean,
+  ): void {
+    if (prioridad === undefined || prioridad === null || prioridad === '') {
+      return;
+    }
+    if (!ACTIVITY_PRIORIDAD_VALUES.includes(prioridad as ActivityPrioridad)) {
+      throw new BadRequestException('Prioridad inv?lida');
+    }
+    if (!esSubactividad) {
+      throw new BadRequestException(
+        'La prioridad solo aplica a subactividades',
+      );
+    }
+  }
+
+  private resolvePrioridad(prioridad?: string | null): ActivityPrioridad {
+    if (
+      prioridad &&
+      ACTIVITY_PRIORIDAD_VALUES.includes(prioridad as ActivityPrioridad)
+    ) {
+      return prioridad as ActivityPrioridad;
+    }
+    return ActivityPrioridad.MEDIA;
   }
 
   /** C?digo v?lido: enum de sistema o fila en `activity_estado_def`. */

@@ -254,6 +254,7 @@ export function SubactivitySection({
                   isSubmitting={isCreating}
                   onSubmit={onCreate}
                   forceResponsableId={forceCreateSubResponsableId}
+                  surfaceLight={surfaceLight}
                 />
               )}
               <AnimatePresence mode="popLayout" initial={false}>
@@ -294,6 +295,7 @@ export function SubactivitySection({
                               ? onOpenRegisterHours
                               : undefined
                           }
+                          surfaceLight={surfaceLight}
                         />
                       );
                     })}

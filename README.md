@@ -129,3 +129,4 @@ un que
 
 
 sentado en la cama nota que las cosas son asi e influyen en las cosas que suceden o es clave en una carrera 
+
