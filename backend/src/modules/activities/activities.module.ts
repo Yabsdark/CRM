@@ -5,6 +5,7 @@ import { User } from '../auth/entities/user.entity';
 import { Company } from '../crm/entities/company.entity';
 import { Project } from '../projects/entities/project.entity';
 import { TeamModule } from '../team/team.module';
+import { KnowledgeModule } from '../knowledge/knowledge.module';
 import { Actividad } from './entities/actividad.entity';
 import { ActivityEstadoDef } from './entities/activity-estado-def.entity';
 import { TimeEntry } from './entities/time-entry.entity';
@@ -29,6 +30,7 @@ import { ActivityEstadoCatalogService } from './activity-estado-catalog.service'
     ]),
     TeamModule,
     AuthModule,
+    KnowledgeModule,
   ],
   controllers: [ActivitiesController],
   providers: [ActivitiesService, ActivityEstadoCatalogService, ActivitiesGateway],

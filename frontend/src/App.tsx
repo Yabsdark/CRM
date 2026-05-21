@@ -23,6 +23,7 @@ import { ProjectBaseActivitiesBoardPage } from './pages/proyectos/ProjectBaseAct
 import { PeopleIncidentsPage } from './pages/people/PeopleIncidentsPage';
 import { PeopleLeavePage } from './pages/people/PeopleLeavePage';
 import { PeopleEvaluationsPage } from './pages/people/PeopleEvaluationsPage';
+import { KnowledgePage } from './pages/knowledge/KnowledgePage';
 
 function PrivateRoute({ children }: { children: ReactNode }) {
   const { token } = useAuth();
@@ -84,6 +85,7 @@ function AppRoutes() {
         <Route path="people/incidencias" element={<PeopleIncidentsPage />} />
         <Route path="people/ausencias" element={<PeopleLeavePage />} />
         <Route path="people/evaluaciones" element={<PeopleEvaluationsPage />} />
+        <Route path="conocimiento" element={<KnowledgePage />} />
         <Route
           path="admin/usuarios/:userId"
           element={

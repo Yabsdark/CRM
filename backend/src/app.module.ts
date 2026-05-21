@@ -27,6 +27,7 @@ import { UserNotification } from './modules/operations/entities/user-notificatio
 import { OperationsModule } from './modules/operations/operations.module';
 import { PeopleModule } from './modules/people/people.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { KnowledgeModule } from './modules/knowledge/knowledge.module';
 import { HrIncident } from './modules/people/entities/hr-incident.entity';
 import { LeaveRequest } from './modules/people/entities/leave-request.entity';
 import { EvaluationTemplate } from './modules/people/entities/evaluation-template.entity';
@@ -34,6 +35,13 @@ import { EvaluationCriterion } from './modules/people/entities/evaluation-criter
 import { EvaluationCycle } from './modules/people/entities/evaluation-cycle.entity';
 import { EvaluationAssignment } from './modules/people/entities/evaluation-assignment.entity';
 import { EvaluationResponse } from './modules/people/entities/evaluation-response.entity';
+import { KnowledgeArticle } from './modules/knowledge/entities/knowledge-article.entity';
+import { ActivityChecklistTemplate } from './modules/knowledge/entities/activity-checklist-template.entity';
+import { ChecklistItem } from './modules/knowledge/entities/checklist-item.entity';
+import { KnowledgeAssessment } from './modules/knowledge/entities/knowledge-assessment.entity';
+import { AssessmentQuestion } from './modules/knowledge/entities/assessment-question.entity';
+import { AssessmentAttempt } from './modules/knowledge/entities/assessment-attempt.entity';
+import { UserSkill } from './modules/knowledge/entities/user-skill.entity';
 
 @Module({
   imports: [
@@ -77,6 +85,13 @@ import { EvaluationResponse } from './modules/people/entities/evaluation-respons
           EvaluationCycle,
           EvaluationAssignment,
           EvaluationResponse,
+          KnowledgeArticle,
+          ActivityChecklistTemplate,
+          ChecklistItem,
+          KnowledgeAssessment,
+          AssessmentQuestion,
+          AssessmentAttempt,
+          UserSkill,
         ],
         synchronize: (() => {
           const raw = config.get<string>('TYPEORM_SYNC');
@@ -97,6 +112,7 @@ import { EvaluationResponse } from './modules/people/entities/evaluation-respons
     OperationsModule,
     PeopleModule,
     AnalyticsModule,
+    KnowledgeModule,
   ],
   controllers: [HealthController],
   providers: [

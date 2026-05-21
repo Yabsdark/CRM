@@ -187,6 +187,96 @@ export type ActivityCatalogItem = {
   activo: boolean;
 };
 
+export type KnowledgeWarning = {
+  type: string;
+  severity: 'warning' | 'info' | 'critical';
+  message: string;
+  idCatalogoActividad?: string | null;
+  idUsuario?: string | null;
+};
+
+export type KnowledgeArticle = {
+  id: string;
+  idCatalogoActividad: string | null;
+  catalogoActividad?: ActivityCatalogItem | null;
+  titulo: string;
+  categoria: string | null;
+  contenido: string;
+  version: number;
+  activo: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ChecklistItem = {
+  id: string;
+  idTemplate: string;
+  texto: string;
+  evidenciaRequerida: string | null;
+  obligatorio: boolean;
+  orden: number;
+};
+
+export type ActivityChecklistTemplate = {
+  id: string;
+  idCatalogoActividad: string | null;
+  catalogoActividad?: ActivityCatalogItem | null;
+  titulo: string;
+  descripcion: string | null;
+  activo: boolean;
+  items?: ChecklistItem[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AssessmentQuestion = {
+  id: string;
+  idAssessment: string;
+  pregunta: string;
+  tipo: string;
+  opciones: string[] | null;
+  respuestaCorrecta?: string | null;
+  puntos: number;
+  orden: number;
+};
+
+export type KnowledgeAssessment = {
+  id: string;
+  idCatalogoActividad: string | null;
+  catalogoActividad?: ActivityCatalogItem | null;
+  titulo: string;
+  descripcion: string | null;
+  puntajeMinimo: number;
+  activo: boolean;
+  preguntas?: AssessmentQuestion[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type KnowledgeBundle = {
+  articles: KnowledgeArticle[];
+  checklists: ActivityChecklistTemplate[];
+  assessments: KnowledgeAssessment[];
+};
+
+export type KnowledgeActivityContext = KnowledgeBundle & {
+  idCatalogoActividad: string | null;
+  warnings: KnowledgeWarning[];
+};
+
+export type UserSkill = {
+  id: string;
+  idUsuario: string;
+  idCatalogoActividad: string;
+  nivel: string;
+  aprobado: boolean;
+  puntajeUltimo: string;
+  fechaUltimaEvaluacion: string | null;
+  usuario?: PublicUser;
+  catalogoActividad?: ActivityCatalogItem;
+  assessment?: KnowledgeAssessment | null;
+};
+
 export type ProjectActivityTemplate = {
   id: string;
   nombre: string;
@@ -274,6 +364,7 @@ export type Actividad = {
   /** Si existe, el UI muestra este «disponible» en lugar de cupo − imputado. */
   presupuestoDisponibleManual?: string | null;
   horasRegistradas?: number;
+  knowledgeWarnings?: KnowledgeWarning[];
   proyecto?: {
     id: string;
     nombreProyecto: string;

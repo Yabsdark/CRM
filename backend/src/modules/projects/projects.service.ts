@@ -27,6 +27,7 @@ import { CreateProjectActivityTemplateDto } from './dto/create-project-activity-
 import { SetProjectBaseActivitiesDto } from './dto/set-project-base-activities.dto';
 import { AssignProjectBaseActivityDto } from './dto/assign-project-base-activity.dto';
 import { CreateBaseActivitySubactivityDto } from './dto/create-base-activity-subactivity.dto';
+import { KnowledgeService } from '../knowledge/knowledge.service';
 
 const DEFAULT_ACTIVITY_CATALOG: Array<{ nombre: string; descripcion: string }> = [
   { nombre: 'Solicitud de informaci?n', descripcion: 'Recepci?n y control de documentaci?n inicial del cliente.' },
@@ -58,6 +59,7 @@ export class ProjectsService {
     private readonly projectBaseActivities: Repository<ProjectBaseActivity>,
     @InjectRepository(Actividad)
     private readonly actividades: Repository<Actividad>,
+    private readonly knowledge: KnowledgeService,
   ) {}
 
   private assertCanManageCatalog(user: User) {
@@ -671,6 +673,12 @@ export class ProjectsService {
         : [],
     });
     const created = await this.actividades.save(actividad);
+    const knowledgeWarnings = baseActivity.idCatalogoActividad
+      ? await this.knowledge.buildSkillWarnings(
+          baseActivity.idCatalogoActividad,
+          responsable.id,
+        )
+      : [];
 
     return {
       baseActivity: await this.projectBaseActivities.findOne({
@@ -683,6 +691,7 @@ export class ProjectsService {
         idResponsable: created.idResponsable,
         estado: created.estado,
       },
+      knowledgeWarnings,
     };
   }
 
@@ -796,6 +805,12 @@ export class ProjectsService {
         : [],
     });
     const created = await this.actividades.save(actividad);
+    const knowledgeWarnings = baseActivity.idCatalogoActividad
+      ? await this.knowledge.buildSkillWarnings(
+          baseActivity.idCatalogoActividad,
+          responsable.id,
+        )
+      : [];
     return {
       id: created.id,
       idActividadPadre: created.idActividadPadre,
@@ -804,6 +819,7 @@ export class ProjectsService {
       estado: created.estado,
       prioridad: created.prioridad,
       createdAt: created.createdAt,
+      knowledgeWarnings,
     };
   }
 

@@ -24,6 +24,7 @@ import {
   type ActivitiesSortField,
   type ActivityEstadoDef,
   type Company,
+  type KnowledgeWarning,
   type Project,
   type ProjectListSummary,
   type ProjectBaseActivity,
@@ -170,6 +171,9 @@ export function ActividadesPage() {
   );
   const [actMenuId, setActMenuId] = useState<string | null>(null);
   const [collabActivity, setCollabActivity] = useState<Actividad | null>(null);
+  const [lastKnowledgeWarnings, setLastKnowledgeWarnings] = useState<
+    KnowledgeWarning[]
+  >([]);
   const { setOperationalSource } = useNotifications();
 
   useEffect(() => {
@@ -663,6 +667,12 @@ export function ActividadesPage() {
     setLiveTick((x) => x + 1);
   }
 
+  function rememberKnowledgeWarnings(updated: Actividad) {
+    if (updated.knowledgeWarnings?.length) {
+      setLastKnowledgeWarnings(updated.knowledgeWarnings);
+    }
+  }
+
   const closeCreateActivityModal = useCallback(() => {
     setModal(false);
     setCompactProjectCreate(false);
@@ -702,7 +712,8 @@ export function ActividadesPage() {
         body: JSON.stringify(body),
       });
     },
-    onSuccess: () => {
+    onSuccess: (updated) => {
+      rememberKnowledgeWarnings(updated);
       void qc.invalidateQueries({ queryKey: qkActivities });
       bumpLive();
       closeCreateActivityModal();
@@ -820,6 +831,7 @@ export function ActividadesPage() {
       });
     },
     onSuccess: (updated) => {
+      rememberKnowledgeWarnings(updated);
       qc.setQueryData<Actividad[]>(qkActivities, (old) =>
         old?.map((x) => (x.id === updated.id ? updated : x)) ?? [],
       );
@@ -843,6 +855,7 @@ export function ActividadesPage() {
         body: JSON.stringify(body),
       }),
     onSuccess: (updated) => {
+      rememberKnowledgeWarnings(updated);
       qc.setQueryData<Actividad[]>(qkActivities, (old) =>
         old?.map((x) => (x.id === updated.id ? updated : x)) ?? [],
       );
@@ -915,7 +928,7 @@ export function ActividadesPage() {
       idResponsable: string;
       prioridad?: ActivityPrioridad;
     }) =>
-      apiFetch(
+      apiFetch<{ knowledgeWarnings?: KnowledgeWarning[] }>(
         `/projects/${encodeURIComponent(projectId)}/base-activities/${encodeURIComponent(baseActivityId)}/subactivities`,
         {
           method: 'POST',
@@ -927,7 +940,10 @@ export function ActividadesPage() {
           }),
         },
       ),
-    onSuccess: () => {
+    onSuccess: (created) => {
+      if (created.knowledgeWarnings?.length) {
+        setLastKnowledgeWarnings(created.knowledgeWarnings);
+      }
       void qc.invalidateQueries({ queryKey: qkActivities });
       bumpLive();
     },
@@ -1248,6 +1264,38 @@ export function ActividadesPage() {
           )}
         </div>
       </div>
+
+      {lastKnowledgeWarnings.length > 0 && (
+        <div
+          className={
+            actividadesLight
+              ? 'mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-sm'
+              : 'mb-4 rounded-2xl border border-amber-900/60 bg-amber-950/25 px-4 py-3 text-sm text-amber-100'
+          }
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-semibold">Advertencia de conocimiento</p>
+              {lastKnowledgeWarnings.map((warning) => (
+                <p key={`${warning.type}-${warning.idUsuario ?? ''}`} className="mt-1">
+                  {warning.message}
+                </p>
+              ))}
+            </div>
+            <button
+              type="button"
+              className={
+                actividadesLight
+                  ? 'rounded-lg border border-amber-300 bg-white px-2 py-1 text-xs font-semibold text-amber-900'
+                  : 'rounded-lg border border-amber-700 bg-slate-950/30 px-2 py-1 text-xs font-semibold text-amber-100'
+              }
+              onClick={() => setLastKnowledgeWarnings([])}
+            >
+              Ocultar
+            </button>
+          </div>
+        </div>
+      )}
 
       {!loadingFullList && (
         <div className="mb-4 grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">

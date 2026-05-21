@@ -27,6 +27,7 @@ export function navForRole(rol: UserRole | undefined) {
   const base = [
     { to: '/', label: 'Inicio' },
     { to: '/actividades', label: 'Actividades' },
+    { to: '/conocimiento', label: 'Conocimiento' },
     { to: '/analitica', label: 'Analítica' },
     { to: '/crm/empresas', label: 'Empresas' },
   ];

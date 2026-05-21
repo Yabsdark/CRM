@@ -1,4 +1,5 @@
 import { motion } from 'motion/react';
+import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import {
   CreatableColorBadge,
@@ -9,7 +10,13 @@ import {
   parseHoursInputToDecimal,
 } from '../../../lib/hoursFormat';
 import type { UserRole } from '../../../lib/roles';
-import type { Actividad, ActividadPersona, PublicUser } from '../../../lib/api';
+import {
+  apiFetch,
+  type Actividad,
+  type ActividadPersona,
+  type KnowledgeActivityContext,
+  type PublicUser,
+} from '../../../lib/api';
 import { ActEquipoColumn } from '../ActEquipoInline';
 import {
   buildEstadoCodesForCombo,
@@ -99,6 +106,25 @@ export function SubactivityItem({
       : [...ESTADOS_SISTEMA_CODIGOS];
   const canRegisterHours = Boolean(onOpenRegisterHours);
   const prioridadValue = resolveActivityPrioridad(activity.prioridad);
+  const knowledgeQ = useQuery({
+    queryKey: ['knowledge', 'activity-context', activity.id],
+    queryFn: () =>
+      apiFetch<KnowledgeActivityContext>(
+        `/knowledge/activities/${encodeURIComponent(activity.id)}/context`,
+      ),
+    enabled: Boolean(activity.id && activity.idActividadBaseProyecto),
+    staleTime: 60_000,
+  });
+  const knowledge = knowledgeQ.data;
+  const firstArticle = knowledge?.articles[0];
+  const firstChecklist = knowledge?.checklists[0];
+  const checklistItems = [...(firstChecklist?.items ?? [])].sort(
+    (a, b) => a.orden - b.orden,
+  );
+  const hasKnowledgeContext =
+    Boolean(firstArticle) ||
+    Boolean(firstChecklist) ||
+    Boolean(knowledge?.warnings.length);
 
   const commitPlan = () => {
     const parsed = parseHoursInputToDecimal(planDraft);
@@ -333,6 +359,63 @@ export function SubactivityItem({
           }}
         />
       </div>
+      {activity.idActividadBaseProyecto && (
+        <div
+          className={
+            surfaceLight
+              ? 'mt-2 rounded-xl border border-amber-200 bg-amber-50/80 p-2.5 text-[11px] text-amber-950'
+              : 'mt-2 rounded-xl border border-amber-900/60 bg-amber-950/20 p-2.5 text-[11px] text-amber-100'
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold">Conocimiento / checklist</span>
+            {knowledgeQ.isLoading && <span>Cargando...</span>}
+          </div>
+          {knowledge?.warnings.map((warning) => (
+            <p
+              key={`${warning.type}-${warning.idCatalogoActividad ?? ''}`}
+              className={
+                surfaceLight
+                  ? 'mt-2 rounded-lg border border-amber-300 bg-white/70 px-2 py-1 font-medium text-amber-900'
+                  : 'mt-2 rounded-lg border border-amber-700/60 bg-slate-950/30 px-2 py-1 font-medium text-amber-100'
+              }
+            >
+              {warning.message}
+            </p>
+          ))}
+          {firstArticle && (
+            <div className="mt-2">
+              <p className="font-semibold">{firstArticle.titulo}</p>
+              <p className="mt-1 whitespace-pre-wrap opacity-90">
+                {firstArticle.contenido}
+              </p>
+            </div>
+          )}
+          {firstChecklist && (
+            <div className="mt-2">
+              <p className="font-semibold">{firstChecklist.titulo}</p>
+              <ul className="mt-1 space-y-1">
+                {checklistItems.map((item) => (
+                  <li key={item.id}>
+                    - {item.texto}
+                    {item.evidenciaRequerida ? (
+                      <span className="opacity-80">
+                        {' '}
+                        Evidencia: {item.evidenciaRequerida}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {!knowledgeQ.isLoading && !hasKnowledgeContext && (
+            <p className="mt-2 opacity-80">
+              Sin procedimiento o checklist asociado a esta actividad base.
+            </p>
+          )}
+        </div>
+      )}
     </motion.article>
   );
 }

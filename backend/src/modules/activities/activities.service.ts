@@ -26,6 +26,7 @@ import { CreateManualTimeDto } from './dto/create-manual-time.dto';
 import { UpdateActividadDto } from './dto/update-actividad.dto';
 import { ActivitiesQueryDto } from './dto/activities-query.dto';
 import { ActivityEstadoCatalogService } from './activity-estado-catalog.service';
+import { KnowledgeService } from '../knowledge/knowledge.service';
 
 @Injectable()
 export class ActivitiesService {
@@ -46,6 +47,7 @@ export class ActivitiesService {
     private readonly notifications: Repository<UserNotification>,
     private readonly team: TeamService,
     private readonly estadoCatalog: ActivityEstadoCatalogService,
+    private readonly knowledge: KnowledgeService,
   ) {}
 
   private async notifyRoles(
@@ -442,6 +444,21 @@ export class ActivitiesService {
             presupuestoDisponibleManual: a.presupuestoDisponibleManual,
           };
     return withCost;
+  }
+
+  private async withKnowledgeWarnings<T extends Record<string, unknown>>(
+    serialized: T,
+    activityId: string,
+    viewer: User,
+  ) {
+    const context = await this.knowledge.getActivityKnowledgeContext(
+      activityId,
+      viewer,
+    );
+    return {
+      ...serialized,
+      knowledgeWarnings: context.warnings,
+    };
   }
 
   async findAll(user: User, soloActivas = true) {
@@ -955,7 +972,8 @@ export class ActivitiesService {
     }
     const equipo = await this.team.getSupervisorsForResponsable(full.idResponsable);
     const userMap = await this.loadUsersMap(this.collectUserIdsForRows([full]));
-    return this.serialize(full, user, undefined, equipo, userMap);
+    const serialized = this.serialize(full, user, undefined, equipo, userMap);
+    return this.withKnowledgeWarnings(serialized, full.id, user);
   }
 
   async update(id: string, dto: UpdateActividadDto, user: User) {
@@ -1180,13 +1198,14 @@ export class ActivitiesService {
     }
     const equipo = await this.team.getSupervisorsForResponsable(full.idResponsable);
     const userMap = await this.loadUsersMap(this.collectUserIdsForRows([full]));
-    return this.serialize(
+    const serialized = this.serialize(
       full,
       user,
       Math.round((sec / 3600) * 100) / 100,
       equipo,
       userMap,
     );
+    return this.withKnowledgeWarnings(serialized, full.id, user);
   }
 
   private assertPrioridadSoloSubactividad(
