@@ -1,0 +1,5 @@
+ambiente,nombre_servidor,proveedor,region,ip_o_dns,sistema_operativo,cpu,ram_gb,almacenamiento_gb,base_datos,version_postgres,estado,responsable,ultima_revision,notas
+DEV,erpcrm-dev-01,,,,,,,,PostgreSQL,16,pendiente,,, 
+QA,erpcrm-qa-01,,,,,,,,PostgreSQL,16,pendiente,,, 
+PROD,erpcrm-prod-app-01,,,,,,,,PostgreSQL,16,pendiente,,, 
+PROD,erpcrm-prod-db-01,,,,,,,,PostgreSQL,16,pendiente,,, 
