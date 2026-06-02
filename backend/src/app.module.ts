@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { join } from 'path';
 import { AuthModule } from './modules/auth/auth.module';
 import { CrmModule } from './modules/crm/crm.module';
 import { ProjectsModule } from './modules/projects/projects.module';
@@ -28,6 +29,7 @@ import { OperationsModule } from './modules/operations/operations.module';
 import { PeopleModule } from './modules/people/people.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { KnowledgeModule } from './modules/knowledge/knowledge.module';
+import { AdminSecurityModule } from './modules/admin-security/admin-security.module';
 import { HrIncident } from './modules/people/entities/hr-incident.entity';
 import { LeaveRequest } from './modules/people/entities/leave-request.entity';
 import { EvaluationTemplate } from './modules/people/entities/evaluation-template.entity';
@@ -42,6 +44,11 @@ import { KnowledgeAssessment } from './modules/knowledge/entities/knowledge-asse
 import { AssessmentQuestion } from './modules/knowledge/entities/assessment-question.entity';
 import { AssessmentAttempt } from './modules/knowledge/entities/assessment-attempt.entity';
 import { UserSkill } from './modules/knowledge/entities/user-skill.entity';
+import { SecurityAuditEvent } from './modules/admin-security/entities/security-audit-event.entity';
+import { BackupJob } from './modules/admin-security/entities/backup-job.entity';
+import { RestoreJob } from './modules/admin-security/entities/restore-job.entity';
+import { AuthSession } from './modules/auth/entities/auth-session.entity';
+import { PasswordSetupToken } from './modules/auth/entities/password-setup-token.entity';
 
 @Module({
   imports: [
@@ -92,6 +99,11 @@ import { UserSkill } from './modules/knowledge/entities/user-skill.entity';
           AssessmentQuestion,
           AssessmentAttempt,
           UserSkill,
+          AuthSession,
+          PasswordSetupToken,
+          SecurityAuditEvent,
+          BackupJob,
+          RestoreJob,
         ],
         synchronize: (() => {
           const raw = config.get<string>('TYPEORM_SYNC');
@@ -100,6 +112,8 @@ import { UserSkill } from './modules/knowledge/entities/user-skill.entity';
           }
           return process.env.NODE_ENV !== 'production';
         })(),
+        migrationsRun: config.get('TYPEORM_MIGRATIONS_RUN', 'false') === 'true',
+        migrations: [join(process.cwd(), 'migrations', '*{.ts,.js}')],
         logging: config.get('TYPEORM_LOG', 'false') === 'true',
       }),
     }),
@@ -113,6 +127,7 @@ import { UserSkill } from './modules/knowledge/entities/user-skill.entity';
     PeopleModule,
     AnalyticsModule,
     KnowledgeModule,
+    AdminSecurityModule,
   ],
   controllers: [HealthController],
   providers: [

@@ -13,6 +13,13 @@ export type ActividadPersona = {
 };
 
 const API_BASE = '/api/v1';
+const STORAGE_TOKEN = 'token';
+const STORAGE_USER = 'user';
+const STORAGE_REFRESH_TOKEN = 'refreshToken';
+const STORAGE_ACCESS_EXPIRES_AT = 'accessExpiresAt';
+const STORAGE_SESSION_EXPIRES_AT = 'sessionExpiresAt';
+const STORAGE_LAST_ACTIVITY_AT = 'lastActivityAt';
+const STORAGE_LOGOUT_REASON = 'authLogoutReason';
 
 function normalizeYmd(value: unknown): unknown {
   if (typeof value !== 'string') return value;
@@ -51,21 +58,196 @@ export function normalizeActivityLikeDates(input: unknown): unknown {
   return out;
 }
 
+export type AuthUser = {
+  id: string;
+  email: string;
+  nombre: string;
+  apellido: string;
+  rol: UserRole;
+};
+
+export type LoginResponse = {
+  access_token: string;
+  refresh_token: string;
+  access_expires_at: string;
+  session_expires_at: string;
+  user: AuthUser;
+};
+
+export type StoredSession = {
+  accessToken: string;
+  refreshToken: string;
+  accessExpiresAt: string;
+  sessionExpiresAt: string;
+  lastActivityAt: string;
+  user: AuthUser;
+};
+
+type SessionManager = {
+  refreshSession: () => Promise<boolean>;
+};
+
+let sessionManager: SessionManager | null = null;
+let refreshInFlight: Promise<boolean> | null = null;
+
+function isAuthPath(path: string) {
+  return (
+    path.startsWith('/auth/login') ||
+    path.startsWith('/auth/register') ||
+    path.startsWith('/auth/refresh') ||
+    path.startsWith('/auth/logout') ||
+    path.startsWith('/auth/password-setup')
+  );
+}
+
+function readJson<T>(raw: string): T | string | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return raw;
+  }
+}
+
+function errorMessageFromResponse(data: unknown, statusText: string, status: number) {
+  return typeof data === 'object' &&
+    data !== null &&
+    'message' in data &&
+    typeof (data as { message: unknown }).message === 'string'
+    ? (data as { message: string }).message
+    : Array.isArray((data as { message?: string[] })?.message)
+      ? (data as { message: string[] }).message.join(', ')
+      : statusText || `Error ${status}`;
+}
+
+export function registerSessionManager(manager: SessionManager | null) {
+  sessionManager = manager;
+}
+
+async function refreshWithManager() {
+  if (!sessionManager) return false;
+  if (!refreshInFlight) {
+    refreshInFlight = sessionManager
+      .refreshSession()
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
 export function getToken(): string | null {
-  return localStorage.getItem('token');
+  return localStorage.getItem(STORAGE_TOKEN);
 }
 
 export function setToken(token: string | null) {
   if (token) {
-    localStorage.setItem('token', token);
+    localStorage.setItem(STORAGE_TOKEN, token);
   } else {
-    localStorage.removeItem('token');
+    localStorage.removeItem(STORAGE_TOKEN);
   }
+}
+
+export function getStoredSession(): StoredSession | null {
+  try {
+    const accessToken = localStorage.getItem(STORAGE_TOKEN);
+    const refreshToken = localStorage.getItem(STORAGE_REFRESH_TOKEN);
+    const accessExpiresAt = localStorage.getItem(STORAGE_ACCESS_EXPIRES_AT);
+    const sessionExpiresAt = localStorage.getItem(STORAGE_SESSION_EXPIRES_AT);
+    const lastActivityAt = localStorage.getItem(STORAGE_LAST_ACTIVITY_AT);
+    const rawUser = localStorage.getItem(STORAGE_USER);
+    if (
+      !accessToken ||
+      !refreshToken ||
+      !accessExpiresAt ||
+      !sessionExpiresAt ||
+      !lastActivityAt ||
+      !rawUser
+    ) {
+      return null;
+    }
+    const user = JSON.parse(rawUser) as AuthUser;
+    if (!user.rol) {
+      user.rol = 'RESPONSABLE';
+    }
+    return {
+      accessToken,
+      refreshToken,
+      accessExpiresAt,
+      sessionExpiresAt,
+      lastActivityAt,
+      user,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function persistStoredSession(
+  session: LoginResponse,
+  lastActivityAt = new Date().toISOString(),
+) {
+  localStorage.setItem(STORAGE_TOKEN, session.access_token);
+  localStorage.setItem(STORAGE_REFRESH_TOKEN, session.refresh_token);
+  localStorage.setItem(STORAGE_ACCESS_EXPIRES_AT, session.access_expires_at);
+  localStorage.setItem(STORAGE_SESSION_EXPIRES_AT, session.session_expires_at);
+  localStorage.setItem(STORAGE_LAST_ACTIVITY_AT, lastActivityAt);
+  localStorage.setItem(STORAGE_USER, JSON.stringify(session.user));
+}
+
+export function clearStoredSession() {
+  localStorage.removeItem(STORAGE_TOKEN);
+  localStorage.removeItem(STORAGE_REFRESH_TOKEN);
+  localStorage.removeItem(STORAGE_ACCESS_EXPIRES_AT);
+  localStorage.removeItem(STORAGE_SESSION_EXPIRES_AT);
+  localStorage.removeItem(STORAGE_LAST_ACTIVITY_AT);
+  localStorage.removeItem(STORAGE_USER);
+}
+
+export function updateStoredLastActivityAt(value: string) {
+  localStorage.setItem(STORAGE_LAST_ACTIVITY_AT, value);
+}
+
+export function setLogoutReason(reason: string | null) {
+  if (reason) {
+    localStorage.setItem(STORAGE_LOGOUT_REASON, reason);
+  } else {
+    localStorage.removeItem(STORAGE_LOGOUT_REASON);
+  }
+}
+
+export function consumeLogoutReason() {
+  const reason = localStorage.getItem(STORAGE_LOGOUT_REASON);
+  localStorage.removeItem(STORAGE_LOGOUT_REASON);
+  return reason;
+}
+
+async function authFetch<T>(path: string, payload: unknown): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const text = await res.text();
+  const data = readJson<T>(text);
+  if (!res.ok) {
+    throw new Error(errorMessageFromResponse(data, res.statusText, res.status));
+  }
+  return data as T;
+}
+
+export function requestTokenRefresh(refreshToken: string) {
+  return authFetch<LoginResponse>('/auth/refresh', { refreshToken });
+}
+
+export function requestLogout(refreshToken: string, reason?: string) {
+  return authFetch<{ ok: true }>('/auth/logout', { refreshToken, reason });
 }
 
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
+  allowRetry = true,
 ): Promise<T> {
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && options.body) {
@@ -77,25 +259,15 @@ export async function apiFetch<T>(
   }
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   const text = await res.text();
-  let data: unknown = null;
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = text;
+  const data = readJson<T>(text);
+  if (res.status === 401 && allowRetry && !isAuthPath(path)) {
+    const refreshed = await refreshWithManager();
+    if (refreshed) {
+      return apiFetch<T>(path, options, false);
     }
   }
   if (!res.ok) {
-    const msg =
-      typeof data === 'object' &&
-      data !== null &&
-      'message' in data &&
-      typeof (data as { message: unknown }).message === 'string'
-        ? (data as { message: string }).message
-        : Array.isArray((data as { message?: string[] })?.message)
-          ? (data as { message: string[] }).message.join(', ')
-          : res.statusText;
-    throw new Error(msg || `Error ${res.status}`);
+    throw new Error(errorMessageFromResponse(data, res.statusText, res.status));
   }
   // Some endpoints may return date-time strings for date-only fields; normalize
   // to YYYY-MM-DD so date widgets and formatters do not render them as blank.
@@ -103,17 +275,72 @@ export async function apiFetch<T>(
   return normalized as T;
 }
 
-export type AuthUser = {
+export type SecurityAuditEvent = {
   id: string;
-  email: string;
-  nombre: string;
-  apellido: string;
-  rol: UserRole;
+  category: string;
+  action: string;
+  severity: string;
+  actorUserId: string | null;
+  actorUser?: {
+    id: string;
+    nombre: string;
+    apellido: string;
+    rol: UserRole;
+  } | null;
+  entityType: string | null;
+  entityId: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
 };
 
-export type LoginResponse = {
-  access_token: string;
-  user: AuthUser;
+export type BackupJob = {
+  id: string;
+  kind: string;
+  status: string;
+  requestedByUserId: string | null;
+  requestedByUser?: {
+    id: string;
+    nombre: string;
+    apellido: string;
+    rol: UserRole;
+  } | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  artifactPath: string | null;
+  resultMessage: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type RestoreJob = {
+  id: string;
+  status: string;
+  requestedByUserId: string | null;
+  requestedByUser?: {
+    id: string;
+    nombre: string;
+    apellido: string;
+    rol: UserRole;
+  } | null;
+  targetReference: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  resultMessage: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AdminSecuritySummary = {
+  counts: {
+    auditEvents: number;
+    backups: number;
+    restores: number;
+  };
+  lastBackup: BackupJob | null;
+  lastRestore: RestoreJob | null;
+  recentEvents: SecurityAuditEvent[];
 };
 
 export type Company = {

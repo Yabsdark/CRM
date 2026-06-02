@@ -1,7 +1,8 @@
 import { motion } from 'motion/react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { consumeLogoutReason } from '../lib/api';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -10,6 +11,17 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const reason = consumeLogoutReason();
+    if (reason === 'idle_timeout') {
+      setError('Tu sesión se cerró por 30 minutos de inactividad.');
+      return;
+    }
+    if (reason === 'expired') {
+      setError('Tu sesión expiró. Vuelve a iniciar sesión.');
+    }
+  }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();

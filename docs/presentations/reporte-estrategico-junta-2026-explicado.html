@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reporte 2026 — Guía detallada (explicado paso a paso)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --navy: #1E3A5F;
+      --success: #2E7D32;
+      --success-bg: #E8F5E9;
+      --warning: #F57C00;
+      --warning-bg: #FFF8E1;
+      --danger: #C62828;
+      --danger-bg: #FFEBEE;
+      --info-bg: #E3F2FD;
+      --neutral: #64748B;
+      --neutral-bg: #F1F5F9;
+      --bg: #F8FAFC;
+      --white: #FFFFFF;
+      --border: #E2E8F0;
+      --text: #1E293B;
+      --text-muted: #64748B;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; font-family: 'Inter', system-ui, sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+    .deck { width: 100vw; height: 100vh; position: relative; }
+    .slide { display: none; width: 100%; height: 100%; padding: 2rem 3rem 5rem; overflow-y: auto; background: var(--white); }
+    .slide.active { display: flex; flex-direction: column; }
+    .slide-label { font-size: 0.68rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--navy); margin-bottom: 0.4rem; }
+    .slide-title { font-size: clamp(1.35rem, 2.8vw, 2rem); font-weight: 700; color: var(--navy); line-height: 1.25; }
+    .slide-subtitle { font-size: 0.95rem; color: var(--text-muted); margin-top: 0.45rem; line-height: 1.5; }
+    .slide-header { margin-bottom: 1rem; flex-shrink: 0; }
+    .slide-body { flex: 1; }
+
+    .explain-banner {
+      background: var(--warning-bg);
+      border: 1px solid #FFE082;
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-size: 0.88rem;
+      margin-bottom: 1rem;
+      line-height: 1.5;
+    }
+    .explain-banner strong { color: var(--navy); }
+
+    .box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+      margin-bottom: 0.65rem;
+      font-size: 0.88rem;
+      line-height: 1.55;
+    }
+    .box h4 { font-size: 0.82rem; color: var(--navy); margin-bottom: 0.35rem; font-weight: 700; }
+    .box.story { background: var(--info-bg); border-color: #90CAF9; }
+    .box.simple { background: var(--success-bg); border-color: #A5D6A7; }
+    .box.why { background: var(--neutral-bg); border-left: 4px solid var(--navy); }
+    .box.warn { background: var(--warning-bg); border-color: #FFCC80; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
+
+    ul.steps { list-style: none; counter-reset: step; margin-top: 0.5rem; }
+    ul.steps li {
+      counter-increment: step;
+      position: relative;
+      padding-left: 2rem;
+      margin-bottom: 0.55rem;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+    ul.steps li::before {
+      content: counter(step);
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1.35rem;
+      height: 1.35rem;
+      background: var(--navy);
+      color: var(--white);
+      border-radius: 50%;
+      font-size: 0.72rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .data-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 0.5rem; }
+    .data-table th { text-align: left; padding: 0.55rem 0.75rem; background: var(--navy); color: var(--white); font-weight: 600; }
+    .data-table td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .data-table tr:nth-child(even) td { background: var(--bg); }
+
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.68rem; font-weight: 600; text-transform: uppercase; }
+    .badge-green { background: var(--success-bg); color: var(--success); }
+    .badge-yellow { background: var(--warning-bg); color: var(--warning); }
+    .badge-red { background: var(--danger-bg); color: var(--danger); }
+    .badge-gray { background: var(--neutral-bg); color: var(--neutral); }
+
+    .stat-card { border: 1px solid var(--border); border-radius: 8px; padding: 0.85rem; text-align: center; }
+    .stat-value { font-size: 1.5rem; font-weight: 700; color: var(--navy); }
+    .stat-label { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem; line-height: 1.35; }
+
+    .pyramid-wrap { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; margin: 0.75rem 0; }
+    .pyramid-level { text-align: center; padding: 0.55rem; border-radius: 4px; font-size: 0.78rem; font-weight: 600; color: var(--white); }
+    .pyramid-level small { display: block; font-weight: 400; font-size: 0.68rem; opacity: 0.95; margin-top: 0.15rem; }
+    .pyramid-level.l4 { width: 30%; background: var(--neutral); }
+    .pyramid-level.l3 { width: 45%; background: var(--neutral); }
+    .pyramid-level.l2 { width: 62%; background: var(--warning); }
+    .pyramid-level.l1 { width: 82%; background: var(--success); }
+
+    .nav-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; height: 52px;
+      background: var(--white); border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 1.25rem; z-index: 100;
+    }
+    .nav-btn { background: var(--navy); color: var(--white); border: none; padding: 0.45rem 0.9rem; border-radius: 6px; font-family: inherit; font-size: 0.82rem; cursor: pointer; }
+    .nav-btn.secondary { background: transparent; color: var(--navy); border: 1px solid var(--border); }
+    .nav-counter { font-size: 0.82rem; color: var(--text-muted); }
+    .click-zones { position: fixed; top: 0; bottom: 52px; width: 12%; z-index: 50; cursor: pointer; }
+    .click-zones.left { left: 0; }
+    .click-zones.right { right: 0; }
+
+    .glossary dt { font-weight: 700; color: var(--navy); font-size: 0.85rem; margin-top: 0.5rem; }
+    .glossary dd { font-size: 0.82rem; color: var(--text-muted); margin-left: 0; margin-bottom: 0.35rem; line-height: 1.45; }
+
+    @media (max-width: 800px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } .slide { padding: 1.5rem 1.25rem 5rem; } }
+    @media print {
+      html, body { overflow: visible; }
+      .nav-bar, .click-zones { display: none !important; }
+      .slide { display: flex !important; page-break-after: always; min-height: 100vh; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="deck" id="deck">
+
+  <!-- 1 PORTADA -->
+  <section class="slide active" data-slide="1">
+    <header class="slide-header">
+      <p class="slide-label">Versión explicada paso a paso</p>
+      <h1 class="slide-title">Reporte 2026: De operación manual a negocio inteligente</h1>
+      <p class="slide-subtitle">Esta versión está hecha para que cualquier persona entienda cada idea, aunque no sepa nada de tecnología. Lee cada caja amarilla primero: ahí está lo más importante en lenguaje muy simple.</p>
+    </header>
+    <div class="slide-body">
+      <div class="explain-banner">
+        <strong>Para quién es esta presentación:</strong> Directores, consultores y cualquier persona que necesite ver <em>qué significa cada cosa</em>, no solo el título bonito. Si algo no queda claro, cada slide tiene una explicación como si se la contáramos a un niño de 5 años.
+      </div>
+      <div class="grid-2">
+        <div class="box story">
+          <h4>La historia en una frase</h4>
+          Estamos construyendo nuestro propio sistema para manejar clientes, proyectos, horas y (pronto) dinero — como una casa hecha a nuestra medida, no un departamento rentado que otro controla.
+        </div>
+        <div class="box simple">
+          <h4>En simple (como a un niño)</h4>
+          Imagina que el despacho es un robot. Ya le pusimos piernas y escudo. Falta ponerle el corazón (el dinero) y después enseñarle a hablar con clientes por WhatsApp.
+        </div>
+      </div>
+      <p style="font-size:0.8rem;color:var(--text-muted);margin-top:1rem;">Mayo 2026 · Confidencial · Junta Directiva · Usa flechas ← → para avanzar</p>
+    </div>
+  </section>
+
+  <!-- 2 CÓMO LEER -->
+  <section class="slide" data-slide="2">
+    <header class="slide-header">
+      <p class="slide-label">Instrucciones</p>
+      <h2 class="slide-title">Cómo leer esta presentación (sin perderse)</h2>
+      <p class="slide-subtitle">Cada slide tiene el mismo orden. Sigue estos pasos y entenderás todo aunque no sepas qué es un “ERP”, un “VPS” o “Twilio”.</p>
+    </header>
+    <div class="slide-body">
+      <ul class="steps">
+        <li><strong>Caja amarilla arriba</strong> — Te dice en 2 líneas de qué va la slide. Empieza siempre por ahí.</li>
+        <li><strong>Título grande</strong> — La idea principal en lenguaje de negocio, no de computadoras.</li>
+        <li><strong>Cajas azules “Historia”</strong> — Una analogía (casa, robot, alcancía, celular prepago) para que lo visualices.</li>
+        <li><strong>Cajas verdes “En simple”</strong> — La versión más corta posible, como se la contarías a un niño.</li>
+        <li><strong>Tablas y números</strong> — Solo datos de referencia; no tienes que memorizarlos, solo entender la idea.</li>
+      </ul>
+      <div class="box warn" style="margin-top:1rem;">
+        <h4>Palabras que verás y qué significan (mini glosario)</h4>
+        <dl class="glossary">
+          <dt>ERP</dt>
+          <dd>Programa que junta en un solo lugar clientes, trabajos, horas y dinero. Como un cuaderno gigante inteligente del despacho.</dd>
+          <dt>VPS / Servidor</dt>
+          <dd>Una computadora en internet donde “vive” nuestro programa las 24 horas, para que el equipo entre desde casa u oficina.</dd>
+          <dt>Deploy</dt>
+          <dd>Subir el programa del computador de desarrollo a ese servidor de internet para que todos lo usen de verdad.</dd>
+          <dt>Facturación y cobranza</dt>
+          <dd>Emitir la factura al cliente y registrar si ya nos pagó o nos debe.</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 RESUMEN -->
+  <section class="slide" data-slide="3">
+    <header class="slide-header">
+      <p class="slide-label">Resumen para apurados</p>
+      <h2 class="slide-title">Los 3 mensajes que debes llevarte hoy</h2>
+      <p class="slide-subtitle">Si solo tienes 2 minutos, lee esto y ya entiendes el 80% de la junta.</p>
+    </header>
+    <div class="slide-body">
+      <div class="explain-banner">
+        <strong>Mensaje 1 — Ya avanzamos mucho:</strong> El sistema ya sirve para trabajar el día a día (clientes, proyectos, horas, seguridad). No empezamos de cero.
+      </div>
+      <div class="box why">
+        <h4>Mensaje 2 — Lo que falta es conectar el dinero</h4>
+        Hoy sabemos cuántas horas trabajó el equipo, pero no cerramos bien el ciclo “trabajé → facturé → me pagaron”. Eso es la prioridad número 1 después de subir el sistema a internet.
+      </div>
+      <div class="box why">
+        <h4>Mensaje 3 — Queremos ser dueños, no inquilinos</h4>
+        No queremos depender de un programa rentado que sube de precio cada año (Odoo en la nube). Seguimos construyendo el nuestro, en nuestro servidor.
+      </div>
+      <div class="grid-4 grid-3" style="margin-top:1rem;">
+        <div class="stat-card"><div class="stat-value">11 de 24</div><div class="stat-label">Partes del proyecto ya terminadas (46% del mapa completo)</div></div>
+        <div class="stat-card"><div class="stat-value" style="color:var(--success)">Casi listo</div><div class="stat-label">Cimientos: login, proyectos, respaldos, auditoría</div></div>
+        <div class="stat-card"><div class="stat-value" style="color:var(--warning)">Corazón</div><div class="stat-label">Siguiente gran paso: facturar y cobrar</div></div>
+      </div>
+      <div class="box simple"><h4>En simple</h4>La casa está casi terminada por dentro. Falta ponerla en un terreno propio (servidor) y conectar las tuberías del dinero.</div>
+    </div>
+  </section>
+
+  <!-- 4 QUÉ ES ERP -->
+  <section class="slide" data-slide="4">
+    <header class="slide-header">
+      <p class="slide-label">Concepto básico</p>
+      <h2 class="slide-title">¿Qué es un ERP? (explicado sin palabras difíciles)</h2>
+      <p class="slide-subtitle">Un ERP no es magia ni solo “un programita”. Es la forma en que el negocio entero comparte la misma información.</p>
+    </header>
+    <div class="slide-body">
+      <div class="explain-banner">
+        <strong>Piensa en un cuaderno único del despacho:</strong> En una página está el cliente, en otra sus proyectos, en otra las horas trabajadas y (cuando lo terminemos) cuánto se le facturó y si ya pagó. Todos ven la misma versión. Eso es un ERP.
+      </div>
+      <div class="grid-2">
+        <div>
+          <div class="box story">
+            <h4>Analogía del robot</h4>
+            <strong>Sin ERP:</strong> El robot tiene un brazo en Excel, una pierna en WhatsApp y la cabeza en carpetas del correo. Cuando pregunta “¿cuánto ganamos?”, nadie sabe la respuesta completa.<br><br>
+            <strong>Con ERP:</strong> Brazos, piernas y cabeza van conectados. El robot sabe cuánto trabajó, para quién y (pronto) cuánto debe cobrar.
+          </div>
+        </div>
+        <div>
+          <div class="box why">
+            <h4>¿Por qué no nos basta Excel + WhatsApp?</h4>
+            Porque cada quien guarda su copia, se pierden datos, nadie ve lo mismo al mismo tiempo y no hay reglas de seguridad. Para 3 personas quizá alcanza; para un despacho que crece, se vuelve un caos caro.
+          </div>
+          <div class="box simple">
+            <h4>En simple</h4>
+            Un ERP es el robot completo del negocio. Excel y WhatsApp son parches en un brazo suelto.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 HOY VS MAÑANA -->
+  <section class="slide" data-slide="5">
+    <header class="slide-header">
+      <p class="slide-label">Diagnóstico</p>
+      <h2 class="slide-title">Cómo trabajamos HOY vs cómo queremos trabajar en 2026</h2>
+      <p class="slide-subtitle">Esta tabla compara “lo que ya tenemos” con “lo que nos falta para decir que el negocio está digitalizado de verdad”.</p>
+    </header>
+    <div class="slide-body">
+      <div class="explain-banner">
+        <strong>Cómo leer la tabla:</strong> Columna izquierda = situación actual. Columna derecha = meta. La fila de “Finanzas” es la más urgente porque sin ella no sabemos si el despacho gana o pierde dinero en tiempo real.
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Área</th><th>Hoy (qué pasa)</th><th>Meta 2026 (qué queremos)</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>Operación</strong></td>
+            <td>Registramos proyectos y horas. Sabemos quién trabajó en qué.</td>
+            <td>Además, saber qué trabajo ya se convirtió en factura y qué sigue pendiente de cobrar.</td>
+          </tr>
+          <tr>
+            <td><strong>Finanzas</strong></td>
+            <td>Vemos costos por hora del equipo. No hay facturas ni saldos en el sistema.</td>
+            <td>Factura emitida → pago registrado → alerta si el cliente debe → reporte de rentabilidad real.</td>
+          </tr>
+          <tr>
+            <td><strong>Contabilidad</strong></td>
+            <td>La contabilidad formal vive aparte; no está conectada al día a día del CRM.</td>
+            <td>Ventas y contabilidad hablan el mismo idioma: un solo flujo de datos.</td>
+          </tr>
+          <tr>
+            <td><strong>Clientes</strong></td>
+            <td>Les escribimos por WhatsApp o correo a mano para dar avances.</td>
+            <td>Portal o mensajes automáticos con historial (solo cuando finanzas ya funcione).</td>
+          </tr>
+          <tr>
+            <td><strong>Internet / servidor</strong></td>
+            <td>El sistema corre en modo desarrollo; las guías de producción ya están escritas.</td>
+            <td>Programa en nuestro servidor con dominio propio, candado de seguridad (SSL) y respaldos automáticos.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="box simple"><h4>En simple</h4>Hoy tenemos buenos cuartos; falta la tubería del dinero y sacar la casa a la calle (servidor).</div>
+    </div>
+  </section>
+
+  <!-- 6 PIRÁMIDE -->
+  <section class="slide" data-slide="6">
+    <header class="slide-header">
+      <p class="slide-label">Orden de construcción</p>
+      <h2 class="slide-title">La pirámide: por qué NO podemos ir directo a WhatsApp</h2>
+      <p class="slide-subtitle">No es capricho técnico. Es como construir una casa: primero cimientos, luego paredes, luego techo. Si saltas un piso, se cae.</p>
+    </header>
+    <div class="slide-body grid-2">
+      <div>
+        <div class="explain-banner">
+          <strong>Regla de oro:</strong> No mandamos mensajes automáticos a clientes (WhatsApp) si todavía no sabemos bien cuánto les facturamos y cuánto nos deben. Sería hablar mucho sin tener las cuentas claras.
+        </div>
+        <div class="pyramid-wrap">
+          <div class="pyramid-level l4">4. La Voz — WhatsApp automático<small>Planeado · El robot saluda y recuerda solo</small></div>
+          <div class="pyramid-level l3">3. Los Nervios — Contabilidad conectada<small>Planeado · Brazos y piernas mueven juntos</small></div>
+          <div class="pyramid-level l2">2. El Corazón — Facturar y cobrar<small>Prioridad AHORA · Sin corazón el robot muere</small></div>
+          <div class="pyramid-level l1">1. Cimientos — Seguridad e infraestructura<small>Verde · Terreno firme y caja fuerte</small></div>
+        </div>
+      </div>
+      <div>
+        <ul class="steps">
+          <li><strong>Cimientos (verde):</strong> Usuarios, permisos, respaldos, auditoría. Ya está casi todo listo en el programa.</li>
+          <li><strong>Corazón (amarillo):</strong> Facturas y cobros. Si no bombea dinero, el resto no sirve de mucho.</li>
+          <li><strong>Nervios (gris):</strong> Contabilidad unida a ventas. Evita tener dos verdades distintas.</li>
+          <li><strong>Voz (gris):</strong> WhatsApp. Solo cuando lo anterior funcione.</li>
+        </ul>
+        <div class="box story">
+          <h4>Analogía</h4>
+          No le enseñas a un bebé a correr antes de gatear. No le enseñamos al robot a hablar por WhatsApp antes de que sepa contar su dinero.
+        </div>
+        <div class="box simple"><h4>En simple</h4>Primero casa segura, luego dinero, luego cuentas, al final el teléfono automático.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 LO QUE LLEVAMOS -->
+  <section class="slide" data-slide="7">
+    <header class="slide-header">
+      <p class="slide-label">Estado del proyecto — Parte 1</p>
+      <h2 class="slide-title">Lo que YA tenemos construido (11 piezas terminadas)</h2>
+      <p class="slide-subtitle">Esto no es “planificado”: ya existe en el programa y se puede usar o probar. Agrupamos 11 módulos terminados en 4 bloques fáciles de entender.</p>
+    </header>
+    <div class="slide-body">
+      <div class="explain-banner">
+        <strong>Número clave: 11 de 24.</strong> De las 24 grandes piezas del mapa del producto, 11 ya están hechas. Eso es casi la mitad del camino total, y casi todo lo necesario para operar el día a día.
+      </div>
+      <div class="grid-2">
+        <div class="box">
+          <h4>1. Identidad y acceso <span class="badge badge-green">Listo</span></h4>
+          Cada persona entra con su usuario. Hay roles (dirección, supervisor, responsable). Las sesiones se cierran solas si alguien se va sin cerrar. Queda registro de quién entró y cuándo — como la bitácora de la caja fuerte.
+        </div>
+        <div class="box">
+          <h4>2. Operación diaria <span class="badge badge-green">Listo</span></h4>
+          Clientes, contactos, proyectos, tareas, registro de horas con timer, tablero de trabajo, indicadores por rol, aprobaciones y comentarios entre el equipo.
+        </div>
+        <div class="box">
+          <h4>3. Conocimiento y calidad <span class="badge badge-yellow">Parcial</span></h4>
+          Manuales de procedimiento (SOPs), listas de verificación, evaluaciones y matriz de habilidades. Falta: versiones de documentos y calendario de obligaciones fiscales automático.
+        </div>
+        <div class="box">
+          <h4>4. Resiliencia y administración <span class="badge badge-green">Listo</span></h4>
+          Respaldos de base de datos, panel de administración, chequeos de salud del sistema, reglas para restaurar si algo falla. Es el “plan de emergencia” del robot.
+        </div>
+      </div>
+      <div class="box simple"><h4>En simple</h4>La casa ya tiene cuartos, puertas con llave, cámaras y extintor. Falta mudarnos al terreno definitivo (servidor) y poner el contador del dinero.</div>
+    </div>
+  </section>
+
+  <!-- 8 LO QUE FALTA -->
+  <section class="slide" data-slide="8">
+    <header class="slide-header">
+      <p class="slide-label">Estado del proyecto — Parte 2</p>
+      <h2 class="slide-title">Lo que falta: 3 en marcha + 10 por hacer</h2>
+      <p class="slide-subtitle">Aquí está lo que todavía no está terminado, en orden de importancia. Lee cada tarjeta: dice qué es y por qué importa al negocio.</p>
+    </header>
+    <div class="slide-body">
+      <div class="grid-3" style="margin-bottom:1rem;">
+        <div class="stat-card"><div class="stat-value" style="color:var(--warning)">3</div><div class="stat-label">En marcha o a medias (infra, conocimiento, deploy)</div></div>
+        <div class="stat-card"><div class="stat-value" style="color:var(--danger)">1</div><div class="stat-label">Siguiente urgente: facturación</div></div>
+        <div class="stat-card"><div class="stat-value">9</div><div class="stat-label">Planeado para después (contabilidad, WhatsApp, portal…)</div></div>
+      </div>
+      <div class="box warn">
+        <h4><span class="badge badge-yellow">En curso</span> Subir el sistema a un servidor real (Deploy)</h4>
+        <strong>Qué es:</strong> Pasar el programa de la computadora de desarrollo a una máquina en internet, con nombre de dominio (ej. erp.nuestrafirma.com.mx) y certificado de seguridad.<br>
+        <strong>Por qué importa:</strong> Sin esto, solo lo usa quien tiene el programa en su PC. El equipo no puede entrar desde cualquier lugar de forma oficial.
+      </div>
+      <div class="box warn">
+        <h4><span class="badge badge-red">Siguiente</span> Facturación y cobranza (El Corazón)</h4>
+        <strong>Qué es:</strong> Crear facturas ligadas a proyectos, registrar pagos, ver saldos pendientes y avisos de “este cliente te debe desde hace X días”.<br>
+        <strong>Por qué importa:</strong> Es la diferencia entre “trabajamos mucho” y “sabemos cuánto dinero entra y quién no ha pagado”.
+      </div>
+      <div class="box">
+        <h4><span class="badge badge-gray">Planeado</span> Contabilidad, WhatsApp, portal cliente, documentos, pipeline comercial, reportes ejecutivos…</h4>
+        Son mejoras importantes pero van <em>después</em> del corazón financiero. WhatsApp sin facturas claras sería ruido, no eficiencia.
+      </div>
+      <div class="box simple"><h4>En simple</h4>Estamos mudando la casa al terreno (servidor) y lo próximo es instalar el medidor de luz y agua: el dinero que entra y sale.</div>
+    </div>
+  </section>
+
+  <!-- 9 ODOO -->
+  <section class="slide" data-slide="9">
+    <header class="slide-header">
+      <p class="slide-label">Decisión importante</p>
+      <h2 class="slide-title">Odoo: ¿rentar un departamento o construir nuestra casa?</h2>
+      <p class="slide-subtitle">Odoo es un ERP famoso que muchas empresas usan. La pregunta no es “si es bueno”, sino “¿queremos rentarlo o ser dueños de lo nuestro?”.</p>
+    </header>
+    <div class="slide-body">
+      <div class="explain-banner">
+        <strong>Odoo SaaS (en la nube):</strong> Pagas renta mensual por usuario. Ellos guardan tus datos en sus servidores. Es rápido de empezar, pero cada año dependes más de ellos y pagas más si creces.<br>
+        <strong>Odoo On-Premise / nuestro VPS:</strong> Tú instalas Odoo (o tu propio programa) en tu servidor. Tú controlas datos, cambios y costos fijos.
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Si rentas (SaaS)</th><th>Si eres dueño (servidor propio)</th></tr></thead>
+        <tbody>
+          <tr><td>Entras rápido, como Airbnb</td><td>Tardas más, como construir tu casa</td></tr>
+          <tr><td>La renta sube si contratas más gente</td><td>El servidor cuesta parecido cada mes</td></tr>
+          <tr><td>No puedes cambiar todo a tu gusto</td><td>El flujo es exactamente como lo necesita el despacho</td></tr>
+          <tr><td>Si Odoo sube precios o cierra, estás atado</td><td>Tus datos viven en tu terreno</td></tr>
+        </tbody>
+      </table>
+      <div class="box story">
+        <h4>La “jaula de oro”</h4>
+        Odoo SaaS es bonito por dentro pero con rejas: cómodo al inicio, caro y limitado cuando quieres crecer o personalizar. Por eso comparamos con jaula de oro vs casa propia.
+      </div>
+      <div class="box simple"><h4>En simple</h4>Rentar = fácil pero no es tuyo. Construir el nuestro = más lento pero es nuestro terreno.</div>
+    </div>
+  </section>
+
+  <!-- 10 TRES CAMINOS -->
+  <section class="slide" data-slide="10">
+    <header class="slide-header">
+      <p class="slide-label">Recomendación</p>
+      <h2 class="slide-title">Tres caminos posibles — y cuál recomendamos</h2>
+      <p class="slide-subtitle">No hay opción “perfecta”. Hay trade-offs (cosas que ganas y cosas que pierdes). Esta tabla lo dice sin rodeos.</p>
+    </header>
+    <div class="slide-body">
+      <table class="data-table">
+        <thead><tr><th>Camino</th><th>En palabras simples</th><th>Lo bueno</th><th>Lo malo</th><th>Recomendado</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>A — Odoo SaaS</strong></td>
+            <td>Rentar Odoo listo en internet</td>
+            <td>Rápido, soporte incluido</td>
+            <td>Caro cada mes, poco control, difícil adaptar al despacho</td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <td><strong>B — Odoo en nuestro servidor</strong></td>
+            <td>Comprar Odoo e instalarlo en nuestro VPS</td>
+            <td>ERP maduro con muchos módulos</td>
+            <td>Hay que migrar todo, aprender Odoo, no es a medida</td>
+            <td>No ahora</td>
+          </tr>
+          <tr>
+            <td><strong>C — Seguir nuestro ERP</strong></td>
+            <td>Terminar el programa que ya llevamos meses construyendo</td>
+            <td>Hecho para nuestro flujo, sin renta Odoo, control total</td>
+            <td>Un desarrollador principal, toma meses terminar finanzas</td>
+            <td><strong>Sí</strong></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="box simple" style="background:var(--success-bg);border-color:#A5D6A7;">
+        <h4>Recomendación de la junta (Camino C)</h4>
+        Ya invertimos en cimientos. Cambiar de casa ahora sería tirar trabajo y empezar de cero en otro terreno. Terminamos el nuestro, tomando ideas de Odoo (módulos conectados) sin pagar licencias ni migrar todo.
+      </div>
+    </div>
+  </section>
+
+  <!-- 11 COSTOS -->
+  <section class="slide" data-slide="11">
+    <header class="slide-header">
+      <p class="slide-label">Dinero</p>
+      <h2 class="slide-title">¿Cuánto cuesta cada camino? (explicado como alcancía)</h2>
+      <p class="slide-subtitle">Los números son estimaciones para 10 usuarios. No tienes que ser contador: mira quién sube cada año y quién se queda estable.</p>
+    </header>
+    <div class="slide-body">
+      <div class="explain-banner">
+        <strong>Odoo SaaS:</strong> Como renta de departamento — pagas todos los meses y si contratas gente, pagas más. A 3 años suele ser lo más caro.<br>
+        <strong>VPS propio + nuestro ERP:</strong> Como comprar terreno pequeño — pagas ~$525–899 pesos al mes al proveedor del servidor + ~$300 pesos al año del dominio. No pagas licencia Odoo.
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Concepto</th><th>Odoo SaaS (estimado)</th><th>Nuestro ERP + VPS</th></tr></thead>
+        <tbody>
+          <tr><td>Costo mensual aprox.</td><td>~$30 USD por persona × 10 = ~$300 USD/mes (~$5,400 MXN)</td><td>~$525–899 MXN/mes servidor + dominio repartido</td></tr>
+          <tr><td>¿Sube si contratamos gente?</td><td>Sí, por cada usuario nuevo</td><td>Casi no; quizá subir plan del servidor más adelante</td></tr>
+          <tr><td>¿Somos dueños del sistema?</td><td>No, es renta</td><td>Sí, programa y datos nuestros</td></tr>
+          <tr><td>A 3 años</td><td>Se acumula mucho (renta + aumentos)</td><td>Se mantiene bajo y predecible</td></tr>
+        </tbody>
+      </table>
+      <div class="box story">
+        <h4>Analogía de la alcancía</h4>
+        SaaS = cada mes metes monedas y la alcancía nunca es tuya. VPS propio = compras la alcancía una vez (servidor) y solo pagas mantenimiento barato.
+      </div>
+      <div class="box simple"><h4>En simple</h4>Rentar Odoo es caro para siempre. Nuestro servidor cuesta como un recibo de luz grande, pero es nuestro.</div>
+    </div>
+  </section>
+
+  <!-- 12 INFRA -->
+  <section class="slide" data-slide="12">
+    <header class="slide-header">
+      <p class="slide-label">Infraestructura</p>
+      <h2 class="slide-title">Dónde “vive” el programa en internet (terreno, dirección, candado)</h2>
+      <p class="slide-subtitle">Tres cosas suenan raras pero son fáciles: servidor, dominio y certificado SSL. Aquí qué es cada una y cuánto cuesta en México.</p>
+    </header>
+    <div class="slide-body">
+      <div class="grid-3">
+        <div class="box story">
+          <h4>1. Servidor (VPS) = El terreno</h4>
+          Computadora encendida 24/7 en un datacenter. Ahí corre el programa.<br><br>
+          <strong>Desde:</strong> $525 MXN/mes (WebHosting MX) hasta $899 MXN/mes (JettHost). DigitalOcean ~$12–24 USD si lo administramos nosotros.
+        </div>
+        <div class="box story">
+          <h4>2. Dominio = La dirección</h4>
+          El nombre que escribes en el navegador, ej. <em>erp.despacho.com.mx</em><br><br>
+          <strong>Desde:</strong> $225–349 MXN/año (.com.mx) o $249–450 (.com).
+        </div>
+        <div class="box story">
+          <h4>3. SSL = El candado</h4>
+          El candadito verde que dice “conexión segura”. Protege contraseñas y datos.<br><br>
+          <strong>Let's Encrypt:</strong> $0 (gratis). Certificado comercial desde ~$399 MXN/año si se prefiere.
+        </div>
+      </div>
+      <div class="box simple">
+        <h4>En simple</h4>
+        Terreno ~$525/mes + dirección ~$25/mes (dominio entre año) + candado gratis = mudanza barata comparada con rentar Odoo.
+      </div>
+    </div>
+  </section>
+
+  <!-- 13 WHATSAPP -->
+  <section class="slide" data-slide="13">
+    <header class="slide-header">
+      <p class="slide-label">Comunicación (futuro)</p>
+      <h2 class="slide-title">WhatsApp automático = celular prepago (pagas por lo que usas)</h2>
+      <p class="slide-subtitle">Esto es para el final de 2026, NO para ahora. Se explica aquí para que nadie piense que “WhatsApp es gratis” o que va antes que las facturas.</p>
+    </header>
+    <div class="slide-body">
+      <div class="explain-banner">
+        <strong>Importante:</strong> WhatsApp de negocio cuesta por mensaje y por “conversación de 24 horas”. Twilio es el mensajero técnico; Meta (Facebook) cobra por ventana de chat. Sumas ambos.
+      </div>
+      <div class="box why">
+        <h4>Fórmula fácil</h4>
+        Costo del mes ≈ (número de mensajes × $0.005 USD) + (número de conversaciones × $0.01 a $0.04 USD)
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Escenario</th><th>Qué significa</th><th>Conversaciones/mes</th><th>Costo aprox.</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Bajo</strong></td><td>Piloto con pocos clientes</td><td>100</td><td>~$4 USD (~$72 MXN)</td></tr>
+          <tr><td><strong>Medio</strong></td><td>Recordatorios de pago y avances</td><td>500</td><td>~$20 USD (~$360 MXN)</td></tr>
+          <tr><td><strong>Alto</strong></td><td>Muchos clientes contactados seguido</td><td>2,000</td><td>~$80 USD (~$1,440 MXN)</td></tr>
+        </tbody>
+      </table>
+      <div class="box warn">
+        <h4>¿Por qué no empezar por aquí?</h4>
+        Porque si el robot habla bonito por WhatsApp pero no sabe cuánto cobrar, le dices al cliente “te escribo” pero por dentro el despacho sigue en Excel. Primero corazón (facturas), luego voz (WhatsApp).
+      </div>
+      <div class="box simple"><h4>En simple</h4>Como recargar saldo: pocos mensajes = pocos pesos. Muchos mensajes = más pesos. Y solo cuando ya sepamos cobrar.</div>
+    </div>
+  </section>
+
+  <!-- 14 ROADMAP -->
+  <section class="slide" data-slide="14">
+    <header class="slide-header">
+      <p class="slide-label">Calendario 2026</p>
+      <h2 class="slide-title">Qué gana el negocio cada trimestre (no qué programa el técnico)</h2>
+      <p class="slide-subtitle">Cada trimestre desbloqueamos una capacidad nueva para el despacho. Lee “qué gana el negocio”, no el nombre técnico.</p>
+    </header>
+    <div class="slide-body">
+      <div class="grid-2">
+        <div class="box">
+          <h4>Q1 — Mudanza segura</h4>
+          <strong>Qué hacemos:</strong> Subir el sistema al servidor con dominio, candado SSL y respaldos reales.<br>
+          <strong>Qué gana el negocio:</strong> El equipo entra desde cualquier lugar; los datos ya no viven solo en una laptop; hay plan B si algo falla.
+        </div>
+        <div class="box">
+          <h4>Q2 — El corazón del dinero</h4>
+          <strong>Qué hacemos:</strong> Facturación y cobranza funcionando.<br>
+          <strong>Qué gana el negocio:</strong> Saber quién debe, cuánto facturamos este mes y si un proyecto fue rentable de verdad.
+        </div>
+        <div class="box">
+          <h4>Q3 — Nervios contables</h4>
+          <strong>Qué hacemos:</strong> Contabilidad base conectada a lo comercial.<br>
+          <strong>Qué gana el negocio:</strong> Menos captura doble; cierres más rápidos; una sola verdad entre operación y contabilidad.
+        </div>
+        <div class="box">
+          <h4>Q4 — La voz automática</h4>
+          <strong>Qué hacemos:</strong> Piloto WhatsApp para recordatorios y seguimiento.<br>
+          <strong>Qué gana el negocio:</strong> Menos olvidos manuales; clientes informados sin que el equipo escriba uno por uno.
+        </div>
+      </div>
+      <div class="box simple"><h4>En simple</h4>Cada trimestre un superpoder nuevo: mudanza → dinero → cuentas → teléfono automático. En ese orden, sin brincar.</div>
+    </div>
+  </section>
+
+  <!-- 15 RIESGOS Y KPIs -->
+  <section class="slide" data-slide="15">
+    <header class="slide-header">
+      <p class="slide-label">Control</p>
+      <h2 class="slide-title">Qué puede salir mal — y qué números vigilar</h2>
+      <p class="slide-subtitle">Riesgos no son para asustar: son para tener plan. KPIs son termómetros del negocio (no del programador).</p>
+    </header>
+    <div class="slide-body grid-2">
+      <div>
+        <h3 style="font-size:0.9rem;color:var(--navy);margin-bottom:0.5rem;">5 riesgos explicados</h3>
+        <div class="box" style="font-size:0.82rem;">
+          <strong>1. Solo una persona construye</strong> — Si se enferma, se frena. <em>Mitigación:</em> documentar, priorizar por fases, no hacer 10 cosas a la vez.<br><br>
+          <strong>2. Deploy tardío</strong> — Seguimos en “modo prueba”. <em>Mitigación:</em> elegir VPS ya, checklist claro, SSL gratis día 1.<br><br>
+          <strong>3. Seguridad</strong> — Datos expuestos. <em>Mitigación:</em> ya tenemos sesiones, auditoría y respaldos en el diseño.<br><br>
+          <strong>4. Nadie usa el sistema</strong> — Inversión perdida. <em>Mitigación:</em> piloto pequeño, capacitación, sponsor de dirección.<br><br>
+          <strong>5. Querer todo ya</strong> — WhatsApp antes de facturas. <em>Mitigación:</em> pirámide: no saltar niveles.
+        </div>
+      </div>
+      <div>
+        <h3 style="font-size:0.9rem;color:var(--navy);margin-bottom:0.5rem;">6 KPIs (¿qué significa cada uno?)</h3>
+        <table class="data-table">
+          <tbody>
+            <tr><td><strong>DSO</strong></td><td>Días promedio para que un cliente pague después de facturarle. Meta: menos de 45 días.</td></tr>
+            <tr><td><strong>% Facturado vs trabajado</strong></td><td>De las horas trabajadas, cuántas ya se convirtieron en factura. Meta: más del 85%.</td></tr>
+            <tr><td><strong>Utilización</strong></td><td>Qué tan ocupado está el equipo vs su capacidad. Meta: 70–80%.</td></tr>
+            <tr><td><strong>Errores operativos</strong></td><td>Re-trabajos y correcciones. Meta: bajar 30%.</td></tr>
+            <tr><td><strong>Disponibilidad</strong></td><td>Que el sistema esté arriba en horario laboral. Meta: 99%.</td></tr>
+            <tr><td><strong>Auditoría revisada</strong></td><td>Que alguien de dirección revise accesos cada mes. Meta: 100%.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="box simple" style="margin-top:0.75rem;"><h4>En simple</h4> Riesgos = cosas que pueden salir mal y ya sabemos qué hacer. KPIs = termómetros para saber si el robot está sano.</div>
+  </section>
+
+  <!-- 16 DECISIONES Y CIERRE -->
+  <section class="slide" data-slide="16">
+    <header class="slide-header">
+      <p class="slide-label">Cierre</p>
+      <h2 class="slide-title">Qué necesitamos que apruebe la junta hoy</h2>
+      <p class="slide-subtitle">Cinco sí concretos. Sin esto, el proyecto avanza lento o sin dirección clara.</p>
+    </header>
+    <div class="slide-body">
+      <ul class="steps">
+        <li><strong>Aprobar prioridad “Corazón”</strong> — Después del deploy, lo siguiente es facturación y cobranza, no WhatsApp ni portal bonito.</li>
+        <li><strong>Aprobar presupuesto piloto de infra</strong> — ~$525–899 MXN/mes servidor + dominio ~$300/año. Es menos que una renta Odoo.</li>
+        <li><strong>Confirmar Camino C</strong> — Seguir nuestro ERP a medida; no migrar todo a Odoo ahora.</li>
+        <li><strong>Aprobar WhatsApp solo para Q4</strong> — Y solo como piloto con presupuesto variable por uso.</li>
+        <li><strong>Nombrar sponsor ejecutivo</strong> — Una persona de dirección que desbloquee decisiones y empuje adopción interna.</li>
+      </ul>
+      <div class="box simple" style="background:var(--success-bg);margin-top:1rem;">
+        <h4>Mensaje final</h4>
+        Estamos construyendo un negocio que no depende de terceros para operar ni para crecer. Los cimientos ya están. Falta conectar el dinero y mudarnos al terreno propio. <strong>¿Preguntas?</strong>
+      </div>
+      <p style="font-size:0.78rem;color:var(--text-muted);margin-top:1rem;">Próximos 30 días: cerrar deploy · piloto con supervisor + responsables · kick-off facturación · primera revisión de KPIs.</p>
+    </div>
+  </section>
+
+</div>
+
+<div class="click-zones left" id="zonePrev"></div>
+<div class="click-zones right" id="zoneNext"></div>
+<nav class="nav-bar">
+  <button class="nav-btn secondary" id="btnPrev" type="button">← Anterior</button>
+  <span class="nav-counter" id="counter">1 / 16</span>
+  <button class="nav-btn secondary" id="btnFullscreen" type="button">Pantalla completa</button>
+  <button class="nav-btn" id="btnNext" type="button">Siguiente →</button>
+</nav>
+
+<script>
+(function () {
+  var slides = document.querySelectorAll('.slide');
+  var total = slides.length;
+  var current = 0;
+  function show(i) {
+    if (i < 0 || i >= total) return;
+    slides[current].classList.remove('active');
+    current = i;
+    slides[current].classList.add('active');
+    document.getElementById('counter').textContent = (current + 1) + ' / ' + total;
+    slides[current].scrollTop = 0;
+  }
+  function next() { show(current + 1); }
+  function prev() { show(current - 1); }
+  document.getElementById('btnNext').addEventListener('click', next);
+  document.getElementById('btnPrev').addEventListener('click', prev);
+  document.getElementById('zoneNext').addEventListener('click', next);
+  document.getElementById('zonePrev').addEventListener('click', prev);
+  document.getElementById('btnFullscreen').addEventListener('click', function () {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+    else document.exitFullscreen();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); next(); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
+  });
+})();
+</script>
+
+</body>
+</html>

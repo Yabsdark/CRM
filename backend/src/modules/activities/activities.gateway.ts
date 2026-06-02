@@ -42,8 +42,14 @@ export class ActivitiesGateway implements OnGatewayConnection {
         client.disconnect(true);
         return;
       }
-      const payload = this.jwt.verify<{ sub: string }>(token);
-      const user = await this.auth.validateUser(payload.sub);
+      const payload = this.jwt.verify<{ sub: string; sid: string; typ?: string }>(
+        token,
+      );
+      if (payload.typ !== 'access' || !payload.sid) {
+        client.disconnect(true);
+        return;
+      }
+      const user = await this.auth.validateUser(payload.sub, payload.sid);
       if (!user) {
         client.disconnect(true);
         return;

@@ -15,6 +15,7 @@ import { CompanyDetailPage } from './pages/crm/CompanyDetailPage';
 import { ActividadesPage } from './pages/actividades/ActividadesPage';
 import { UsersPage } from './pages/admin/UsersPage';
 import { TeamPage } from './pages/admin/TeamPage';
+import { AdminSecurityPage } from './pages/admin/AdminSecurityPage';
 import { PasswordSetupPage } from './pages/PasswordSetupPage';
 import { UserProfilePage } from './pages/admin/UserProfilePage';
 import { AnalyticsHubPage } from './pages/analytics/AnalyticsHubPage';
@@ -86,6 +87,14 @@ function AppRoutes() {
         <Route path="people/ausencias" element={<PeopleLeavePage />} />
         <Route path="people/evaluaciones" element={<PeopleEvaluationsPage />} />
         <Route path="conocimiento" element={<KnowledgePage />} />
+        <Route
+          path="admin/seguridad"
+          element={
+            <RoleRoute roles={['SUPERADMIN']}>
+              <AdminSecurityPage />
+            </RoleRoute>
+          }
+        />
         <Route
           path="admin/usuarios/:userId"
           element={

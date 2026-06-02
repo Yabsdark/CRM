@@ -29,6 +29,12 @@ export class User {
   @Column({ name: 'activo', type: 'boolean', default: true })
   activo: boolean;
 
+  @Column({ name: 'failed_login_attempts', type: 'int', default: 0 })
+  failedLoginAttempts: number;
+
+  @Column({ name: 'locked_until', type: 'timestamptz', nullable: true })
+  lockedUntil: Date | null;
+
   @Column({
     type: 'varchar',
     length: 20,
@@ -60,4 +66,7 @@ export class User {
 
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt: Date;
+
+  /** Session id from the validated JWT payload; not persisted in the DB row. */
+  authSessionId?: string;
 }

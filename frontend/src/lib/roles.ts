@@ -4,6 +4,18 @@ export type UserRole =
   | 'DIRECCION'
   | 'SUPERADMIN';
 
+export function isAdministration(rol: UserRole | undefined) {
+  return rol === 'SUPERADMIN';
+}
+
+export function canManageUsers(rol: UserRole | undefined) {
+  return rol === 'SUPERADMIN' || rol === 'DIRECCION';
+}
+
+export function canAccessOperationalManagement(rol: UserRole | undefined) {
+  return rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN';
+}
+
 /** Etiqueta visible; no exponer el identificador interno SUPERADMIN. */
 export function roleDisplayName(rol: UserRole): string {
   const m: Record<UserRole, string> = {
@@ -20,7 +32,7 @@ export function canSeeCosts(rol: UserRole | undefined) {
 }
 
 export function isSuperadmin(rol: UserRole | undefined) {
-  return rol === 'SUPERADMIN';
+  return isAdministration(rol);
 }
 
 export function navForRole(rol: UserRole | undefined) {
@@ -32,20 +44,17 @@ export function navForRole(rol: UserRole | undefined) {
     { to: '/crm/empresas', label: 'Empresas' },
   ];
   const admin: { to: string; label: string }[] = [];
-  const users =
-    rol === 'SUPERADMIN' || rol === 'DIRECCION'
-      ? [{ to: '/admin/usuarios', label: 'Usuarios' }]
-      : [];
-  const operacion =
-    rol === 'SUPERVISOR' || rol === 'DIRECCION' || rol === 'SUPERADMIN'
-      ? [
-          { to: '/operacion/aprobaciones', label: 'Aprobaciones' },
-        ]
-      : [];
+  const users = canManageUsers(rol) ? [{ to: '/admin/usuarios', label: 'Usuarios' }] : [];
+  const operacion = canAccessOperationalManagement(rol)
+    ? [{ to: '/operacion/aprobaciones', label: 'Aprobaciones' }]
+    : [];
+  const security = isAdministration(rol)
+    ? [{ to: '/admin/seguridad', label: 'Administración' }]
+    : [];
   const talento = [
     { to: '/people/incidencias', label: 'Incidencias' },
     { to: '/people/ausencias', label: 'Ausencias' },
     { to: '/people/evaluaciones', label: 'Evaluaciones' },
   ];
-  return [...base, ...operacion, ...talento, ...admin, ...users];
+  return [...base, ...operacion, ...talento, ...admin, ...users, ...security];
 }

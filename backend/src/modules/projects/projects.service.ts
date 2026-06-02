@@ -28,6 +28,7 @@ import { SetProjectBaseActivitiesDto } from './dto/set-project-base-activities.d
 import { AssignProjectBaseActivityDto } from './dto/assign-project-base-activity.dto';
 import { CreateBaseActivitySubactivityDto } from './dto/create-base-activity-subactivity.dto';
 import { KnowledgeService } from '../knowledge/knowledge.service';
+import { AdminSecurityService } from '../admin-security/admin-security.service';
 
 const DEFAULT_ACTIVITY_CATALOG: Array<{ nombre: string; descripcion: string }> = [
   { nombre: 'Solicitud de informaci?n', descripcion: 'Recepci?n y control de documentaci?n inicial del cliente.' },
@@ -60,6 +61,7 @@ export class ProjectsService {
     @InjectRepository(Actividad)
     private readonly actividades: Repository<Actividad>,
     private readonly knowledge: KnowledgeService,
+    private readonly adminSecurity: AdminSecurityService,
   ) {}
 
   private assertCanManageCatalog(user: User) {
@@ -149,6 +151,51 @@ export class ProjectsService {
     throw new ForbiddenException(
       'Solo Direcci?n o el supervisor asignado pueden gestionar actividades del proyecto',
     );
+  }
+
+  private applyProjectVisibility<T extends { andWhere: (...args: unknown[]) => T }>(
+    query: T,
+    user: User,
+  ) {
+    if (user.rol === UserRole.DIRECCION || user.rol === UserRole.SUPERADMIN) {
+      return query;
+    }
+    if (user.rol === UserRole.SUPERVISOR) {
+      return query.andWhere('p.idSupervisorAsignado = :uid', { uid: user.id });
+    }
+    return query.andWhere(
+      `EXISTS (
+        SELECT 1
+        FROM actividades a
+        WHERE a.id_proyecto = p.id
+          AND a.activo = true
+          AND (
+            a.id_responsable = :uid
+            OR (a.responsables_ids IS NOT NULL AND :uid = ANY(a.responsables_ids))
+          )
+      )`,
+      { uid: user.id },
+    );
+  }
+
+  private async assertCanViewProject(user: User, projectId: string) {
+    if (user.rol === UserRole.DIRECCION || user.rol === UserRole.SUPERADMIN) {
+      return;
+    }
+    if (user.rol === UserRole.SUPERVISOR) {
+      const row = await this.repo.findOne({
+        where: { id: projectId, idSupervisorAsignado: user.id },
+        select: ['id'],
+      });
+      if (row) return;
+    } else {
+      const row = await this.actividades.findOne({
+        where: { idProyecto: projectId, idResponsable: user.id, activo: true },
+        select: ['id'],
+      });
+      if (row) return;
+    }
+    throw new ForbiddenException('No tienes acceso a este proyecto');
   }
 
   private coResponsableOnActividad(a: Actividad, userId: string): boolean {
@@ -298,7 +345,7 @@ export class ProjectsService {
   /**
    * Listado ligero (sin joins de empresa/supervisor) para filtros y listas auxiliares.
    */
-  async findAllSummary(companyId?: string): Promise<Project[]> {
+  async findAllSummary(user: User, companyId?: string): Promise<Project[]> {
     const q = this.repo
       .createQueryBuilder('p')
       .select([
@@ -318,6 +365,7 @@ export class ProjectsService {
     if (companyId) {
       q.where('p.idEmpresa = :companyId', { companyId });
     }
+    this.applyProjectVisibility(q, user);
     return q.getMany();
   }
 
@@ -325,7 +373,12 @@ export class ProjectsService {
    * Sin `page`: todos los proyectos (compatibilidad: detalle empresa, etc.).
    * Con `page` ≥ 1: como máximo `PROJECTS_PAGE_MAX` filas, total para paginación.
    */
-  async findAll(companyId?: string, pageRaw?: string, limitRaw?: string) {
+  async findAll(
+    user: User,
+    companyId?: string,
+    pageRaw?: string,
+    limitRaw?: string,
+  ) {
     const pageNum =
       pageRaw !== undefined && pageRaw !== ''
         ? parseInt(String(pageRaw), 10)
@@ -338,6 +391,7 @@ export class ProjectsService {
     if (companyId) {
       q.where('p.idEmpresa = :companyId', { companyId });
     }
+    this.applyProjectVisibility(q, user);
     if (!Number.isNaN(pageNum) && pageNum >= 1) {
       const limitRequested =
         limitRaw !== undefined && limitRaw !== ''
@@ -359,7 +413,8 @@ export class ProjectsService {
     return q.getMany();
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, user: User) {
+    await this.assertCanViewProject(user, id);
     const p = await this.repo.findOne({
       where: { id },
       relations: ['empresa', 'supervisorAsignado'],
@@ -452,14 +507,29 @@ export class ProjectsService {
       });
       await this.activityTemplates.save(tpl);
     }
-    return this.findOne(saved.id);
+    await this.adminSecurity.recordEvent({
+      category: 'project',
+      action: 'projects.created',
+      actorUserId: user?.id ?? null,
+      entityType: 'Project',
+      entityId: saved.id,
+      severity: 'warning',
+    });
+    if (user) {
+      return this.findOne(saved.id, user);
+    }
+    return this.repo.findOne({
+      where: { id: saved.id },
+      relations: ['empresa', 'supervisorAsignado'],
+    });
   }
 
-  async update(id: string, dto: UpdateProjectDto) {
+  async update(id: string, dto: UpdateProjectDto, user: User) {
     const p = await this.repo.findOne({ where: { id } });
     if (!p) {
       throw new NotFoundException('Proyecto no encontrado');
     }
+    await this.assertProjectSupervisorOrDirection(user, p);
     if (dto.nombreProyecto !== undefined) {
       const nombreProyecto = this.normalizeProjectName(dto.nombreProyecto);
       await this.assertUniqueProjectName(nombreProyecto, p.id);
@@ -497,7 +567,19 @@ export class ProjectsService {
         p.idSupervisorAsignado = sup.id;
       }
     }
-    return this.repo.save(p);
+    const saved = await this.repo.save(p);
+    await this.adminSecurity.recordEvent({
+      category: 'project',
+      action: 'projects.updated',
+      actorUserId: user.id,
+      entityType: 'Project',
+      entityId: saved.id,
+      severity: 'warning',
+      metadata: {
+        fields: Object.keys(dto),
+      },
+    });
+    return saved;
   }
 
   async listActivityCatalog() {

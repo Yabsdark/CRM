@@ -32,17 +32,30 @@ export class ProjectsController {
   constructor(private readonly projects: ProjectsService) {}
 
   @Get('summary')
-  findAllSummary(@Query('companyId') companyId?: string) {
-    return this.projects.findAllSummary(companyId);
+  @Roles(
+    UserRole.RESPONSABLE,
+    UserRole.SUPERVISOR,
+    UserRole.DIRECCION,
+    UserRole.SUPERADMIN,
+  )
+  findAllSummary(@CurrentUser() user: User, @Query('companyId') companyId?: string) {
+    return this.projects.findAllSummary(user, companyId);
   }
 
   @Get()
+  @Roles(
+    UserRole.RESPONSABLE,
+    UserRole.SUPERVISOR,
+    UserRole.DIRECCION,
+    UserRole.SUPERADMIN,
+  )
   findAll(
+    @CurrentUser() user: User,
     @Query('companyId') companyId?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.projects.findAll(companyId, page, limit);
+    return this.projects.findAll(user, companyId, page, limit);
   }
 
   @Post()
@@ -52,6 +65,12 @@ export class ProjectsController {
   }
 
   @Get('catalog/activities')
+  @Roles(
+    UserRole.RESPONSABLE,
+    UserRole.SUPERVISOR,
+    UserRole.DIRECCION,
+    UserRole.SUPERADMIN,
+  )
   listActivityCatalog() {
     return this.projects.listActivityCatalog();
   }
@@ -85,6 +104,12 @@ export class ProjectsController {
   }
 
   @Get('templates/activity-sets')
+  @Roles(
+    UserRole.RESPONSABLE,
+    UserRole.SUPERVISOR,
+    UserRole.DIRECCION,
+    UserRole.SUPERADMIN,
+  )
   listActivityTemplates() {
     return this.projects.listActivityTemplates();
   }
@@ -153,15 +178,23 @@ export class ProjectsController {
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.projects.findOne(id);
+  @Roles(
+    UserRole.RESPONSABLE,
+    UserRole.SUPERVISOR,
+    UserRole.DIRECCION,
+    UserRole.SUPERADMIN,
+  )
+  findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: User) {
+    return this.projects.findOne(id, user);
   }
 
   @Patch(':id')
+  @Roles(UserRole.SUPERVISOR, UserRole.DIRECCION, UserRole.SUPERADMIN)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateProjectDto,
+    @CurrentUser() user: User,
   ) {
-    return this.projects.update(id, dto);
+    return this.projects.update(id, dto, user);
   }
 }

@@ -5,7 +5,14 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { resolveJwtSecret } from '../../../common/config/jwt-config';
 import { AuthService } from '../auth.service';
 
-export type JwtPayload = { sub: string; email: string };
+export type JwtPayload = {
+  sub: string;
+  sid: string;
+  email: string;
+  rol: string;
+  typ: 'access';
+  jti: string;
+};
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -21,7 +28,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
-    const user = await this.auth.validateUser(payload.sub);
+    if (payload.typ !== 'access') {
+      throw new UnauthorizedException();
+    }
+    const user = await this.auth.validateUser(payload.sub, payload.sid);
     if (!user) {
       throw new UnauthorizedException();
     }

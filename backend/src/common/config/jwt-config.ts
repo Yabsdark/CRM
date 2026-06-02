@@ -1,6 +1,9 @@
 import { ConfigService } from '@nestjs/config';
 
 const DEV_FALLBACK = 'dev-secret-change-me';
+const DURATION_RE = /^(\d+)([smhd])$/;
+
+export type JwtDuration = `${number}s` | `${number}m` | `${number}h` | `${number}d`;
 
 export function resolveJwtSecret(config: ConfigService): string {
   const secret = config.get<string>('JWT_SECRET');
@@ -17,12 +20,25 @@ export function resolveJwtSecret(config: ConfigService): string {
   return secret ?? DEV_FALLBACK;
 }
 
-export function jwtExpiresIn(
-  config: ConfigService,
-): `${number}h` | `${number}d` | `${number}s` {
-  const isProd = process.env.NODE_ENV === 'production';
-  const raw = isProd
-    ? config.get<string>('JWT_EXPIRES_IN', '1h')
-    : config.get<string>('JWT_EXPIRES_IN', '7d');
-  return raw as `${number}h`;
+export function jwtExpiresIn(config: ConfigService): JwtDuration {
+  return config.get<JwtDuration>('JWT_EXPIRES_IN', '15m');
+}
+
+export function durationToSeconds(value: JwtDuration): number {
+  const match = value.match(DURATION_RE);
+  if (!match) {
+    throw new Error(`Unsupported JWT duration: ${value}`);
+  }
+
+  const amount = Number(match[1]);
+  const unit = match[2];
+  const multiplier =
+    unit === 's'
+      ? 1
+      : unit === 'm'
+        ? 60
+        : unit === 'h'
+          ? 60 * 60
+          : 60 * 60 * 24;
+  return amount * multiplier;
 }

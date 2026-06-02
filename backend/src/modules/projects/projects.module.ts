@@ -4,6 +4,7 @@ import { User } from '../auth/entities/user.entity';
 import { Actividad } from '../activities/entities/actividad.entity';
 import { Company } from '../crm/entities/company.entity';
 import { KnowledgeModule } from '../knowledge/knowledge.module';
+import { AdminSecurityModule } from '../admin-security/admin-security.module';
 import { Project } from './entities/project.entity';
 import { ActivityCatalogItem } from './entities/activity-catalog-item.entity';
 import { ProjectActivityTemplate } from './entities/project-activity-template.entity';
@@ -23,6 +24,7 @@ import { ProjectsService } from './projects.service';
       ProjectBaseActivity,
     ]),
     KnowledgeModule,
+    AdminSecurityModule,
   ],
   controllers: [ProjectsController],
   providers: [ProjectsService],

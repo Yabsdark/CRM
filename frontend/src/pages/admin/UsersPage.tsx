@@ -11,7 +11,11 @@ import { SaveCheckIcon } from '../../components/SaveCheckIcon';
 import { UserActivitiesDrawer } from '../../components/UserActivitiesDrawer';
 import { useAuth } from '../../context/AuthContext';
 import { apiFetch, type PublicUser } from '../../lib/api';
-import { roleDisplayName, type UserRole } from '../../lib/roles';
+import {
+  canManageUsers,
+  roleDisplayName,
+  type UserRole,
+} from '../../lib/roles';
 
 /** Roles operativos asignables (el acceso global no se asigna desde aquí). */
 const assignableRoles: UserRole[] = ['RESPONSABLE', 'SUPERVISOR', 'DIRECCION'];
@@ -223,9 +227,8 @@ export function UsersPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const canRoles = user?.rol === 'SUPERADMIN' || user?.rol === 'DIRECCION';
-  const canTarifa =
-    user?.rol === 'SUPERADMIN' || user?.rol === 'DIRECCION';
+  const canRoles = canManageUsers(user?.rol);
+  const canTarifa = canManageUsers(user?.rol);
 
   const { data = [] } = useQuery({
     queryKey: ['users', user?.id],

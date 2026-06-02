@@ -23,16 +23,28 @@ import {
 import { KnowledgeService } from './knowledge.service';
 
 @Controller('knowledge')
-@UseGuards(AuthGuard('jwt'))
+@UseGuards(AuthGuard('jwt'), RolesGuard)
 export class KnowledgeController {
   constructor(private readonly knowledge: KnowledgeService) {}
 
   @Get('bundles')
+  @Roles(
+    UserRole.RESPONSABLE,
+    UserRole.SUPERVISOR,
+    UserRole.DIRECCION,
+    UserRole.SUPERADMIN,
+  )
   listBundles(@Query('idCatalogoActividad') idCatalogoActividad?: string) {
     return this.knowledge.listBundles(idCatalogoActividad);
   }
 
   @Get('activities/:activityId/context')
+  @Roles(
+    UserRole.RESPONSABLE,
+    UserRole.SUPERVISOR,
+    UserRole.DIRECCION,
+    UserRole.SUPERADMIN,
+  )
   getActivityContext(
     @Param('activityId', ParseUUIDPipe) activityId: string,
     @CurrentUser() user: User,
@@ -41,14 +53,12 @@ export class KnowledgeController {
   }
 
   @Get('skills')
-  @UseGuards(RolesGuard)
   @Roles(UserRole.SUPERVISOR, UserRole.DIRECCION, UserRole.SUPERADMIN)
   listSkills(@Query('userId') userId?: string) {
     return this.knowledge.listSkills(userId);
   }
 
   @Get('warnings')
-  @UseGuards(RolesGuard)
   @Roles(UserRole.SUPERVISOR, UserRole.DIRECCION, UserRole.SUPERADMIN)
   warnings(
     @Query('idCatalogoActividad') idCatalogoActividad: string,
@@ -58,7 +68,6 @@ export class KnowledgeController {
   }
 
   @Post('articles')
-  @UseGuards(RolesGuard)
   @Roles(UserRole.DIRECCION, UserRole.SUPERADMIN)
   createArticle(
     @Body() dto: CreateKnowledgeArticleDto,
@@ -68,20 +77,24 @@ export class KnowledgeController {
   }
 
   @Post('checklists')
-  @UseGuards(RolesGuard)
   @Roles(UserRole.DIRECCION, UserRole.SUPERADMIN)
   createChecklist(@Body() dto: CreateChecklistTemplateDto) {
     return this.knowledge.createChecklist(dto);
   }
 
   @Post('assessments')
-  @UseGuards(RolesGuard)
   @Roles(UserRole.DIRECCION, UserRole.SUPERADMIN)
   createAssessment(@Body() dto: CreateAssessmentDto) {
     return this.knowledge.createAssessment(dto);
   }
 
   @Post('assessments/:id/attempts')
+  @Roles(
+    UserRole.RESPONSABLE,
+    UserRole.SUPERVISOR,
+    UserRole.DIRECCION,
+    UserRole.SUPERADMIN,
+  )
   submitAttempt(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SubmitAssessmentAttemptDto,

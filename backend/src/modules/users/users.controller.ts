@@ -36,8 +36,9 @@ export class UsersController {
   patchTarifa(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: PatchTarifaDto,
+    @CurrentUser() user: User,
   ) {
-    return this.users.setTarifa(id, dto.tarifaHonorariosHora);
+    return this.users.setTarifa(id, dto.tarifaHonorariosHora, user);
   }
 
   @Patch(':id/role')
@@ -45,8 +46,9 @@ export class UsersController {
   patchRole(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: PatchRoleDto,
+    @CurrentUser() user: User,
   ) {
-    return this.users.setRole(id, dto.rol);
+    return this.users.setRole(id, dto.rol, user);
   }
 
   @Patch(':id/area')
@@ -54,8 +56,9 @@ export class UsersController {
   patchArea(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: PatchAreaDto,
+    @CurrentUser() user: User,
   ) {
-    return this.users.setArea(id, dto.area);
+    return this.users.setArea(id, dto.area, user);
   }
 
   @Patch(':id/estado')
@@ -63,13 +66,17 @@ export class UsersController {
   patchEstado(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: PatchActivoDto,
+    @CurrentUser() user: User,
   ) {
-    return this.users.setActivo(id, dto.activo);
+    return this.users.setActivo(id, dto.activo, user);
   }
 
   @Post(':id/access-link')
   @Roles(UserRole.SUPERADMIN, UserRole.DIRECCION)
-  getAccessLink(@Param('id', ParseUUIDPipe) id: string) {
-    return this.users.generateAccessLink(id);
+  getAccessLink(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: User,
+  ) {
+    return this.users.generateAccessLink(id, user);
   }
 }

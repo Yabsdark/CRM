@@ -46,7 +46,7 @@ En **producción** conviene poner `TYPEORM_SYNC=false` y usar **migraciones** (s
 | Variable | Uso |
 |----------|-----|
 | `JWT_SECRET` | Obligatorio en producción (≥ 32 caracteres). |
-| `JWT_EXPIRES_IN` | Por defecto `7d` en dev; en prod el ejemplo recomienda `1h`. |
+| `JWT_EXPIRES_IN` | TTL del access token. El ejemplo usa `15m`; la sesión total dura como máximo 8h con rotación de refresh token. |
 | `ALLOW_PUBLIC_REGISTER` | `false` por defecto: solo el primer usuario puede registrarse sin invitación; luego solo administración crea cuentas. |
 | `ALLOW_PUBLIC_REGISTER=true` | Habilita `POST /auth/register` para cualquiera (solo entornos controlados). |
 
@@ -81,6 +81,8 @@ Abre `http://localhost:5173`. El proxy de Vite envía `/api` al backend.
 3. En **Equipo supervisor** (superadmin o dirección), vincula cada **supervisor** con sus **responsables** (necesario para que un supervisor asigne actividades).
 4. En **CRM · Empresas**, crea clientes y contactos.
 5. En **Actividades**: el responsable registra tiempo (timer), estados (`LISTO_REVISAR_A` / `B`), y puede **copiar** actividades de otros de la misma empresa. **Dirección** ve costos en panel y listados; el responsable **no** ve costos. **Dar de baja** es lógico; el botón **Borrar** real solo aparece para superadmin.
+6. En **Administración** (solo `SUPERADMIN`) puedes ver auditoría de accesos, estado de backups y solicitudes de restauración.
+7. La sesión se renueva automáticamente mientras haya actividad, pero nunca dura más de 8 horas; tras 30 minutos de inactividad se cierra y vuelve a pedir login.
 
 ## Roles (resumen)
 
@@ -104,6 +106,7 @@ Documentación de arquitectura: `ARCHITECTURE.md`. Especificación funcional amp
 ## Documentación funcional y UX/UI
 
 - Mapeo columnas Excel SGI → CRM: `docs/SGI_EXCEL_MAPEO_COLUMNAS.md`
+- **Estatus del proyecto (fases, por qué, costos):** `docs/ESTATUS_PROYECTO.md`
 - Backlog funcional priorizado (MVP/Fase 2): `docs/BACKLOG_FUNCIONAL_MVP_FASE2.md`
 - Especificación de pantallas lista para Figma: `docs/ESPECIFICACION_PANTALLAS_FIGMA.md`
 - Checklist de faltantes funcionales para desarrollo: `docs/FALTANTES_FUNCIONALES_PARA_DESARROLLO.md`
@@ -114,6 +117,23 @@ Documentación de arquitectura: `ARCHITECTURE.md`. Especificación funcional amp
 - Desactiva sincronización automática de TypeORM: `TYPEORM_SYNC=false` y usa migraciones.
 - Define `JWT_SECRET` largo y único.
 - Sirve el frontend compilado (`frontend/dist`) detrás del mismo dominio o configura `CORS_ORIGIN`.
+- Healthchecks disponibles:
+  - `GET /api/v1/health`
+  - `GET /api/v1/health/live`
+  - `GET /api/v1/health/ready`
+- Variables operativas nuevas en `backend/.env`:
+  - `TYPEORM_MIGRATIONS_RUN`
+  - `ADMIN_ALLOW_JOB_EXECUTION`
+  - `ADMIN_BACKUP_COMMAND`
+  - `ADMIN_RESTORE_COMMAND`
+  - `BACKUP_RETENTION_DAYS`
+  - `BACKUP_STORAGE_PATH`
+- Scripts operativos:
+  - `npm run ops:backup`
+  - `npm run ops:restore -- <referencia>`
+- Runbook inicial: `docs/PRODUCTION_BACKUP_RUNBOOK.md`
+- Presentación ejecutiva para junta directiva (HTML): `docs/presentations/reporte-estrategico-junta-2026.html`
+- Versión explicada paso a paso (ELI5, para audiencias no técnicas): `docs/presentations/reporte-estrategico-junta-2026-explicado.html`
 
 
 que no puede ser lo posible de esto 

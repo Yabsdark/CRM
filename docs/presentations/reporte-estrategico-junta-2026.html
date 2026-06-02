@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reporte Estratégico 2026 — Junta Directiva</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --navy: #1E3A5F;
+      --navy-light: #2D4F7C;
+      --success: #2E7D32;
+      --success-bg: #E8F5E9;
+      --warning: #F57C00;
+      --warning-bg: #FFF3E0;
+      --danger: #C62828;
+      --danger-bg: #FFEBEE;
+      --neutral: #64748B;
+      --neutral-bg: #F1F5F9;
+      --bg: #F8FAFC;
+      --white: #FFFFFF;
+      --border: #E2E8F0;
+      --text: #1E293B;
+      --text-muted: #64748B;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      font-family: 'Inter', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    .deck {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+
+    .slide {
+      display: none;
+      width: 100%;
+      height: 100%;
+      padding: 3rem 4rem 5rem;
+      overflow-y: auto;
+      background: var(--white);
+      animation: fadeIn 0.25s ease;
+    }
+
+    .slide.active { display: flex; flex-direction: column; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .slide-header { margin-bottom: 1.75rem; }
+    .slide-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--navy);
+      margin-bottom: 0.5rem;
+    }
+    .slide-title {
+      font-size: clamp(1.5rem, 3vw, 2.25rem);
+      font-weight: 700;
+      color: var(--navy);
+      line-height: 1.2;
+      max-width: 900px;
+    }
+    .slide-subtitle {
+      font-size: 1rem;
+      color: var(--text-muted);
+      margin-top: 0.5rem;
+      max-width: 800px;
+    }
+
+    .slide-body { flex: 1; }
+
+    .eli5 {
+      margin-top: 1.25rem;
+      padding: 0.875rem 1.25rem;
+      border-left: 4px solid var(--navy);
+      background: var(--neutral-bg);
+      font-size: 0.9rem;
+      color: var(--text);
+      max-width: 900px;
+    }
+    .eli5 strong { color: var(--navy); }
+
+    ul.bullets {
+      list-style: none;
+      margin-top: 1rem;
+    }
+    ul.bullets li {
+      position: relative;
+      padding-left: 1.25rem;
+      margin-bottom: 0.6rem;
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
+    ul.bullets li::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0.55em;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--navy);
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+
+    .stat-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem;
+      background: var(--white);
+    }
+    .stat-value {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: var(--navy);
+      line-height: 1;
+    }
+    .stat-value.green { color: var(--success); }
+    .stat-value.orange { color: var(--warning); }
+    .stat-label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 0.4rem;
+    }
+
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      margin-top: 1rem;
+    }
+    .data-table th {
+      text-align: left;
+      padding: 0.65rem 1rem;
+      background: var(--navy);
+      color: var(--white);
+      font-weight: 600;
+    }
+    .data-table td {
+      padding: 0.65rem 1rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    .data-table tr:nth-child(even) td { background: var(--bg); }
+
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.6rem;
+      border-radius: 4px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .badge-green { background: var(--success-bg); color: var(--success); }
+    .badge-yellow { background: var(--warning-bg); color: var(--warning); }
+    .badge-red { background: var(--danger-bg); color: var(--danger); }
+    .badge-gray { background: var(--neutral-bg); color: var(--neutral); }
+
+    .callout {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      margin-top: 1.25rem;
+      background: var(--bg);
+    }
+    .callout.recommend {
+      border-color: var(--success);
+      background: var(--success-bg);
+    }
+    .callout-title {
+      font-weight: 600;
+      font-size: 0.85rem;
+      color: var(--navy);
+      margin-bottom: 0.35rem;
+    }
+
+    .img-wrap {
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--neutral-bg);
+      min-height: 180px;
+    }
+    .img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      min-height: 180px;
+    }
+
+    /* Pirámide */
+    .pyramid-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.35rem;
+      margin: 1.5rem 0;
+    }
+    .pyramid-level {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0.75rem 1rem;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--white);
+      border: 1px solid rgba(0,0,0,0.08);
+    }
+    .pyramid-level .level-meta {
+      font-weight: 400;
+      font-size: 0.75rem;
+      opacity: 0.9;
+      display: block;
+      margin-top: 0.15rem;
+    }
+    .pyramid-level.l4 { width: 28%; background: var(--neutral); }
+    .pyramid-level.l3 { width: 42%; background: var(--neutral); opacity: 0.85; }
+    .pyramid-level.l2 { width: 58%; background: var(--warning); }
+    .pyramid-level.l1 { width: 78%; background: var(--success); }
+
+    .semaphore-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1rem;
+      margin-top: 1.25rem;
+    }
+    .semaphore-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      text-align: center;
+    }
+    .semaphore-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-bottom: 0.5rem;
+    }
+    .dot-green { background: var(--success); }
+    .dot-yellow { background: var(--warning); }
+    .dot-gray { background: var(--neutral); }
+
+    /* Timeline */
+    .timeline {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+      margin-top: 1.5rem;
+      position: relative;
+    }
+    .timeline::before {
+      content: '';
+      position: absolute;
+      top: 28px;
+      left: 12.5%;
+      right: 12.5%;
+      height: 2px;
+      background: var(--border);
+      z-index: 0;
+    }
+    .timeline-item {
+      position: relative;
+      z-index: 1;
+      text-align: center;
+    }
+    .timeline-dot {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: var(--navy);
+      color: var(--white);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.85rem;
+      margin: 0 auto 0.75rem;
+      border: 3px solid var(--white);
+      box-shadow: 0 0 0 1px var(--border);
+    }
+    .timeline-item.active .timeline-dot { background: var(--success); }
+    .timeline-item.future .timeline-dot { background: var(--neutral); }
+    .timeline-title { font-weight: 600; font-size: 0.9rem; color: var(--navy); }
+    .timeline-gain {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 0.35rem;
+      line-height: 1.4;
+    }
+
+    /* Chart */
+    .chart-wrap { margin-top: 1rem; }
+    .chart-legend {
+      display: flex;
+      gap: 1.5rem;
+      margin-top: 0.75rem;
+      font-size: 0.8rem;
+    }
+    .legend-item { display: flex; align-items: center; gap: 0.4rem; }
+    .legend-swatch { width: 12px; height: 12px; border-radius: 2px; }
+
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      padding: 0.75rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.95rem;
+    }
+    .check-box {
+      width: 20px;
+      height: 20px;
+      border: 2px solid var(--navy);
+      border-radius: 4px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .portada {
+      justify-content: center;
+      background: var(--white);
+      position: relative;
+    }
+    .portada-inner {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 3rem;
+      align-items: center;
+      max-width: 1100px;
+    }
+    .portada-meta {
+      display: flex;
+      gap: 0.75rem;
+      margin-top: 1.5rem;
+      flex-wrap: wrap;
+    }
+    .portada-tag {
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 0.35rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text-muted);
+    }
+
+    .nav-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 56px;
+      background: var(--white);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 1.5rem;
+      z-index: 100;
+    }
+    .nav-btn {
+      background: var(--navy);
+      color: var(--white);
+      border: none;
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .nav-btn:hover { background: var(--navy-light); }
+    .nav-btn.secondary {
+      background: transparent;
+      color: var(--navy);
+      border: 1px solid var(--border);
+    }
+    .nav-counter {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .click-zones {
+      position: fixed;
+      top: 0;
+      bottom: 56px;
+      width: 15%;
+      z-index: 50;
+      cursor: pointer;
+    }
+    .click-zones.left { left: 0; }
+    .click-zones.right { right: 0; }
+
+    .block-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 0.75rem;
+    }
+    .block-card h4 {
+      font-size: 0.85rem;
+      color: var(--navy);
+      margin-bottom: 0.5rem;
+    }
+    .block-card p, .block-card li {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    .kpi-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+    }
+    .kpi-name { font-weight: 600; font-size: 0.85rem; color: var(--navy); }
+    .kpi-meta { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.35rem; }
+    .kpi-target { font-size: 0.8rem; color: var(--success); font-weight: 600; margin-top: 0.5rem; }
+
+    .risk-row td:first-child { font-weight: 600; color: var(--navy); }
+
+    .closing-slide {
+      justify-content: center;
+      text-align: center;
+    }
+    .closing-slide .slide-title { max-width: 100%; font-size: 2rem; }
+    .closing-quote {
+      font-size: 1.25rem;
+      color: var(--navy);
+      font-weight: 600;
+      margin: 2rem auto;
+      max-width: 700px;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 900px) {
+      .slide { padding: 2rem 1.5rem 5rem; }
+      .grid-2, .grid-3, .grid-4, .portada-inner, .kpi-grid { grid-template-columns: 1fr; }
+      .timeline { grid-template-columns: 1fr 1fr; }
+      .timeline::before { display: none; }
+    }
+
+    @media print {
+      html, body { overflow: visible; height: auto; }
+      .nav-bar, .click-zones { display: none !important; }
+      .slide {
+        display: flex !important;
+        page-break-after: always;
+        height: auto;
+        min-height: 100vh;
+        padding: 2rem;
+      }
+      .deck { height: auto; }
+    }
+  </style>
+</head>
+<body>
+
+<!--
+  FUENTE DE DATOS — Kanban 24 épicas (erp-crm-readiness.canvas.tsx)
+  Completado (11): auth, CRM, proyectos, horas, analítica, RRHH, operación,
+    sesiones, auditoría, backups, salud operativa
+  Parcial (2): producción/infra, conocimiento operativo
+  En curso (1): deploy en servidor
+  Siguiente (1): facturación y cobranza
+  Planeado (9): contabilidad, WhatsApp, obligaciones, documentos, portal,
+    pipeline, gastos, BI, MFA/automatizaciones
+  Semáforo ejecutivo: 11 | 3 (parcial+en curso) | 10 (siguiente+planeado)
+-->
+
+<div class="deck" id="deck">
+
+  <!-- SLIDE 1 -->
+  <section class="slide portada active" data-slide="1">
+    <div class="portada-inner slide-body">
+      <div>
+        <p class="slide-label">Reporte Estratégico 2026</p>
+        <h1 class="slide-title" style="font-size: clamp(1.75rem, 4vw, 2.75rem);">
+          De Operación Manual a Negocio Inteligente
+        </h1>
+        <p class="slide-subtitle" style="font-size: 1.1rem; margin-top: 1rem;">
+          ERP, infraestructura tecnológica y hoja de ruta de crecimiento
+        </p>
+        <div class="portada-meta">
+          <span class="portada-tag">Mayo 2026</span>
+          <span class="portada-tag">Confidencial</span>
+          <span class="portada-tag">Junta Directiva</span>
+        </div>
+        <p class="eli5" style="margin-top: 2rem;">
+          <strong>En simple:</strong> Hoy ven el mapa de cómo convertimos nuestro despacho en una operación digital que controla su propio destino.
+        </p>
+      </div>
+      <div class="img-wrap" style="min-height: 320px;">
+        <img src="https://images.unsplash.com/photo-1454165804603-c3d57bc86b40?w=800&q=80" alt="Equipo ejecutivo revisando estrategia de negocio" />
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 2 -->
+  <section class="slide" data-slide="2">
+    <header class="slide-header">
+      <p class="slide-label">Resumen ejecutivo</p>
+      <h2 class="slide-title">Tres mensajes en un minuto</h2>
+      <p class="slide-subtitle">Lo esencial para decidir hoy, sin entrar en detalle técnico.</p>
+    </header>
+    <div class="slide-body">
+      <ul class="bullets">
+        <li><strong>Dónde estamos:</strong> La base operativa ya funciona — clientes, proyectos, horas, seguridad y respaldos están construidos (11 de 24 épicas del roadmap).</li>
+        <li><strong>Qué falta:</strong> Subir el piloto a servidor real y conectar el ciclo del dinero: facturar, cobrar y después contabilizar.</li>
+        <li><strong>Qué decidimos hoy:</strong> Priorizar el Corazón (finanzas comerciales), aprobar infra piloto y confirmar la estrategia de ERP propio a medida.</li>
+      </ul>
+      <div class="grid-4" style="margin-top: 2rem;">
+        <div class="stat-card">
+          <div class="stat-value">46%</div>
+          <div class="stat-label">Avance global del roadmap (11/24 épicas)</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value green">~92%</div>
+          <div class="stat-label">Cimientos operativos en la aplicación</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value orange">Corazón</div>
+          <div class="stat-label">Prioridad inmediata: facturación y cobranza</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">Q4 2026</div>
+          <div class="stat-label">Horizonte v1 comercial sólida</div>
+        </div>
+      </div>
+      <p class="eli5"><strong>En simple:</strong> La casa ya está en pie; ahora hay que conectar la tubería del dinero y ponerla en la calle con servidor propio.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 3 -->
+  <section class="slide" data-slide="3">
+    <header class="slide-header">
+      <p class="slide-label">Concepto clave</p>
+      <h2 class="slide-title">Un ERP es el robot que hace trabajar al negocio como equipo</h2>
+      <p class="slide-subtitle">Analogía ELI5: de piezas sueltas a un superhéroe operativo.</p>
+    </header>
+    <div class="slide-body grid-2">
+      <div>
+        <ul class="bullets">
+          <li><strong>Sin ERP:</strong> Excel aquí, WhatsApp allá, carpetas sueltas — como un robot con brazos que no se hablan.</li>
+          <li><strong>Con ERP:</strong> Clientes, proyectos, horas, facturas y reportes viven en un solo lugar — el robot se mueve entero.</li>
+          <li><strong>Para un despacho contable:</strong> No es lujo; es saber cuánto vendemos, cuánto cobramos y cuánto cuesta cada servicio.</li>
+          <li><strong>Nuestro enfoque:</strong> Construir una casa a la medida del despacho, no alquilar una genérica.</li>
+        </ul>
+        <p class="eli5"><strong>En simple:</strong> Un ERP es el cerebro y el corazón del negocio en un solo sistema — sin él, el robot tropieza.</p>
+      </div>
+      <div class="img-wrap" style="min-height: 260px;">
+        <img src="https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800&q=80" alt="Dashboard de datos y métricas de negocio" />
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 4 -->
+  <section class="slide" data-slide="4">
+    <header class="slide-header">
+      <p class="slide-label">Diagnóstico</p>
+      <h2 class="slide-title">Hoy operamos con piezas; en 2026 necesitamos un sistema integrado</h2>
+      <p class="slide-subtitle">Brechas principales identificadas en el roadmap del producto.</p>
+    </header>
+    <div class="slide-body">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th style="width:18%">Área</th>
+            <th style="width:41%">Hoy</th>
+            <th style="width:41%">Objetivo 2026</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Operación</td>
+            <td>Proyectos y horas registradas; presupuesto sin cerrar ciclo de cobro</td>
+            <td>Flujo completo: vendido → ejecutado → facturado → cobrado</td>
+          </tr>
+          <tr>
+            <td>Finanzas</td>
+            <td>Costos por hora visibles; sin facturas ni saldos pendientes</td>
+            <td>Facturación, cobranza, alertas de vencimiento y rentabilidad real</td>
+          </tr>
+          <tr>
+            <td>Contabilidad</td>
+            <td>Datos en islas; sin pólizas ni conciliación bancaria</td>
+            <td>Contabilidad integrada con ventas y reportes exportables</td>
+          </tr>
+          <tr>
+            <td>Clientes</td>
+            <td>Seguimiento manual por WhatsApp y correo</td>
+            <td>Portal y mensajes automáticos con trazabilidad</td>
+          </tr>
+          <tr>
+            <td>Infraestructura</td>
+            <td>Desarrollo local; guías listas, servidor en proceso</td>
+            <td>VPS propio con dominio, certificado y respaldos en producción</td>
+          </tr>
+          <tr>
+            <td>Seguridad</td>
+            <td>Sesiones controladas, auditoría y backups ya en la app</td>
+            <td>Misma política en servidor real + monitoreo continuo</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="eli5"><strong>En simple:</strong> Ya tenemos los cuartos; falta conectar la plomería del dinero y abrir la puerta al mundo con servidor propio.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 5 -->
+  <section class="slide" data-slide="5">
+    <header class="slide-header">
+      <p class="slide-label">Pirámide de supervivencia</p>
+      <h2 class="slide-title">No podemos saltar niveles: primero cimientos, luego corazón, nervios y voz</h2>
+      <p class="slide-subtitle">Semáforo de avance del negocio digital.</p>
+    </header>
+    <div class="slide-body grid-2">
+      <div>
+        <div class="pyramid-wrap">
+          <div class="pyramid-level l4">
+            Fase Voz — Automatización / WhatsApp
+            <span class="level-meta">Planeado · El robot habla solo con clientes</span>
+          </div>
+          <div class="pyramid-level l3">
+            Fase Nervios — Madurez ERP / Contabilidad
+            <span class="level-meta">Planeado · Brazos y piernas mueven juntos</span>
+          </div>
+          <div class="pyramid-level l2">
+            Fase Corazón — Comercial y Finanzas
+            <span class="level-meta">Prioridad máxima · El motor que bombea dinero</span>
+          </div>
+          <div class="pyramid-level l1">
+            Cimientos — Infraestructura y Seguridad
+            <span class="level-meta">Listo / casi listo · Terreno firme y caja fuerte</span>
+          </div>
+        </div>
+        <div class="callout">
+          <div class="callout-title">Regla de oro</div>
+          No activar WhatsApp si Finanzas no bombea. No contabilizar sin facturar. No facturar sin servidor seguro.
+        </div>
+      </div>
+      <div>
+        <div class="semaphore-row">
+          <div class="semaphore-item">
+            <span class="semaphore-dot dot-green"></span>
+            <div><strong>Cimientos</strong></div>
+            <div style="font-size:0.8rem;color:var(--text-muted);margin-top:0.35rem;">Verde — operativo</div>
+          </div>
+          <div class="semaphore-item">
+            <span class="semaphore-dot dot-yellow"></span>
+            <div><strong>Corazón</strong></div>
+            <div style="font-size:0.8rem;color:var(--text-muted);margin-top:0.35rem;">Amarillo — prioridad ahora</div>
+          </div>
+          <div class="semaphore-item">
+            <span class="semaphore-dot dot-gray"></span>
+            <div><strong>Nervios + Voz</strong></div>
+            <div style="font-size:0.8rem;color:var(--text-muted);margin-top:0.35rem;">Gris — planificado 2026</div>
+          </div>
+        </div>
+        <div class="img-wrap" style="margin-top:1.25rem;min-height:160px;">
+          <img src="https://images.unsplash.com/photo-1563986768609-322da13575f3?w=800&q=80" alt="Seguridad digital y protección de datos" />
+        </div>
+        <p class="eli5"><strong>En simple:</strong> Construimos de abajo hacia arriba — como una casa, no como un castillo de naipes.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 6 -->
+  <section class="slide" data-slide="6">
+    <header class="slide-header">
+      <p class="slide-label">Estado del producto</p>
+      <h2 class="slide-title">Lo que llevamos construido y lo que falta por conectar</h2>
+      <p class="slide-subtitle">Basado en el roadmap real del CRM/ERP — 24 épicas en total.</p>
+    </header>
+    <div class="slide-body">
+      <div class="semaphore-row" style="margin-bottom:1.5rem;">
+        <div class="semaphore-item">
+          <div class="stat-value green" style="font-size:2rem;">11</div>
+          <div class="stat-label">Completado</div>
+        </div>
+        <div class="semaphore-item">
+          <div class="stat-value orange" style="font-size:2rem;">3</div>
+          <div class="stat-label">Parcial / En curso</div>
+        </div>
+        <div class="semaphore-item">
+          <div class="stat-value" style="font-size:2rem;color:var(--neutral);">10</div>
+          <div class="stat-label">Siguiente + Planeado</div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <h3 style="font-size:0.9rem;color:var(--success);margin-bottom:0.75rem;">Ya construido — la caja fuerte tiene cerradura</h3>
+          <div class="block-card">
+            <h4>Identidad y acceso</h4>
+            <p>Roles, usuarios, equipo supervisor, sesiones seguras (máx. 8 h, cierre por inactividad), auditoría de accesos.</p>
+          </div>
+          <div class="block-card">
+            <h4>Operación diaria</h4>
+            <p>CRM, proyectos, actividades, registro de horas, KPIs por rol, aprobaciones y colaboración.</p>
+          </div>
+          <div class="block-card">
+            <h4>Conocimiento y calidad</h4>
+            <p>SOPs, checklists, evaluaciones y matriz de habilidades — <span class="badge badge-yellow">parcial</span></p>
+          </div>
+          <div class="block-card">
+            <h4>Resiliencia</h4>
+            <p>Panel de administración, respaldos, restauración, healthchecks y runbook operativo.</p>
+          </div>
+        </div>
+        <div>
+          <h3 style="font-size:0.9rem;color:var(--warning);margin-bottom:0.75rem;">En marcha y pendiente</h3>
+          <div class="block-card">
+            <h4><span class="badge badge-yellow">En curso</span> Deploy en servidor</h4>
+            <p>VPS, dominio, certificado SSL y respaldos en servidor real.</p>
+          </div>
+          <div class="block-card">
+            <h4><span class="badge badge-yellow">Parcial</span> Infra y conocimiento</h4>
+            <p>Guías y precios listos; falta CI/CD y monitoreo. Conocimiento sin versionado ni obligaciones recurrentes.</p>
+          </div>
+          <div class="block-card">
+            <h4><span class="badge badge-red">Siguiente</span> Corazón — Facturación y cobranza</h4>
+            <p>Facturas, cobros, saldos, alertas de vencimiento y rentabilidad con ingreso real.</p>
+          </div>
+          <div class="block-card">
+            <h4><span class="badge badge-gray">Planeado</span> Nervios, Voz y madurez</h4>
+            <p>Contabilidad, WhatsApp, portal cliente, documentos, pipeline comercial, BI y MFA.</p>
+          </div>
+        </div>
+      </div>
+      <p class="eli5"><strong>En simple:</strong> La casa ya tiene cuartos y cerraduras; falta conectar la tubería del dinero y la voz automática.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 7 -->
+  <section class="slide" data-slide="7">
+    <header class="slide-header">
+      <p class="slide-label">Decisión estratégica</p>
+      <h2 class="slide-title">Odoo: jaula de oro (SaaS) vs nuestra casa (On-Premise)</h2>
+      <p class="slide-subtitle">No es una decisión técnica — es propiedad vs alquiler.</p>
+    </header>
+    <div class="slide-body grid-2">
+      <div>
+        <table class="data-table">
+          <thead>
+            <tr><th>Odoo SaaS</th><th>Odoo On-Premise / VPS</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Rápido de arrancar</td>
+              <td>Más control desde el día uno</td>
+            </tr>
+            <tr>
+              <td>Renta mensual que sube con usuarios</td>
+              <td>Inversión en servidor; datos en nuestro terreno</td>
+            </tr>
+            <tr>
+              <td>Personalización limitada</td>
+              <td>Adaptable al flujo del despacho</td>
+            </tr>
+            <tr>
+              <td>Dependencia del proveedor</td>
+              <td>Propiedad del activo digital</td>
+            </tr>
+            <tr>
+              <td>Riesgo de vendor lock-in</td>
+              <td>Responsabilidad de operación propia</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="eli5"><strong>En simple:</strong> SaaS es rentar un departamento amueblado; On-Premise es comprar el terreno y construir a tu medida.</p>
+      </div>
+      <div class="img-wrap" style="min-height:280px;">
+        <img src="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=800&q=80" alt="Edificio corporativo — metáfora de propiedad vs alquiler" />
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 8 -->
+  <section class="slide" data-slide="8">
+    <header class="slide-header">
+      <p class="slide-label">Matriz de decisión</p>
+      <h2 class="slide-title">Tres caminos posibles — y nuestra recomendación</h2>
+      <p class="slide-subtitle">Comparación en lenguaje de negocio, no de código.</p>
+    </header>
+    <div class="slide-body">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Camino</th>
+            <th>Pros</th>
+            <th>Contras</th>
+            <th>Costo</th>
+            <th>Tiempo</th>
+            <th>Control</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>A — Odoo SaaS</strong></td>
+            <td>Rápido, soporte incluido</td>
+            <td>Renta creciente, poca personalización</td>
+            <td>Alto recurrente</td>
+            <td>Semanas</td>
+            <td>Bajo</td>
+          </tr>
+          <tr>
+            <td><strong>B — Odoo On-Prem</strong></td>
+            <td>ERP maduro, módulos listos</td>
+            <td>Migración, curva de aprendizaje, no a medida</td>
+            <td>Medio + servidor</td>
+            <td>2–4 meses</td>
+            <td>Medio</td>
+          </tr>
+          <tr>
+            <td><strong>C — ERP propio</strong></td>
+            <td>Flujo exacto del despacho, sin renta Odoo</td>
+            <td>1 desarrollador, tiempo de construcción</td>
+            <td>Bajo recurrente</td>
+            <td>6–10 meses v1</td>
+            <td>Alto</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="callout recommend">
+        <div class="callout-title">Recomendación para esta junta — Camino C</div>
+        Seguir construyendo el ERP propio enfocado en despacho contable, tomando la lógica Odoo (módulos conectados) sin migrar todo de golpe. Ya invertimos en cimientos; cambiar ahora sería tirar la casa a medias.
+      </div>
+      <p class="eli5"><strong>En simple:</strong> No mudarnos de casa — terminar la que ya estamos construyendo, con las mejores ideas de Odoo como guía.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 9 -->
+  <section class="slide" data-slide="9">
+    <header class="slide-header">
+      <p class="slide-label">Análisis financiero</p>
+      <h2 class="slide-title">Modo Ahorro vs Modo Control — costo acumulado 3 años</h2>
+      <p class="slide-subtitle">Estimación ilustrativa · 10 usuarios · Mayo 2026</p>
+    </header>
+    <div class="slide-body">
+      <div class="chart-wrap">
+        <svg viewBox="0 0 720 280" width="100%" height="auto" aria-label="Gráfico de barras comparativo de costos 3 años">
+          <text x="10" y="20" font-size="11" fill="#64748B">Miles MXN / año (aprox.)</text>
+          <!-- Y axis labels -->
+          <text x="50" y="50" font-size="10" fill="#64748B">120k</text>
+          <text x="50" y="110" font-size="10" fill="#64748B">80k</text>
+          <text x="50" y="170" font-size="10" fill="#64748B">40k</text>
+          <text x="50" y="230" font-size="10" fill="#64748B">0</text>
+          <line x1="80" y1="240" x2="700" y2="240" stroke="#E2E8F0" stroke-width="1"/>
+          <!-- Año 1 -->
+          <rect x="100" y="30" width="50" height="210" fill="#C62828" rx="3"/>
+          <rect x="155" y="200" width="50" height="40" fill="#2E7D32" rx="3"/>
+          <rect x="210" y="185" width="50" height="55" fill="#1E3A5F" rx="3"/>
+          <text x="115" y="255" font-size="10" fill="#64748B" text-anchor="middle">SaaS</text>
+          <text x="170" y="255" font-size="10" fill="#64748B" text-anchor="middle">VPS</text>
+          <text x="225" y="255" font-size="10" fill="#64748B" text-anchor="middle">Híbrido</text>
+          <text x="165" y="275" font-size="11" fill="#1E293B" font-weight="600" text-anchor="middle">Año 1</text>
+          <!-- Año 2 -->
+          <rect x="290" y="20" width="50" height="220" fill="#C62828" rx="3"/>
+          <rect x="345" y="200" width="50" height="40" fill="#2E7D32" rx="3"/>
+          <rect x="400" y="180" width="50" height="60" fill="#1E3A5F" rx="3"/>
+          <text x="345" y="255" font-size="10" fill="#64748B" text-anchor="middle">SaaS</text>
+          <text x="400" y="255" font-size="10" fill="#64748B" text-anchor="middle">VPS</text>
+          <text x="455" y="255" font-size="10" fill="#64748B" text-anchor="middle">Híbrido</text>
+          <text x="345" y="275" font-size="11" fill="#1E293B" font-weight="600" text-anchor="middle">Año 2</text>
+          <!-- Año 3 -->
+          <rect x="480" y="10" width="50" height="230" fill="#C62828" rx="3"/>
+          <rect x="535" y="200" width="50" height="40" fill="#2E7D32" rx="3"/>
+          <rect x="590" y="175" width="50" height="65" fill="#1E3A5F" rx="3"/>
+          <text x="505" y="255" font-size="10" fill="#64748B" text-anchor="middle">SaaS</text>
+          <text x="560" y="255" font-size="10" fill="#64748B" text-anchor="middle">VPS</text>
+          <text x="615" y="255" font-size="10" fill="#64748B" text-anchor="middle">Híbrido</text>
+          <text x="555" y="275" font-size="11" fill="#1E293B" font-weight="600" text-anchor="middle">Año 3</text>
+        </svg>
+        <div class="chart-legend">
+          <span class="legend-item"><span class="legend-swatch" style="background:#C62828"></span> Odoo SaaS (~$30 USD/user/mes × 10)</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#2E7D32"></span> VPS propio (~$525–899 MXN/mes + dominio)</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#1E3A5F"></span> ERP propio + VPS (híbrido recomendado)</span>
+        </div>
+      </div>
+      <div class="callout" style="margin-top:1rem;">
+        <div class="callout-title">Supuestos visibles</div>
+        10 usuarios · Odoo SaaS ~$30 USD/user/mes (estimación mercado 2026) · VPS WebHosting MX $525/mes · Dominio .com.mx ~$300/año · WhatsApp piloto ~500 conversaciones/mes en Q4 · Tipo de cambio referencia ~18 MXN/USD
+      </div>
+      <p class="eli5"><strong>En simple:</strong> Alquilar sube cada año; ser dueños del servidor cuesta poco y el ERP propio evita renta de licencias.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 10 -->
+  <section class="slide" data-slide="10">
+    <header class="slide-header">
+      <p class="slide-label">Infraestructura</p>
+      <h2 class="slide-title">Dónde vive el negocio: terreno, dirección y candado</h2>
+      <p class="slide-subtitle">Precios de referencia México — Mayo 2026</p>
+    </header>
+    <div class="slide-body">
+      <h3 style="font-size:0.85rem;color:var(--navy);margin-bottom:0.5rem;">Servidor (VPS)</h3>
+      <table class="data-table">
+        <thead><tr><th>Proveedor</th><th>Ubicación</th><th>Desde</th><th>Nota</th></tr></thead>
+        <tbody>
+          <tr><td>WebHosting MX</td><td>México</td><td>$525 MXN/mes + IVA</td><td>Buen balance precio-localidad</td></tr>
+          <tr><td>HostDime México</td><td>México</td><td>$783 MXN/mes IVA incl.</td><td>Más serio para producción local</td></tr>
+          <tr><td>JettHost MX</td><td>México</td><td>$899 MXN/mes IVA incl.</td><td>Soporte y administración acompañada</td></tr>
+          <tr><td>DigitalOcean</td><td>NYC/Toronto</td><td>$12–24 USD/mes</td><td>Excelente precio si administramos nosotros</td></tr>
+        </tbody>
+      </table>
+      <div class="grid-2" style="margin-top:1.25rem;">
+        <div>
+          <h3 style="font-size:0.85rem;color:var(--navy);margin-bottom:0.5rem;">Dominio</h3>
+          <table class="data-table">
+            <thead><tr><th>Extensión</th><th>Precio/año</th></tr></thead>
+            <tbody>
+              <tr><td>.com.mx</td><td>$225–349 MXN</td></tr>
+              <tr><td>.com</td><td>$249–450 MXN</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <h3 style="font-size:0.85rem;color:var(--navy);margin-bottom:0.5rem;">Certificado SSL</h3>
+          <table class="data-table">
+            <thead><tr><th>Opción</th><th>Precio</th></tr></thead>
+            <tbody>
+              <tr><td>Let's Encrypt</td><td>$0 — recomendado para piloto</td></tr>
+              <tr><td>Comercial básico</td><td>Desde ~$399 MXN/año</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="eli5"><strong>En simple:</strong> El terreno cuesta ~$525/mes, la dirección ~$300/año y el candado de la puerta puede ser gratis.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 11 -->
+  <section class="slide" data-slide="11">
+    <header class="slide-header">
+      <p class="slide-label">Comunicación automatizada</p>
+      <h2 class="slide-title">WhatsApp es como un celular prepago: pagamos por uso</h2>
+      <p class="slide-subtitle">Twilio + Meta — sin paquetes fijos ocultos</p>
+    </header>
+    <div class="slide-body">
+      <div class="callout">
+        <div class="callout-title">Fórmula visible</div>
+        Costo mensual ≈ (mensajes × $0.005 USD) + (conversaciones 24h × $0.01–$0.04 USD)
+      </div>
+      <table class="data-table" style="margin-top:1.25rem;">
+        <thead>
+          <tr><th>Escenario</th><th>Conversaciones/mes</th><th>Msgs aprox.</th><th>Costo estimado/mes</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Bajo</strong> — piloto interno</td><td>100</td><td>~300</td><td>~$4 USD (~$72 MXN)</td></tr>
+          <tr><td><strong>Medio</strong> — recordatorios activos</td><td>500</td><td>~1,500</td><td>~$20 USD (~$360 MXN)</td></tr>
+          <tr><td><strong>Alto</strong> — seguimiento masivo</td><td>2,000</td><td>~6,000</td><td>~$80 USD (~$1,440 MXN)</td></tr>
+        </tbody>
+      </table>
+      <div class="grid-2" style="margin-top:1.25rem;">
+        <ul class="bullets">
+          <li>Twilio: ~$0.005 USD por mensaje enviado</li>
+          <li>Meta: $0.01–$0.04 USD por conversación de 24 horas</li>
+          <li>Solo tiene sentido en Q4, después del Corazón financiero</li>
+        </ul>
+        <div class="img-wrap" style="min-height:140px;">
+          <img src="https://images.unsplash.com/photo-1611747547826-2f4f8b2a066b?w=800&q=80" alt="Comunicación móvil y mensajería" />
+        </div>
+      </div>
+      <p class="eli5"><strong>En simple:</strong> Como recargar saldo — más clientes contactamos, más minutos gastamos; sin sorpresas si medimos.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 12 -->
+  <section class="slide" data-slide="12">
+    <header class="slide-header">
+      <p class="slide-label">Roadmap de ganancias</p>
+      <h2 class="slide-title">2026 trimestre a trimestre: qué gana el negocio</h2>
+      <p class="slide-subtitle">No hablamos de tareas técnicas — hablamos de capacidades nuevas.</p>
+    </header>
+    <div class="slide-body">
+      <div class="timeline">
+        <div class="timeline-item active">
+          <div class="timeline-dot">Q1</div>
+          <div class="timeline-title">Deploy seguro</div>
+          <div class="timeline-gain">Ganamos: operar en servidor propio con respaldos reales y acceso controlado desde cualquier lugar.</div>
+        </div>
+        <div class="timeline-item">
+          <div class="timeline-dot">Q2</div>
+          <div class="timeline-title">Corazón financiero</div>
+          <div class="timeline-gain">Ganamos: saber cuánto facturamos, cuánto cobramos y qué clientes deben — el motor del negocio.</div>
+        </div>
+        <div class="timeline-item future">
+          <div class="timeline-dot">Q3</div>
+          <div class="timeline-title">Nervios contables</div>
+          <div class="timeline-gain">Ganamos: ventas y contabilidad en un solo flujo — menos islas de datos y cierres más rápidos.</div>
+        </div>
+        <div class="timeline-item future">
+          <div class="timeline-dot">Q4</div>
+          <div class="timeline-title">Voz automática</div>
+          <div class="timeline-gain">Ganamos: recordatorios y seguimiento por WhatsApp sin depender de memoria humana.</div>
+        </div>
+      </div>
+      <div class="img-wrap" style="margin-top:1.5rem;min-height:120px;max-height:140px;">
+        <img src="https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800&q=80" alt="Crecimiento y planificación estratégica" />
+      </div>
+      <p class="eli5"><strong>En simple:</strong> Cada trimestre desbloqueamos un superpoder nuevo — en orden, sin saltarnos pasos.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 13 -->
+  <section class="slide" data-slide="13">
+    <header class="slide-header">
+      <p class="slide-label">Gestión de riesgos</p>
+      <h2 class="slide-title">Plan de evacuación: los 5 riesgos que vigilamos</h2>
+      <p class="slide-subtitle">Identificados con mitigación concreta para cada uno.</p>
+    </header>
+    <div class="slide-body">
+      <table class="data-table risk-row">
+        <thead><tr><th>Riesgo</th><th>Impacto</th><th>Mitigación</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Dependencia de 1 persona</td>
+            <td>Retrasos si hay ausencia prolongada</td>
+            <td>Documentación, runbooks, priorización estricta por fases; evaluar apoyo externo puntual</td>
+          </tr>
+          <tr>
+            <td>Retrasos en deploy</td>
+            <td>Piloto retrasado; equipo sigue en local</td>
+            <td>Proveedor VPS definido, checklist de producción, SSL Let's Encrypt desde día uno</td>
+          </tr>
+          <tr>
+            <td>Seguridad en producción</td>
+            <td>Exposición de datos del despacho</td>
+            <td>Sesiones controladas, auditoría, backups automáticos ya implementados en app</td>
+          </tr>
+          <tr>
+            <td>Baja adopción de usuarios</td>
+            <td>Inversión sin uso real</td>
+            <td>Piloto con supervisor + 2 responsables; capacitación por rol; SOPs ya en sistema</td>
+          </tr>
+          <tr>
+            <td>Scope creep</td>
+            <td>Querer todo a la vez (WhatsApp antes de finanzas)</td>
+            <td>Pirámide de supervivencia: regla de no saltar niveles; decisiones de junta por trimestre</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="eli5"><strong>En simple:</strong> Como un plan de evacuación — sabemos qué puede salir mal y ya tenemos la salida marcada.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 14 -->
+  <section class="slide" data-slide="14">
+    <header class="slide-header">
+      <p class="slide-label">Indicadores ejecutivos</p>
+      <h2 class="slide-title">6 KPIs que la junta debe vigilar en 2026</h2>
+      <p class="slide-subtitle">Métricas de negocio, no de tecnología.</p>
+    </header>
+    <div class="slide-body">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-name">DSO — Días para cobrar</div>
+          <div class="kpi-meta">Tiempo promedio entre factura y pago</div>
+          <div class="kpi-target">Meta 2026: &lt; 45 días</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-name">% Facturado vs ejecutado</div>
+          <div class="kpi-meta">Horas trabajadas que ya se facturaron</div>
+          <div class="kpi-target">Meta 2026: &gt; 85%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-name">Utilización del equipo</div>
+          <div class="kpi-meta">Horas productivas vs capacidad disponible</div>
+          <div class="kpi-target">Meta 2026: 70–80%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-name">Errores operativos</div>
+          <div class="kpi-meta">Re-trabajos, devoluciones, actividades reabiertas</div>
+          <div class="kpi-target">Meta 2026: reducir 30%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-name">Uptime del sistema</div>
+          <div class="kpi-meta">Disponibilidad en horario laboral</div>
+          <div class="kpi-target">Meta 2026: &gt; 99%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-name">Auditoría de accesos</div>
+          <div class="kpi-meta">Eventos de login/logout revisados mensualmente</div>
+          <div class="kpi-target">Meta 2026: 100% revisado</div>
+        </div>
+      </div>
+      <p class="eli5"><strong>En simple:</strong> Medimos si el robot está sano — no cuántas líneas de código escribimos.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 15 -->
+  <section class="slide" data-slide="15">
+    <header class="slide-header">
+      <p class="slide-label">Decisiones requeridas</p>
+      <h2 class="slide-title">Cinco decisiones que necesitamos de la junta hoy</h2>
+      <p class="slide-subtitle">Checklist para cerrar la sesión con mandato claro.</p>
+    </header>
+    <div class="slide-body">
+      <div class="check-item"><div class="check-box"></div><div><strong>1. Aprobar prioridad Corazón (Finanzas)</strong> — Facturación y cobranza como siguiente gran entrega después del deploy.</div></div>
+      <div class="check-item"><div class="check-box"></div><div><strong>2. Aprobar presupuesto infra piloto</strong> — VPS (~$525–899 MXN/mes) + dominio .com.mx (~$300/año) + SSL gratuito.</div></div>
+      <div class="check-item"><div class="check-box"></div><div><strong>3. Confirmar estrategia ERP propio (Camino C)</strong> — Continuar construcción a medida con lógica Odoo, sin migración total.</div></div>
+      <div class="check-item"><div class="check-box"></div><div><strong>4. Aprobar piloto WhatsApp en Q4</strong> — Solo después de facturación operativa; presupuesto variable por uso.</div></div>
+      <div class="check-item"><div class="check-box"></div><div><strong>5. Nombrar sponsor ejecutivo</strong> — Responsable de dirección que desbloquee decisiones y adopción interna.</div></div>
+      <p class="eli5"><strong>En simple:</strong> Hoy no pedimos permiso para programar — pedimos luz verde para las prioridades del negocio.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 16 -->
+  <section class="slide closing-slide" data-slide="16">
+    <header class="slide-header" style="text-align:center;margin:0 auto;">
+      <p class="slide-label">Conclusión</p>
+      <h2 class="slide-title">Estamos construyendo un negocio que no depende de terceros</h2>
+    </header>
+    <div class="slide-body" style="display:flex;flex-direction:column;align-items:center;">
+      <p class="closing-quote">
+        Cimientos listos. Corazón en camino. Nervios y voz planeados.<br />
+        La decisión no es si digitalizamos — es si lo hacemos con control propio.
+      </p>
+      <div class="callout" style="max-width:600px;text-align:left;">
+        <div class="callout-title">Próximos 30 días</div>
+        <ul class="bullets">
+          <li>Cerrar deploy en VPS con dominio y SSL</li>
+          <li>Piloto interno con supervisor + responsables</li>
+          <li>Kick-off diseño facturación y cobranza (Corazón)</li>
+          <li>Primera revisión de KPIs con sponsor ejecutivo</li>
+        </ul>
+      </div>
+      <h3 style="font-size:2.5rem;color:var(--navy);margin-top:2.5rem;font-weight:700;">¿Preguntas?</h3>
+      <p class="eli5" style="text-align:center;margin-top:1.5rem;"><strong>En simple:</strong> Tenemos la casa; ahora la ponemos en la calle y conectamos el flujo del dinero.</p>
+    </div>
+  </section>
+
+</div>
+
+<div class="click-zones left" id="zonePrev" aria-hidden="true"></div>
+<div class="click-zones right" id="zoneNext" aria-hidden="true"></div>
+
+<nav class="nav-bar">
+  <button class="nav-btn secondary" id="btnPrev" type="button">← Anterior</button>
+  <span class="nav-counter" id="counter">1 / 16</span>
+  <button class="nav-btn secondary" id="btnFullscreen" type="button">Pantalla completa</button>
+  <button class="nav-btn" id="btnNext" type="button">Siguiente →</button>
+</nav>
+
+<script>
+(function () {
+  const slides = document.querySelectorAll('.slide');
+  const total = slides.length;
+  let current = 0;
+
+  function show(index) {
+    if (index < 0 || index >= total) return;
+    slides[current].classList.remove('active');
+    current = index;
+    slides[current].classList.add('active');
+    document.getElementById('counter').textContent = (current + 1) + ' / ' + total;
+    history.replaceState(null, '', '#slide-' + (current + 1));
+  }
+
+  function next() { show(current + 1); }
+  function prev() { show(current - 1); }
+
+  document.getElementById('btnNext').addEventListener('click', next);
+  document.getElementById('btnPrev').addEventListener('click', prev);
+  document.getElementById('zoneNext').addEventListener('click', next);
+  document.getElementById('zonePrev').addEventListener('click', prev);
+
+  document.getElementById('btnFullscreen').addEventListener('click', function () {
+    const el = document.documentElement;
+    if (!document.fullscreenElement) {
+      el.requestFullscreen && el.requestFullscreen();
+    } else {
+      document.exitFullscreen && document.exitFullscreen();
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); next(); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
+    if (e.key === 'Home') { e.preventDefault(); show(0); }
+    if (e.key === 'End') { e.preventDefault(); show(total - 1); }
+  });
+
+  var hash = location.hash.match(/slide-(\d+)/);
+  if (hash) show(Math.min(total - 1, Math.max(0, parseInt(hash[1], 10) - 1)));
+})();
+</script>
+
+<!--
+  NOTAS DEL PRESENTADOR — 20–30 segundos por slide
+
+  Slide 1: Bienvenida. Hoy no ven código — ven el mapa estratégico de cómo el despacho pasa de operación manual a negocio inteligente con control propio.
+
+  Slide 2: En un minuto: ya tenemos base sólida (46% del roadmap), falta conectar dinero y subir a servidor. Decisión: priorizar finanzas comerciales.
+
+  Slide 3: Un ERP conecta todas las piezas. Sin él, Excel y WhatsApp son parches. Con él, el negocio opera como un solo organismo.
+
+  Slide 4: Tabla de brechas: lo que tenemos vs lo que necesitamos en 2026. El gap más crítico es facturar y cobrar.
+
+  Slide 5: Pirámide de supervivencia. Cimientos verdes. Corazón amarillo — prioridad. No saltamos a WhatsApp sin finanzas.
+
+  Slide 6: 11 épicas listas, 3 en marcha, 10 por hacer. La app ya opera; falta servidor y ciclo del dinero.
+
+  Slide 7: Odoo SaaS es alquiler caro con poco control. On-Premise es nuestra casa. La pregunta es propiedad vs renta.
+
+  Slide 8: Tres caminos. Recomendamos C: seguir el ERP propio — ya invertimos en cimientos.
+
+  Slide 9: Gráfico 3 años: SaaS sube, VPS estable, híbrido propio es el más eficiente a largo plazo.
+
+  Slide 10: Infra concreta: ~$525/mes VPS, ~$300/año dominio, SSL gratis. Terreno, dirección, candado.
+
+  Slide 11: WhatsApp = prepago. $4 a $80 USD/mes según volumen. Solo Q4, después de finanzas.
+
+  Slide 12: Roadmap de ganancias por trimestre — qué capacidad desbloquea el negocio, no qué código escribimos.
+
+  Slide 13: Cinco riesgos con mitigación. El principal: una persona — mitigamos con documentación y foco.
+
+  Slide 14: Seis KPIs para vigilar. DSO, facturación, utilización, errores, uptime, auditoría.
+
+  Slide 15: Cinco decisiones concretas. Necesitamos luz verde hoy, no permiso para seguir programando.
+
+  Slide 16: Mensaje final: negocio que no depende de terceros. Próximos 30 días concretos. ¿Preguntas?
+
+  VALIDACIÓN:
+  [x] 16 slides navegables
+  [x] Slide 6: 11 | 3 | 10 del Kanban
+  [x] Pirámide: facturación post-deploy
+  [x] Sin jerga técnica en slides
+  [x] @media print incluido
+  [x] Imágenes Unsplash con alt text
+-->
+
+</body>
+</html>
