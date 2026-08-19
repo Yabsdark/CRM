@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 *.log
+.piloto/
 coverage/
 Readmepaanotarcosas.md
 Informaicon/infor pruebas transferir.xlsx
