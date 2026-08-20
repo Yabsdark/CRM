@@ -28,6 +28,8 @@ Comandos:
   start     Arranca PostgreSQL (si aplica), backend y frontend.
   stop      Detiene backend y frontend iniciados por este script.
   status    Muestra estado de servicios y URLs.
+  logs      Muestra en vivo los logs del backend (GET y errores).
+  seed      Carga datos de demo (idempotente).
   help      Muestra esta ayuda.
 
 Opciones:
@@ -38,7 +40,8 @@ Opciones:
 Ejemplos:
   ./scripts/piloto-ubuntu.sh
   ./scripts/piloto-ubuntu.sh start --host
-  ./scripts/piloto-ubuntu.sh install
+  ./scripts/piloto-ubuntu.sh logs
+  ./scripts/piloto-ubuntu.sh seed
   ./scripts/piloto-ubuntu.sh stop
 EOF
 }
@@ -50,7 +53,7 @@ die() { printf '[piloto] ERROR: %s\n' "$*" >&2; exit 1; }
 parse_args() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      all|install|start|stop|status|help)
+      all|install|start|stop|status|logs|seed|help)
         CMD="$1"
         shift
         ;;
@@ -226,6 +229,8 @@ configure_env_for_db() {
   set_env_var DATABASE_PASSWORD postgres
   set_env_var DATABASE_NAME erp_crm
   set_env_var TYPEORM_SYNC true
+  # Piloto: permitir registro público en /register (en producción usar false).
+  set_env_var ALLOW_PUBLIC_REGISTER true
 }
 
 lan_ip() {
@@ -283,6 +288,30 @@ wait_for_url() {
     sleep 2
   done
   die "$label no respondió en $url. Revisa $BACKEND_LOG o $FRONTEND_LOG"
+}
+
+run_seed() {
+  log "Cargando seed de demo (idempotente)..."
+  (cd "$BACKEND_DIR" && npm run db:seed) || warn "La seed falló; puedes reintentar con: ./scripts/piloto-ubuntu.sh seed"
+}
+
+cmd_logs() {
+  mkdir -p "$PID_DIR"
+  if [[ ! -f "$BACKEND_LOG" ]]; then
+    die "No hay log aún ($BACKEND_LOG). Arranca primero: ./scripts/piloto-ubuntu.sh start"
+  fi
+  log "Monitoreando backend (Ctrl+C para salir)..."
+  echo "  Archivo: $BACKEND_LOG"
+  echo "  Verás GET/POST y WARN/ERROR en fallos."
+  echo ""
+  tail -n 40 -f "$BACKEND_LOG"
+}
+
+cmd_seed() {
+  need_cmd node
+  need_cmd npm
+  ensure_env_file
+  run_seed
 }
 
 cmd_stop() {
@@ -374,6 +403,7 @@ cmd_start() {
   configure_env_for_db "$db_mode"
   configure_cors_for_host
   start_backend
+  run_seed
   start_frontend
 
   local ip
@@ -388,8 +418,16 @@ cmd_start() {
     echo "  Si el firewall está activo: sudo ufw allow 5173/tcp"
   fi
   echo ""
-  echo "  Primer uso: abre /register y crea el primer usuario (SUPERADMIN)."
-  echo "  Logs: $BACKEND_LOG | $FRONTEND_LOG"
+  echo "  Registro público: ACTIVO (ALLOW_PUBLIC_REGISTER=true)"
+  echo "  Logins demo (password: Piloto123!):"
+  echo "    admin@piloto.local          SUPERADMIN"
+  echo "    direccion@piloto.local      DIRECCION"
+  echo "    supervisor@piloto.local     SUPERVISOR"
+  echo "    responsable1@piloto.local   RESPONSABLE"
+  echo "    responsable2@piloto.local   RESPONSABLE"
+  echo ""
+  echo "  Monitorear GET/errores: ./scripts/piloto-ubuntu.sh logs"
+  echo "  Logs en disco: $BACKEND_LOG | $FRONTEND_LOG"
   echo "  Detener: ./scripts/piloto-ubuntu.sh stop"
 }
 
@@ -411,6 +449,12 @@ main() {
       ;;
     status)
       cmd_status
+      ;;
+    logs)
+      cmd_logs
+      ;;
+    seed)
+      cmd_seed
       ;;
     all)
       cmd_install
