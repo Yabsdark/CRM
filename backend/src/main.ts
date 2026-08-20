@@ -17,14 +17,15 @@ async function bootstrap() {
   app.use((req: Request, res: Response, next: NextFunction) => {
     const start = Date.now();
     res.on('finish', () => {
-      logger.log(
-        JSON.stringify({
-          method: req.method,
-          path: req.originalUrl,
-          statusCode: res.statusCode,
-          durationMs: Date.now() - start,
-        }),
-      );
+      const durationMs = Date.now() - start;
+      const line = `${req.method} ${req.originalUrl} ${res.statusCode} ${durationMs}ms`;
+      if (res.statusCode >= 500) {
+        logger.error(line);
+      } else if (res.statusCode >= 400) {
+        logger.warn(line);
+      } else {
+        logger.log(line);
+      }
     });
     next();
   });

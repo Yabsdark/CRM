@@ -27,6 +27,8 @@ Las versiones exactas de dependencias están en `backend/package.json` y `fronte
 
 ## Arranque rápido
 
+**Piloto en laptop Ubuntu (un solo script):** [`docs/PILOTO_UBUNTU.md`](docs/PILOTO_UBUNTU.md) — `./scripts/piloto-ubuntu.sh` instala dependencias y levanta backend + frontend.
+
 ### 1. Base de datos
 
 En la raíz del proyecto:
